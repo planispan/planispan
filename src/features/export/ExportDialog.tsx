@@ -1,5 +1,6 @@
 import { useId, useMemo, useRef, useState, type FormEvent } from "react";
-import { Badge, Button, Dialog, HelpTip, Select } from "../../components/ui";
+import { Badge, Button, Dialog, Select } from "../../components/ui";
+import { HelpTip } from "../../components/ui/HelpTip";
 import { useAppState } from "../../app/state";
 import { useSessionState } from "../../app/sessionState";
 import type { CsvExportSettings, CurrentSession } from "../../types/domain";

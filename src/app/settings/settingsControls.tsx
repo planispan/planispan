@@ -1,6 +1,7 @@
 import { ColorPicker } from "../../components/ui/ColorPicker";
 import { useId, type ReactNode } from "react";
-import { HelpTip, IconButton, Popover, RestoreIcon, Select, Switch } from "../../components/ui";
+import { IconButton, Popover, RestoreIcon, Select, Switch } from "../../components/ui";
+import { HelpTip } from "../../components/ui/HelpTip";
 import type { SelectOption } from "../../components/ui/Select";
 import styles from "../SettingsDialog.module.css";
 

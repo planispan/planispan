@@ -8,7 +8,6 @@ import {
   CloseIcon,
   Dialog,
   IconButton,
-  InlineField,
   Input,
   PlusIcon,
   Popover,
@@ -18,6 +17,7 @@ import {
   Select,
   type AnchoredMenuItem,
 } from "../components/ui";
+import { InlineField } from "../components/ui/InlineField";
 import { ClassificationTemplateLibrary } from "../features/classification/ClassificationTemplateLibrary";
 import { ClassificationValueRatesDialog } from "../features/classification/ClassificationValueRatesDialog";
 import type {

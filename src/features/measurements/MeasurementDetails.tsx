@@ -14,9 +14,9 @@ import {
   PlusIcon,
   PropertiesIcon,
   SearchIcon,
-  Textarea,
   TrashIcon,
 } from "../../components/ui";
+import { Textarea } from "../../components/ui/Textarea";
 import type {
   AreaDisplay,
   AreaMeasurementType,
