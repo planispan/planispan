@@ -1419,14 +1419,13 @@ export const MeasurementShape = memo(function MeasurementShape({
     hoveredCutoutIndex >= 0 && isAreaMeasurement(visibleMeasurement)
       ? visibleMeasurement.cutouts?.[hoveredCutoutIndex]
       : undefined;
-  const hoveredCutoutFlat =
-    hoveredCutout
-      ? pointsToFlat(
-          hoveredCutout.type === "ellipse"
-            ? measurementOutlinePoints("ellipse", hoveredCutout.points, 0.25)
-            : hoveredCutout.points,
-        )
-      : null;
+  const hoveredCutoutFlat = hoveredCutout
+    ? pointsToFlat(
+        hoveredCutout.type === "ellipse"
+          ? measurementOutlinePoints("ellipse", hoveredCutout.points, 0.25)
+          : hoveredCutout.points,
+      )
+    : null;
   let hoveredSegmentPoints: number[] | null = null;
   if (hoveredSegmentIndex >= 0 && hoveredSegmentIndex < outerSegmentCount(visibleMeasurement)) {
     const { points } = visibleMeasurement;

@@ -732,9 +732,9 @@ describe("PdfAnnotationLayer V2 visual semantics", () => {
 
   it("blocks movement for a selection spanning pages", () => {
     renderLayer({ selectedMeasurementIds: ["polygon-1", "foreign"] });
-    expect(
-      captured.lines.find((line) => line.name === "measurement-preview-line")!.draggable,
-    ).toBe(false);
+    expect(captured.lines.find((line) => line.name === "measurement-preview-line")!.draggable).toBe(
+      false,
+    );
     expect(captured.circles).toHaveLength(0);
   });
 
@@ -1221,9 +1221,7 @@ describe("PdfAnnotationLayer V2 visual semantics", () => {
       opacity: 0.22,
       listening: false,
     });
-    expect(
-      captured.lines.find((line) => line.name === "measurement-preview-line"),
-    ).toMatchObject({
+    expect(captured.lines.find((line) => line.name === "measurement-preview-line")).toMatchObject({
       stroke: roles.measurementDefaultStroke,
       fill: "#258a8818",
       strokeWidth: 1,

@@ -18,7 +18,12 @@ import type {
   PageCalibration,
   PageState,
 } from "../../types/domain";
-import { formatAreaValue, formatDisplayNumber, formatLinearValue, formatVolumeValue } from "../../utils/format";
+import {
+  formatAreaValue,
+  formatDisplayNumber,
+  formatLinearValue,
+  formatVolumeValue,
+} from "../../utils/format";
 import {
   formatFillOpacityPercent,
   MEASUREMENT_STROKE_STYLES,
@@ -31,10 +36,7 @@ import {
   useMeasurementColorPreview,
   setMeasurementFillOpacityPreview,
 } from "./measurementFocus";
-import type {
-  GeometryBreakdown,
-  IndividualDerivedEntry,
-} from "./measurementGeometryDetails";
+import type { GeometryBreakdown, IndividualDerivedEntry } from "./measurementGeometryDetails";
 import type { MeasurementStylePatch } from "./MeasurementDetails";
 import { MeasurementSilhouette } from "./MeasurementSilhouette";
 import styles from "./MeasurementPropertiesDialog.module.css";
@@ -143,14 +145,22 @@ export function MeasurementPropertiesDialog({
   };
 
   const hasAppearanceControls =
-    Boolean(onChangeColor) || (isClosed && Boolean(onChangeFillOpacity)) || Boolean(onChangeStrokeStyle);
+    Boolean(onChangeColor) ||
+    (isClosed && Boolean(onChangeFillOpacity)) ||
+    Boolean(onChangeStrokeStyle);
   const hasPlacementControls = measurement.type !== "count" || Boolean(onResetLabelPosition);
 
   const statItems: Array<{ label: string; value: string }> = [];
   if (geometry.line) {
     statItems.push(
-      { label: "ΔX", value: formatLinearValue(geometry.line.dxMm, displayUnit, measurementDecimalPlaces) },
-      { label: "ΔY", value: formatLinearValue(geometry.line.dyMm, displayUnit, measurementDecimalPlaces) },
+      {
+        label: "ΔX",
+        value: formatLinearValue(geometry.line.dxMm, displayUnit, measurementDecimalPlaces),
+      },
+      {
+        label: "ΔY",
+        value: formatLinearValue(geometry.line.dyMm, displayUnit, measurementDecimalPlaces),
+      },
       { label: "Angle", value: `${geometry.line.angleDeg.toFixed(1)}°` },
     );
   }
@@ -258,13 +268,12 @@ export function MeasurementPropertiesDialog({
             </h3>
             <div className={styles.previewChips}>
               <span className={styles.previewChip}>{typeLabel}</span>
-              <span className={styles.previewChip} title={pageLabelText}>Page {pageLabelText}</span>
+              <span className={styles.previewChip} title={pageLabelText}>
+                Page {pageLabelText}
+              </span>
               {measurement.type !== "count" && (calibration || measurement.type !== "cloud") && (
                 <span
-                  className={[
-                    styles.previewChip,
-                    !scaleModeLabel ? styles.previewChipWarning : "",
-                  ]
+                  className={[styles.previewChip, !scaleModeLabel ? styles.previewChipWarning : ""]
                     .filter(Boolean)
                     .join(" ")}
                 >
@@ -501,7 +510,9 @@ export function MeasurementPropertiesDialog({
                       <span
                         className={[
                           styles.rowValue,
-                          !calibration && measurement.type !== "cloud" ? styles.rowValueWarning : "",
+                          !calibration && measurement.type !== "cloud"
+                            ? styles.rowValueWarning
+                            : "",
                         ]
                           .filter(Boolean)
                           .join(" ")}

@@ -30,7 +30,10 @@ function notify(listeners: Set<() => void>) {
 
 /** Highlights a cutout on the plan and mini-silhouette while hovering its row in Details. */
 export function setHoveredCutout(next: MeasurementIndexRef | null): void {
-  if (hoveredCutout?.measurementId === next?.measurementId && hoveredCutout?.index === next?.index) {
+  if (
+    hoveredCutout?.measurementId === next?.measurementId &&
+    hoveredCutout?.index === next?.index
+  ) {
     return;
   }
   hoveredCutout = next;

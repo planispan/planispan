@@ -297,30 +297,30 @@ export function buildDataJson(
         : hasTypedAreaCutouts
           ? 10
           : hasCutouts
-          ? 9
-          : hasRateAdjustments
-            ? 8
-            : hasCountItemNames
-              ? 7
-              : hasRates
-                ? 6
-                : Object.values(session.pages).some((page) =>
-                      page.measurements.some((measurement) => measurement.type === "cloud"),
-                    )
-                  ? 5
+            ? 9
+            : hasRateAdjustments
+              ? 8
+              : hasCountItemNames
+                ? 7
+                : hasRates
+                  ? 6
                   : Object.values(session.pages).some((page) =>
-                        page.measurements.some((measurement) =>
-                          QUICK_SHAPE_TYPES.has(measurement.type),
-                        ),
+                        page.measurements.some((measurement) => measurement.type === "cloud"),
                       )
-                    ? 4
+                    ? 5
                     : Object.values(session.pages).some((page) =>
-                          page.measurements.some((measurement) => measurement.type === "count"),
+                          page.measurements.some((measurement) =>
+                            QUICK_SHAPE_TYPES.has(measurement.type),
+                          ),
                         )
-                      ? 3
-                      : takeoffSelection
-                        ? 2
-                        : 1,
+                      ? 4
+                      : Object.values(session.pages).some((page) =>
+                            page.measurements.some((measurement) => measurement.type === "count"),
+                          )
+                        ? 3
+                        : takeoffSelection
+                          ? 2
+                          : 1,
       pdf: {
         name: session.pdf.name,
         size: finiteNumber(session.pdf.size),

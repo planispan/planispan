@@ -1042,7 +1042,8 @@ export function sessionReducer(
       if (!measurement) {
         return { ...state, error: "The selected measurement is no longer available." };
       }
-      if (action.strokeStyle !== null && !isMeasurementStrokeStyle(action.strokeStyle)) return state;
+      if (action.strokeStyle !== null && !isMeasurementStrokeStyle(action.strokeStyle))
+        return state;
       const nextStyle = action.strokeStyle ?? undefined;
       if (measurement.strokeStyle === nextStyle) return withoutError(state);
       const session = updatePageState(state.session, action.pageNumber, (currentPage) => ({
@@ -1842,11 +1843,7 @@ interface SessionContextValue extends SessionState {
   renameMeasurement: (pageNumber: number, id: string, name: string) => void;
   setMeasurementNote: (pageNumber: number, id: string, note: string) => void;
   setMeasurementColor: (pageNumber: number, id: string, color: string | null) => void;
-  setMeasurementFillOpacity: (
-    pageNumber: number,
-    id: string,
-    fillOpacity: number | null,
-  ) => void;
+  setMeasurementFillOpacity: (pageNumber: number, id: string, fillOpacity: number | null) => void;
   setMeasurementStrokeStyle: (
     pageNumber: number,
     id: string,

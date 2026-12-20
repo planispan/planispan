@@ -4,7 +4,12 @@ import type {
   Measurement,
   MeasurementStrokeStyle,
 } from "../types/domain";
-import { CLOUD_COLOR_PALETTE, CLOUD_FILL_OPACITY, DEFAULT_CLOUD_COLOR, hexToRgb } from "./cloudColors";
+import {
+  CLOUD_COLOR_PALETTE,
+  CLOUD_FILL_OPACITY,
+  DEFAULT_CLOUD_COLOR,
+  hexToRgb,
+} from "./cloudColors";
 
 /** Default stroke color for non-cloud measurements when no custom or classification color applies. */
 export const DEFAULT_MEASUREMENT_COLOR = "#258a88";

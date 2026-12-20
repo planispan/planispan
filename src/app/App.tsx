@@ -1630,7 +1630,8 @@ function PlanispanApp() {
                                   ? Object.values(session.pages).flatMap((candidatePage) =>
                                       candidatePage.measurements
                                         .filter(
-                                          (candidate) => candidate.type === selectedMeasurement.type,
+                                          (candidate) =>
+                                            candidate.type === selectedMeasurement.type,
                                         )
                                         .map((candidate) => candidate.id),
                                     )

@@ -561,7 +561,9 @@ export function PdfViewer({
       const id = crypto.randomUUID();
       const prefs = getAppPreferences();
       const lastColor =
-        prefs.newMeasurementColor === "last-used" ? getLastColorForType(measurementType) : undefined;
+        prefs.newMeasurementColor === "last-used"
+          ? getLastColorForType(measurementType)
+          : undefined;
       const accepted = addMeasurement({
         pageNumber: page.pageNumber,
         id,

@@ -411,7 +411,7 @@ describe("SettingsDialog", () => {
       showMeasurements: true,
       showCalibration: true,
       labelClassificationDimensionId: null,
-  colorClassificationDimensionId: null,
+      colorClassificationDimensionId: null,
       measureClouds: false,
       defaultMeasurementFilters: null,
     };

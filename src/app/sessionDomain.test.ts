@@ -707,7 +707,9 @@ describe("session domain reducer", () => {
         strokeStyle: "dashed",
       },
     );
-    const recovered = deserializeSessionForRecovery(serializeSession(polygonStyled.session!)).session;
+    const recovered = deserializeSessionForRecovery(
+      serializeSession(polygonStyled.session!),
+    ).session;
     expect(recovered.pages[1]!.measurements[0]).toMatchObject({ color: "#2e9e4f" });
     expect(recovered.pages[1]!.measurements[1]).toMatchObject({
       color: "#123456",
@@ -718,7 +720,12 @@ describe("session domain reducer", () => {
     // Invalid hex values leave the state untouched; null resets back to default (absent).
     for (const color of ["#12345", "#AABBCC", "red"]) {
       expect(
-        sessionReducer(colored, { type: "SET_MEASUREMENT_COLOR", pageNumber: 1, id: "cloud-1", color }),
+        sessionReducer(colored, {
+          type: "SET_MEASUREMENT_COLOR",
+          pageNumber: 1,
+          id: "cloud-1",
+          color,
+        }),
       ).toBe(colored);
     }
     const reset = sessionReducer(colored, {
@@ -727,12 +734,16 @@ describe("session domain reducer", () => {
       id: "cloud-1",
       color: null,
     });
-    expect(reset.session!.pages[1]!.measurements.find((item) => item.id === "cloud-1")).not.toHaveProperty(
-      "color",
-    );
     expect(
-      sessionReducer(reset, { type: "SET_MEASUREMENT_COLOR", pageNumber: 1, id: "cloud-1", color: null })
-        .session,
+      reset.session!.pages[1]!.measurements.find((item) => item.id === "cloud-1"),
+    ).not.toHaveProperty("color");
+    expect(
+      sessionReducer(reset, {
+        type: "SET_MEASUREMENT_COLOR",
+        pageNumber: 1,
+        id: "cloud-1",
+        color: null,
+      }).session,
     ).toBe(reset.session);
     // Choosing the current color again does not create a new session.
     const same = sessionReducer(colored, {

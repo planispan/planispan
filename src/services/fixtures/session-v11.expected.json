@@ -71,9 +71,7 @@
             }
           ],
           "calibrationId": "cal-uniform",
-          "classificationValueIds": [
-            "electrical"
-          ],
+          "classificationValueIds": ["electrical"],
           "visible": false
         },
         {
@@ -95,10 +93,7 @@
             }
           ],
           "calibrationId": "cal-xy",
-          "classificationValueIds": [
-            "plumbing",
-            "phase-1"
-          ],
+          "classificationValueIds": ["plumbing", "phase-1"],
           "visible": true
         },
         {
@@ -191,9 +186,7 @@
             }
           ],
           "calibrationId": "cal-xy",
-          "classificationValueIds": [
-            "electrical"
-          ],
+          "classificationValueIds": ["electrical"],
           "visible": true,
           "note": "Check with the site team — ñ"
         }

@@ -100,14 +100,8 @@ export function MeasurementSilhouette({
     const offsetX = (viewW - spanX * scale) / 2;
     const offsetY = (viewH - spanY * scale) / 2;
     const project = (pt: Point): Point => ({
-      x:
-        bounds.maxX === bounds.minX
-          ? viewW / 2
-          : offsetX + (pt.x - bounds.minX) * scale,
-      y:
-        bounds.maxY === bounds.minY
-          ? viewH / 2
-          : offsetY + (pt.y - bounds.minY) * scale,
+      x: bounds.maxX === bounds.minX ? viewW / 2 : offsetX + (pt.x - bounds.minX) * scale,
+      y: bounds.maxY === bounds.minY ? viewH / 2 : offsetY + (pt.y - bounds.minY) * scale,
     });
     return { project };
   }, [measurement, pad, viewH, viewW]);
@@ -203,11 +197,7 @@ export function MeasurementSilhouette({
       : outerShape?.d;
 
   return (
-    <div
-      ref={frame}
-      className={`${styles.frame} ${styles[variant]}`}
-      data-measurement-silhouette
-    >
+    <div ref={frame} className={`${styles.frame} ${styles[variant]}`} data-measurement-silhouette>
       <svg
         className={styles.svg}
         viewBox={`0 0 ${viewW} ${viewH}`}

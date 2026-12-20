@@ -7,7 +7,11 @@ import type {
   PageCalibration,
   Point,
 } from "../../types/domain";
-import { isValidPrice, ratesAdjustmentMultiplier, ratesByValueId } from "../../utils/classificationRates";
+import {
+  isValidPrice,
+  ratesAdjustmentMultiplier,
+  ratesByValueId,
+} from "../../utils/classificationRates";
 import {
   calibrationScaleX,
   calibrationScaleY,
@@ -58,7 +62,11 @@ export interface GeometryBreakdown {
   };
 }
 
-function scaledDelta(a: Point, b: Point, calibration: PageCalibration): { dxMm: number; dyMm: number } {
+function scaledDelta(
+  a: Point,
+  b: Point,
+  calibration: PageCalibration,
+): { dxMm: number; dyMm: number } {
   const sx = calibrationScaleX(calibration);
   const sy = calibration.mode === "xy" ? calibrationScaleY(calibration) : sx;
   return {
@@ -132,7 +140,8 @@ export function computeGeometryBreakdown(
     }
     const grossAreaMm2 = outerRes.areaMm2 ?? 0;
     const netAreaMm2 = netRes.areaMm2 ?? Math.max(0, grossAreaMm2 - cutoutAreaMm2);
-    const cutoutPercent = grossAreaMm2 > 0 ? Math.min(100, (cutoutAreaMm2 / grossAreaMm2) * 100) : 0;
+    const cutoutPercent =
+      grossAreaMm2 > 0 ? Math.min(100, (cutoutAreaMm2 / grossAreaMm2) * 100) : 0;
     cutoutSummary = {
       grossAreaMm2,
       cutoutAreaMm2,

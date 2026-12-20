@@ -406,10 +406,7 @@ export function ColorPicker({
           {mode === "hex" && (
             <label className={styles.channelField}>
               <span
-                className={[
-                  styles.channelLabel,
-                  hexInvalid ? styles.channelLabelInvalid : "",
-                ]
+                className={[styles.channelLabel, hexInvalid ? styles.channelLabelInvalid : ""]
                   .filter(Boolean)
                   .join(" ")}
               >
@@ -418,10 +415,7 @@ export function ColorPicker({
               <Input
                 aria-label="Hex color"
                 aria-invalid={hexInvalid || undefined}
-                className={[
-                  styles.channelInput,
-                  hexInvalid ? styles.hexInputInvalid : "",
-                ]
+                className={[styles.channelInput, hexInvalid ? styles.hexInputInvalid : ""]
                   .filter(Boolean)
                   .join(" ")}
                 value={hexDraft}

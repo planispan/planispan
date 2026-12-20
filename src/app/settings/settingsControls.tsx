@@ -1,5 +1,13 @@
 import { useId, type ReactNode } from "react";
-import { ColorPicker, HelpTip, IconButton, Popover, RestoreIcon, Select, Switch } from "../../components/ui";
+import {
+  ColorPicker,
+  HelpTip,
+  IconButton,
+  Popover,
+  RestoreIcon,
+  Select,
+  Switch,
+} from "../../components/ui";
 import type { SelectOption } from "../../components/ui/Select";
 import styles from "../SettingsDialog.module.css";
 
@@ -141,12 +149,7 @@ export function ColorRow({
               </>
             }
           >
-            <ColorPicker
-              label={label}
-              value={value}
-              previousValue={value}
-              onCommit={onChange}
-            />
+            <ColorPicker label={label} value={value} previousValue={value} onCommit={onChange} />
           </Popover>
           <IconButton
             icon={<RestoreIcon />}

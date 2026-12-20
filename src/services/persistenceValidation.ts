@@ -441,10 +441,7 @@ function assertValidSessionPages(
         if (record.fillOpacity !== undefined && !isValidFillOpacity(record.fillOpacity)) {
           throw new Error(`The saved state for page ${pageNumber} is invalid.`);
         }
-        if (
-          record.strokeStyle !== undefined &&
-          !isMeasurementStrokeStyle(record.strokeStyle)
-        ) {
+        if (record.strokeStyle !== undefined && !isMeasurementStrokeStyle(record.strokeStyle)) {
           throw new Error(`The saved state for page ${pageNumber} is invalid.`);
         }
       } else {

@@ -694,8 +694,7 @@ describe("CSV export", () => {
 
     const table = buildMeasurementTable(session, null, allColumns(session));
     const col = (id: string) => table.headers.indexOf(id);
-    const rowFor = (id: string) =>
-      table.rows.find((row) => row[col("measurement_id")] === id)!;
+    const rowFor = (id: string) => table.rows.find((row) => row[col("measurement_id")] === id)!;
 
     const lineRow = rowFor("line-id");
     expect(lineRow[col("color")]).toBe("#1f6feb");

@@ -640,10 +640,12 @@ describe("MeasurementDetails", () => {
   it("supports scale reassignment when a page has multiple scales", () => {
     const onAssignCalibration = vi.fn();
     renderDetails(createProps({ onAssignCalibration }));
-    const trigger = container!.querySelector<HTMLButtonElement>('button[data-select-trigger]');
+    const trigger = container!.querySelector<HTMLButtonElement>("button[data-select-trigger]");
     expect(trigger).not.toBeNull();
     act(() => trigger!.click());
-    const options = Array.from(document.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"]'));
+    const options = Array.from(
+      document.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"]'),
+    );
     act(() => options[1]!.click());
     expect(onAssignCalibration).toHaveBeenCalledWith("active");
   });
@@ -730,18 +732,25 @@ describe("MeasurementDetails", () => {
   it.each(["polygon", "rectangle", "ellipse"] as const)(
     "separates cutout controls from the outer sides of a %s",
     (type) => {
-      const points = [{ x: 0, y: 0 }, { x: 20, y: 0 }, { x: 20, y: 10 }, { x: 0, y: 10 }];
+      const points = [
+        { x: 0, y: 0 },
+        { x: 20, y: 0 },
+        { x: 20, y: 10 },
+        { x: 0, y: 10 },
+      ];
       const hole = points.map(({ x, y }) => ({ x: 2 + x / 4, y: 2 + y / 4 }));
       for (const withHole of [false, true]) {
-        renderDetails(createProps({
-          measurement: {
-            ...firstMeasurement,
-            type,
-            points,
-            cutouts: withHole ? [{ type: "rectangle", points: hole }] : [],
-          },
-          onStartPolygonCutout: vi.fn(),
-        }));
+        renderDetails(
+          createProps({
+            measurement: {
+              ...firstMeasurement,
+              type,
+              points,
+              cutouts: withHole ? [{ type: "rectangle", points: hole }] : [],
+            },
+            onStartPolygonCutout: vi.fn(),
+          }),
+        );
         const cuts = container!.querySelector('section[aria-label="Cutouts"]')!;
         expect(cuts.contains(buttonByLabel("Subtract area"))).toBe(true);
         expect(cuts.querySelectorAll("li")).toHaveLength(withHole ? 1 : 0);
@@ -920,7 +929,9 @@ describe("MeasurementDetails", () => {
         document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'),
       ).find((el) => el.textContent?.includes("Rename sequence"))!;
       act(() => batchItem.click());
-      const prefix = container!.querySelector<HTMLInputElement>('input[aria-label="Sequence prefix"]')!;
+      const prefix = container!.querySelector<HTMLInputElement>(
+        'input[aria-label="Sequence prefix"]',
+      )!;
       act(() => {
         Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(
           prefix,
@@ -929,7 +940,9 @@ describe("MeasurementDetails", () => {
         prefix.dispatchEvent(new Event("input", { bubbles: true }));
       });
       act(() => {
-        container!.querySelector<HTMLFormElement>('form[aria-label="Rename items in sequence"]')!.requestSubmit();
+        container!
+          .querySelector<HTMLFormElement>('form[aria-label="Rename items in sequence"]')!
+          .requestSubmit();
       });
       expect(onRenameCountItems).toHaveBeenCalledWith(
         Array.from({ length: 12 }, (_, i) => `D-${i + 1}`),

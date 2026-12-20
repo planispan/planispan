@@ -575,7 +575,9 @@ export const PdfAnnotationLayer = memo(function PdfAnnotationLayer({
               onGroupDragPreview={previewGroupDrag}
               showLabel={showLabels}
               classificationLabel={classificationLabelFor(measurement, classificationNames)}
-              autoColor={classificationColorForMeasurement(measurement, autoColorDimension) ?? undefined}
+              autoColor={
+                classificationColorForMeasurement(measurement, autoColorDimension) ?? undefined
+              }
               calibration={calibrationFor(measurement)}
               displayUnit={displayUnit}
               areaDisplay={areaDisplay}

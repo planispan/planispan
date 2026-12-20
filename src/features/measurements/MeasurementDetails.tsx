@@ -246,7 +246,10 @@ export function MeasurementDetails({
 
   useLayoutEffect(() => {
     latestNoteRef.current = { id: measurement.id, note, savedNote, onSaveNote };
-    if (lastFlushedRef.current?.id === measurement.id && lastFlushedRef.current.text === savedNote) {
+    if (
+      lastFlushedRef.current?.id === measurement.id &&
+      lastFlushedRef.current.text === savedNote
+    ) {
       lastFlushedRef.current = null;
     }
   });
@@ -303,7 +306,8 @@ export function MeasurementDetails({
   const resolvedStrokeStyle = resolveMeasurementStrokeStyle(measurement);
   const hasCustomStrokeStyle = measurement.strokeStyle !== undefined;
   const projectColors = useMemo(
-    () => propertiesOpen ? collectProjectColors(pages ?? { [page.pageNumber]: page }, catalog) : [],
+    () =>
+      propertiesOpen ? collectProjectColors(pages ?? { [page.pageNumber]: page }, catalog) : [],
     [catalog, page, pages, propertiesOpen],
   );
 
@@ -376,7 +380,7 @@ export function MeasurementDetails({
   const copyValueText =
     measurement.type === "count"
       ? `${measurement.points.length} ${measurement.points.length === 1 ? "item" : "items"}`
-      : formattedArea ?? formattedLength ?? formattedPerimeter ?? "";
+      : (formattedArea ?? formattedLength ?? formattedPerimeter ?? "");
 
   const [copyStatus, setCopyStatus] = useState("");
   const copyTimerRef = useRef<number | null>(null);
@@ -401,8 +405,14 @@ export function MeasurementDetails({
   const heroStats: Array<{ label: string; value: string }> = [];
   if (geometry.line) {
     heroStats.push(
-      { label: "ΔX", value: formatLinearValue(geometry.line.dxMm, displayUnit, measurementDecimalPlaces) },
-      { label: "ΔY", value: formatLinearValue(geometry.line.dyMm, displayUnit, measurementDecimalPlaces) },
+      {
+        label: "ΔX",
+        value: formatLinearValue(geometry.line.dxMm, displayUnit, measurementDecimalPlaces),
+      },
+      {
+        label: "ΔY",
+        value: formatLinearValue(geometry.line.dyMm, displayUnit, measurementDecimalPlaces),
+      },
       { label: "Angle", value: `${geometry.line.angleDeg.toFixed(1)}°` },
     );
   } else if (measurement.type === "polyline" && geometry.segments.length > 0) {
@@ -627,7 +637,11 @@ export function MeasurementDetails({
             </span>
           )}
           {copyStatus && (
-            <span className={styles.copyStatus} data-error={copyStatus === "Copy failed"} role="status">
+            <span
+              className={styles.copyStatus}
+              data-error={copyStatus === "Copy failed"}
+              role="status"
+            >
               {copyStatus}
             </span>
           )}
@@ -1066,18 +1080,26 @@ export function MeasurementDetails({
                     <li
                       key={index}
                       className={styles.segmentRow}
-                      onPointerEnter={() => setHoveredSegment({ measurementId: measurement.id, index })}
+                      onPointerEnter={() =>
+                        setHoveredSegment({ measurementId: measurement.id, index })
+                      }
                       onPointerLeave={() => setHoveredSegment(null)}
                     >
                       <span className={styles.segmentIndex}>S{index + 1}</span>
                       {segment ? (
                         <>
                           <span className={styles.segmentDelta}>
-                            ΔX {formatLinearValue(segment.dxMm, displayUnit, measurementDecimalPlaces)}
-                            {" · "}ΔY {formatLinearValue(segment.dyMm, displayUnit, measurementDecimalPlaces)}
+                            ΔX{" "}
+                            {formatLinearValue(segment.dxMm, displayUnit, measurementDecimalPlaces)}
+                            {" · "}ΔY{" "}
+                            {formatLinearValue(segment.dyMm, displayUnit, measurementDecimalPlaces)}
                           </span>
                           <span className={styles.segmentLength}>
-                            {formatLinearValue(segment.lengthMm, displayUnit, measurementDecimalPlaces)}
+                            {formatLinearValue(
+                              segment.lengthMm,
+                              displayUnit,
+                              measurementDecimalPlaces,
+                            )}
                           </span>
                         </>
                       ) : (
