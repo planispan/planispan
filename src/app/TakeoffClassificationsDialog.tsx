@@ -1162,6 +1162,7 @@ export default function TakeoffClassificationsDialog({
                                                 role="dialog"
                                                 aria-label={`Color for ${value.name}`}
                                                 placement="bottom-start"
+                                                initialFocus="container"
                                                 triggerProps={{
                                                   className: styles.valueColorButton,
                                                   "aria-label": value.color

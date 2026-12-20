@@ -151,7 +151,7 @@ export const DEFAULT_APP_PREFERENCES: AppPreferences = {
   pageGrid: "off",
   defaultMeasurementColor: DEFAULT_MEASUREMENT_COLOR,
   defaultCloudColor: DEFAULT_CLOUD_COLOR,
-  showMeasurementColorsInList: true,
+  showMeasurementColorsInList: false,
   newMeasurementColor: "default",
   autosaveDelayMs: 300,
   confirmBeforeClosing: false,

@@ -55,7 +55,7 @@ describe("ColorPicker", () => {
     const onCommit = vi.fn();
     renderPicker({ value: "#ffffcc", onCommit });
 
-    expect(container!.textContent).toContain("Low contrast on white paper");
+    expect(container!.textContent).toContain("Low contrast 1.0:1");
 
     const rgbTab = [...container!.querySelectorAll("button")].find((b) => b.textContent === "RGB")!;
     act(() => rgbTab.click());

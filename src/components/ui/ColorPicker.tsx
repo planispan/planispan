@@ -103,6 +103,8 @@ export function ColorPicker({
   const [isDragging, setIsDragging] = useState(false);
   const draggingRef = useRef<"sv" | "hue" | null>(null);
   const latestHexRef = useRef(normalizedValue);
+  const previewRafRef = useRef<number | null>(null);
+  const pendingPreviewRef = useRef<string | null>(null);
   const svRef = useRef<HTMLDivElement>(null);
   const hueRef = useRef<HTMLDivElement>(null);
   const eyeDropperCtor = getEyeDropper();
@@ -120,6 +122,35 @@ export function ColorPicker({
   useEffect(() => {
     latestHexRef.current = currentHex;
   }, [currentHex]);
+
+  useEffect(() => {
+    return () => {
+      if (previewRafRef.current !== null) {
+        window.cancelAnimationFrame(previewRafRef.current);
+        previewRafRef.current = null;
+      }
+    };
+  }, []);
+
+  function schedulePreview(hex: string) {
+    if (!onPreview) return;
+    pendingPreviewRef.current = hex;
+    if (previewRafRef.current !== null) return;
+    previewRafRef.current = window.requestAnimationFrame(() => {
+      previewRafRef.current = null;
+      const queued = pendingPreviewRef.current;
+      pendingPreviewRef.current = null;
+      if (queued !== null) onPreview(queued);
+    });
+  }
+
+  function cancelPreview() {
+    pendingPreviewRef.current = null;
+    if (previewRafRef.current !== null) {
+      window.cancelAnimationFrame(previewRafRef.current);
+      previewRafRef.current = null;
+    }
+  }
   const currentHsl = rgbToHsl(currentRgb);
   const contrast = contrastAgainstWhite(currentHex);
   const lowContrast = contrast < 2;
@@ -131,9 +162,10 @@ export function ColorPicker({
     setHexDraft(hex);
     setHexInvalid(false);
     if (commit) {
+      cancelPreview();
       onCommit(hex);
     } else {
-      onPreview?.(hex);
+      schedulePreview(hex);
     }
   }
 
@@ -149,9 +181,10 @@ export function ColorPicker({
     setHexInvalid(false);
     latestHexRef.current = normalized;
     if (commit) {
+      cancelPreview();
       onCommit(normalized);
     } else {
-      onPreview?.(normalized);
+      schedulePreview(normalized);
     }
   }
 
@@ -223,244 +256,273 @@ export function ColorPicker({
 
   return (
     <div className={styles.picker} role="group" aria-label={label}>
-      <div
-        ref={svRef}
-        className={styles.svPlane}
-        tabIndex={disabled ? -1 : 0}
-        role="slider"
-        aria-label="Saturation and brightness"
-        aria-valuemin={0}
-        aria-valuemax={100}
-        aria-valuenow={Math.round(hsv.s * 100)}
-        aria-valuetext={`Saturation ${Math.round(hsv.s * 100)}%, brightness ${Math.round(hsv.v * 100)}%`}
-        style={{
-          backgroundImage: `linear-gradient(to top, #000000, transparent), linear-gradient(to right, #ffffff, ${pureHueHex})`,
-        }}
-        onKeyDown={handleSvKeyDown}
-        onPointerDown={(event) => {
-          if (disabled) return;
-          event.preventDefault();
-          draggingRef.current = "sv";
-          setIsDragging(true);
-          event.currentTarget.setPointerCapture?.(event.pointerId);
-          updateSvFromPointer(event, false);
-        }}
-        onPointerMove={(event) => {
-          if (draggingRef.current !== "sv") return;
-          updateSvFromPointer(event, false);
-        }}
-        onPointerUp={(event) => {
-          if (draggingRef.current !== "sv") return;
-          draggingRef.current = null;
-          setIsDragging(false);
-          event.currentTarget.releasePointerCapture?.(event.pointerId);
-          updateSvFromPointer(event, true);
-        }}
-        onPointerCancel={() => {
-          if (draggingRef.current !== "sv") return;
-          draggingRef.current = null;
-          setIsDragging(false);
-          onCommit(latestHexRef.current);
-        }}
-      >
-        <span
-          className={styles.svThumb}
-          aria-hidden="true"
-          style={{
-            left: `${hsv.s * 100}%`,
-            top: `${(1 - hsv.v) * 100}%`,
-            backgroundColor: currentHex,
-          }}
-        />
-      </div>
-
-      <div className={styles.hueRow}>
+      <div className={styles.visualGroup}>
         <div
-          ref={hueRef}
-          className={styles.hueTrack}
+          ref={svRef}
+          className={styles.svPlane}
           tabIndex={disabled ? -1 : 0}
           role="slider"
-          aria-label="Hue"
+          aria-label="Saturation and brightness"
           aria-valuemin={0}
-          aria-valuemax={360}
-          aria-valuenow={Math.round(hsv.h)}
-          onKeyDown={handleHueKeyDown}
+          aria-valuemax={100}
+          aria-valuenow={Math.round(hsv.s * 100)}
+          aria-valuetext={`Saturation ${Math.round(hsv.s * 100)}%, brightness ${Math.round(hsv.v * 100)}%`}
+          style={{
+            backgroundColor: pureHueHex,
+            backgroundImage:
+              "linear-gradient(to top, #000000, transparent), linear-gradient(to right, #ffffff, transparent)",
+          }}
+          onKeyDown={handleSvKeyDown}
           onPointerDown={(event) => {
             if (disabled) return;
             event.preventDefault();
-            draggingRef.current = "hue";
+            draggingRef.current = "sv";
             setIsDragging(true);
             event.currentTarget.setPointerCapture?.(event.pointerId);
-            updateHueFromPointer(event, false);
+            updateSvFromPointer(event, false);
           }}
           onPointerMove={(event) => {
-            if (draggingRef.current !== "hue") return;
-            updateHueFromPointer(event, false);
+            if (draggingRef.current !== "sv") return;
+            updateSvFromPointer(event, false);
           }}
           onPointerUp={(event) => {
-            if (draggingRef.current !== "hue") return;
+            if (draggingRef.current !== "sv") return;
             draggingRef.current = null;
             setIsDragging(false);
             event.currentTarget.releasePointerCapture?.(event.pointerId);
-            updateHueFromPointer(event, true);
+            updateSvFromPointer(event, true);
           }}
           onPointerCancel={() => {
-            if (draggingRef.current !== "hue") return;
+            if (draggingRef.current !== "sv") return;
             draggingRef.current = null;
             setIsDragging(false);
+            cancelPreview();
             onCommit(latestHexRef.current);
           }}
         >
           <span
-            className={styles.hueThumb}
+            className={styles.svThumb}
             aria-hidden="true"
             style={{
-              left: `${(hsv.h / 360) * 100}%`,
-              backgroundColor: pureHueHex,
+              left: `${hsv.s * 100}%`,
+              top: `${(1 - hsv.v) * 100}%`,
+              backgroundColor: currentHex,
             }}
           />
         </div>
-        {eyeDropperCtor && (
-          <IconButton
-            icon={<EyedropperIcon />}
-            aria-label="Pick color from plan"
-            tooltip="Pick color from plan"
-            disabled={disabled}
-            onClick={() => void pickFromScreen()}
-          />
-        )}
-      </div>
 
-      <div className={styles.compareRow}>
-        <div
-          className={styles.compareSwatch}
-          aria-label={`Previous ${baseline}, new ${currentHex}`}
-        >
-          <span
-            className={styles.compareHalf}
-            title={`Previous: ${baseline}`}
-            style={{ backgroundColor: baseline }}
-          />
-          <span
-            className={styles.compareHalf}
-            title={`New: ${currentHex}`}
-            style={{ backgroundColor: currentHex }}
-          />
-        </div>
-        <div className={styles.modeTabs} role="group" aria-label="Color format">
-          {(["hex", "rgb", "hsl"] as const).map((candidate) => (
-            <button
-              key={candidate}
-              type="button"
-              className={styles.modeTab}
-              aria-pressed={mode === candidate}
-              onClick={() => setMode(candidate)}
-            >
-              {candidate.toUpperCase()}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {mode === "hex" && (
-        <div className={styles.hexField}>
-          <Input
-            aria-label="Hex color"
-            value={hexDraft}
-            error={hexInvalid ? "Enter #rrggbb" : undefined}
-            disabled={disabled}
-            spellCheck={false}
-            autoComplete="off"
-            onChange={(event) => {
-              const raw = event.target.value;
-              setHexDraft(raw);
-              const normalized = normalizeHexColor(raw);
-              if (normalized) {
-                setHexInvalid(false);
-                setHsv(safeHsvFromHex(normalized));
-                latestHexRef.current = normalized;
-                onPreview?.(normalized);
-              }
-            }}
-            onBlur={() => applyHexImmediate(hexDraft, true)}
-            onKeyDown={(event) => {
-              if (event.key !== "Enter") return;
+        <div className={styles.hueRow}>
+          <div
+            ref={hueRef}
+            className={styles.hueTrack}
+            tabIndex={disabled ? -1 : 0}
+            role="slider"
+            aria-label="Hue"
+            aria-valuemin={0}
+            aria-valuemax={360}
+            aria-valuenow={Math.round(hsv.h)}
+            onKeyDown={handleHueKeyDown}
+            onPointerDown={(event) => {
+              if (disabled) return;
               event.preventDefault();
-              applyHexImmediate(hexDraft, true);
+              draggingRef.current = "hue";
+              setIsDragging(true);
+              event.currentTarget.setPointerCapture?.(event.pointerId);
+              updateHueFromPointer(event, false);
             }}
-          />
+            onPointerMove={(event) => {
+              if (draggingRef.current !== "hue") return;
+              updateHueFromPointer(event, false);
+            }}
+            onPointerUp={(event) => {
+              if (draggingRef.current !== "hue") return;
+              draggingRef.current = null;
+              setIsDragging(false);
+              event.currentTarget.releasePointerCapture?.(event.pointerId);
+              updateHueFromPointer(event, true);
+            }}
+            onPointerCancel={() => {
+              if (draggingRef.current !== "hue") return;
+              draggingRef.current = null;
+              setIsDragging(false);
+              cancelPreview();
+              onCommit(latestHexRef.current);
+            }}
+          >
+            <span
+              className={styles.hueThumb}
+              aria-hidden="true"
+              style={{
+                left: `${(hsv.h / 360) * 100}%`,
+                backgroundColor: pureHueHex,
+              }}
+            />
+          </div>
+          {eyeDropperCtor && (
+            <IconButton
+              icon={<EyedropperIcon />}
+              aria-label="Pick color from plan"
+              tooltip="Pick color from plan"
+              disabled={disabled}
+              onClick={() => void pickFromScreen()}
+            />
+          )}
         </div>
-      )}
+      </div>
 
-      {mode === "rgb" && (
-        <div className={styles.inputGrid}>
-          {(
-            [
-              ["r", "R", currentRgb.r],
-              ["g", "G", currentRgb.g],
-              ["b", "B", currentRgb.b],
-            ] as const
-          ).map(([channel, caption, channelValue]) => (
-            <label key={channel} className={styles.channelField}>
-              <span className={styles.channelLabel}>{caption}</span>
+      <div className={styles.fieldsGroup}>
+        <div className={styles.compareRow}>
+          <div
+            className={styles.compareSwatch}
+            aria-label={`Previous ${baseline}, new ${currentHex}`}
+          >
+            <span
+              className={styles.compareHalf}
+              title={`Previous: ${baseline}`}
+              style={{ backgroundColor: baseline }}
+            />
+            <span
+              className={styles.compareHalf}
+              title={`New: ${currentHex}`}
+              style={{ backgroundColor: currentHex }}
+            />
+          </div>
+          <div className={styles.modeTabs} role="group" aria-label="Color format">
+            {(["hex", "rgb", "hsl"] as const).map((candidate) => (
+              <button
+                key={candidate}
+                type="button"
+                className={styles.modeTab}
+                aria-pressed={mode === candidate}
+                onClick={() => setMode(candidate)}
+              >
+                {candidate.toUpperCase()}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className={styles.fieldsSlot}>
+          {mode === "hex" && (
+            <label className={styles.channelField}>
+              <span
+                className={[
+                  styles.channelLabel,
+                  hexInvalid ? styles.channelLabelInvalid : "",
+                ]
+                  .filter(Boolean)
+                  .join(" ")}
+              >
+                {hexInvalid ? "HEX — enter #rrggbb" : "HEX"}
+              </span>
               <Input
-                type="number"
-                min={0}
-                max={255}
-                aria-label={caption}
-                value={String(channelValue)}
+                aria-label="Hex color"
+                aria-invalid={hexInvalid || undefined}
+                className={[
+                  styles.channelInput,
+                  hexInvalid ? styles.hexInputInvalid : "",
+                ]
+                  .filter(Boolean)
+                  .join(" ")}
+                value={hexDraft}
                 disabled={disabled}
+                spellCheck={false}
+                autoComplete="off"
                 onChange={(event) => {
-                  const parsed = Number(event.target.value);
-                  if (!Number.isFinite(parsed)) return;
-                  const next = { ...currentRgb, [channel]: clamp(Math.round(parsed), 0, 255) };
-                  applyHexImmediate(rgbToHex(next), true);
+                  const raw = event.target.value;
+                  setHexDraft(raw);
+                  const normalized = normalizeHexColor(raw);
+                  if (normalized) {
+                    setHexInvalid(false);
+                    setHsv(safeHsvFromHex(normalized));
+                    latestHexRef.current = normalized;
+                    schedulePreview(normalized);
+                  }
+                }}
+                onBlur={() => applyHexImmediate(hexDraft, true)}
+                onKeyDown={(event) => {
+                  if (event.key !== "Enter") return;
+                  event.preventDefault();
+                  applyHexImmediate(hexDraft, true);
                 }}
               />
             </label>
-          ))}
-        </div>
-      )}
+          )}
 
-      {mode === "hsl" && (
-        <div className={styles.inputGrid}>
-          {(
-            [
-              ["h", "H", currentHsl.h, 360],
-              ["s", "S%", currentHsl.s, 100],
-              ["l", "L%", currentHsl.l, 100],
-            ] as const
-          ).map(([channel, caption, channelValue, max]) => (
-            <label key={channel} className={styles.channelField}>
-              <span className={styles.channelLabel}>{caption}</span>
-              <Input
-                type="number"
-                min={0}
-                max={max}
-                aria-label={caption}
-                value={String(channelValue)}
-                disabled={disabled}
-                onChange={(event) => {
-                  const parsed = Number(event.target.value);
-                  if (!Number.isFinite(parsed)) return;
-                  const next = { ...currentHsl, [channel]: clamp(Math.round(parsed), 0, max) };
-                  applyHexImmediate(rgbToHex(hslToRgb(next)), true);
-                }}
-              />
-            </label>
-          ))}
-        </div>
-      )}
+          {mode === "rgb" && (
+            <div className={styles.inputGrid}>
+              {(
+                [
+                  ["r", "R", currentRgb.r],
+                  ["g", "G", currentRgb.g],
+                  ["b", "B", currentRgb.b],
+                ] as const
+              ).map(([channel, caption, channelValue]) => (
+                <label key={channel} className={styles.channelField}>
+                  <span className={styles.channelLabel}>{caption}</span>
+                  <Input
+                    type="number"
+                    min={0}
+                    max={255}
+                    aria-label={caption}
+                    className={styles.channelInput}
+                    value={String(channelValue)}
+                    disabled={disabled}
+                    onChange={(event) => {
+                      const parsed = Number(event.target.value);
+                      if (!Number.isFinite(parsed)) return;
+                      const next = { ...currentRgb, [channel]: clamp(Math.round(parsed), 0, 255) };
+                      applyHexImmediate(rgbToHex(next), true);
+                    }}
+                  />
+                </label>
+              ))}
+            </div>
+          )}
 
-      {lowContrast && (
-        <p className={styles.warning} role="status">
-          <WarningIcon />
-          <span>Low contrast on white paper ({contrast.toFixed(1)}:1)</span>
-        </p>
-      )}
+          {mode === "hsl" && (
+            <div className={styles.inputGrid}>
+              {(
+                [
+                  ["h", "H", currentHsl.h, 360],
+                  ["s", "S%", currentHsl.s, 100],
+                  ["l", "L%", currentHsl.l, 100],
+                ] as const
+              ).map(([channel, caption, channelValue, max]) => (
+                <label key={channel} className={styles.channelField}>
+                  <span className={styles.channelLabel}>{caption}</span>
+                  <Input
+                    type="number"
+                    min={0}
+                    max={max}
+                    aria-label={caption}
+                    className={styles.channelInput}
+                    value={String(channelValue)}
+                    disabled={disabled}
+                    onChange={(event) => {
+                      const parsed = Number(event.target.value);
+                      if (!Number.isFinite(parsed)) return;
+                      const next = { ...currentHsl, [channel]: clamp(Math.round(parsed), 0, max) };
+                      applyHexImmediate(rgbToHex(hslToRgb(next)), true);
+                    }}
+                  />
+                </label>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
 
       <div className={styles.paletteGroup}>
-        <span className={styles.paletteLabel}>Palette</span>
+        <div className={styles.paletteHeader}>
+          <span className={styles.paletteLabel}>Palette</span>
+          {lowContrast && (
+            <span className={styles.warningInline} role="status">
+              <WarningIcon />
+              <span>Low contrast {contrast.toFixed(1)}:1</span>
+            </span>
+          )}
+        </div>
         <div className={styles.swatches} role="radiogroup" aria-label="Preset colors">
           {MEASUREMENT_COLOR_PALETTE.map((entry) => {
             const checked = entry.value === currentHex;

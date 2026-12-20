@@ -208,7 +208,7 @@ dialog.dialog {
   padding: 0 var(--space-12) 0 var(--space-8);
   border: var(--border-width) solid transparent;
   border-radius: var(--radius-control);
-  background: var(--color-surface-field);
+  background: transparent;
   color: var(--color-text-primary);
   font-family: var(--font-family-sans);
   font-size: var(--font-size-base);

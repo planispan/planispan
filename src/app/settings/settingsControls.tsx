@@ -123,6 +123,7 @@ export function ColorRow({
             role="dialog"
             aria-label={label}
             placement="bottom-end"
+            initialFocus="container"
             triggerProps={{
               id: controlId,
               className: styles.colorTrigger,
