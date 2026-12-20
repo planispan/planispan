@@ -1,5 +1,11 @@
 import { countItemLabel, countItemName } from "../../utils/countItems";
 import { setSelectedCountItem, useFocusedCountItemIndex } from "../measurements/countItemFocus";
+import {
+  useHoveredCutoutIndex,
+  useHoveredSegmentIndex,
+  useMeasurementColorPreview,
+  useMeasurementFillOpacityPreview,
+} from "../measurements/measurementFocus";
 import { measurementLabelText } from "./labelContent";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
@@ -38,7 +44,14 @@ import {
   applyMeasurementVertexEdit,
   measurementEditTargetPoint,
 } from "../../utils/quickShapesCore";
-import { CLOUD_FILL_OPACITY, resolveCloudColor, withHexAlpha } from "../../utils/cloudColors";
+import { CLOUD_FILL_OPACITY, withHexAlpha } from "../../utils/cloudColors";
+import {
+  isHexColor,
+  isValidFillOpacity,
+  resolveMeasurementStrokeStyle,
+  strokeDashPattern,
+} from "../../utils/measurementStyle";
+import { measurementOutlinePoints } from "../../utils/quickShapesOutline";
 import { clampPointToPage, screenToPage } from "../../utils/coordinates";
 import {
   applyLabelOffset,
@@ -83,7 +96,6 @@ import {
   circularHandleHitStrokeWidthScreenPx,
   labelTextPaint,
   resolveLabelColors,
-  scaleFillAlpha,
   scaledAlpha,
   scaledHandleRadiusScreenPx,
   type CanvasVisualRoles,
@@ -113,6 +125,8 @@ interface MeasurementShapeProps {
   displayUnit: MeasurementDisplayUnit;
   areaDisplay: AreaDisplay;
   classificationLabel?: string;
+  /** Resolved auto-color from the project's classification color dimension, if any. */
+  autoColor?: string;
   measurementDecimalPlaces: MeasurementDecimalPlaces;
   visualRoles: CanvasVisualRoles;
   interactionTargetScreenPx: number;
@@ -190,6 +204,7 @@ export const MeasurementShape = memo(function MeasurementShape({
   displayUnit,
   areaDisplay,
   classificationLabel,
+  autoColor,
   measurementDecimalPlaces,
   visualRoles,
   interactionTargetScreenPx,
@@ -223,6 +238,8 @@ export const MeasurementShape = memo(function MeasurementShape({
     labelTextColor,
     labelContent,
     hitTolerance,
+    defaultMeasurementColor,
+    defaultCloudColor,
   } = useAppPreferences();
   const fillScale = FILL_OPACITY_SCALE[fillOpacity];
   const handleRadiusScreenPx = scaledHandleRadiusScreenPx(HANDLE_SIZE_SCALE[handleSize]);
@@ -290,13 +307,31 @@ export const MeasurementShape = memo(function MeasurementShape({
   const [wholeDragPrepared, setWholeDragPrepared] = useState(false);
   const [vertexDragOwned, setVertexDragOwned] = useState(false);
   const [dragPoints, setDragPoints] = useState<Point[] | null>(null);
-  // Revision clouds keep their own (editable) color, also when selected.
-  const cloudColor = measurement.type === "cloud" ? resolveCloudColor(measurement.color) : null;
-  const stroke = cloudColor
-    ? cloudColor
-    : selected
-      ? visualRoles.measurementSelectedStroke
-      : visualRoles.measurementDefaultStroke;
+  const previewColor = useMeasurementColorPreview(measurement.id);
+  const previewFillOpacity = useMeasurementFillOpacityPreview(measurement.id);
+  const hoveredCutoutIndex = useHoveredCutoutIndex(measurement.id);
+  const hoveredSegmentIndex = useHoveredSegmentIndex(measurement.id);
+  // Every measurement keeps its real color (including when selected) so selection stays crisp and live color edits show immediately.
+  const hasExplicitColor =
+    previewColor !== null ||
+    isHexColor(measurement.color) ||
+    isHexColor(autoColor) ||
+    measurement.type === "cloud";
+  const resolvedColor =
+    previewColor ??
+    (isHexColor(measurement.color)
+      ? measurement.color
+      : isHexColor(autoColor)
+        ? autoColor
+        : measurement.type === "cloud"
+          ? defaultCloudColor
+          : defaultMeasurementColor);
+  const stroke = resolvedColor;
+  const baseStrokeScreenPx =
+    measurement.type === "cloud"
+      ? CANVAS_VISUAL_METRICS.cloudStrokeScreenPx
+      : CANVAS_VISUAL_METRICS.measurementStrokeScreenPx;
+  const strokeDash = strokeDashPattern(resolveMeasurementStrokeStyle(measurement));
   const visibleMeasurement = useMemo<Measurement>(() => {
     const points = dragPoints ?? groupPreviewPoints;
     if (!points) return measurement;
@@ -500,11 +535,16 @@ export const MeasurementShape = memo(function MeasurementShape({
       handles.forEach((handle) => handle.draggable(false));
       sideHandles.forEach((handle) => handle.draggable(false));
       if (measurementPathSpecs[measurement.type].closed && selected) {
-        line.fill(
-          cloudColor
-            ? withHexAlpha(cloudColor, scaledAlpha(CLOUD_FILL_OPACITY, fillScale))
-            : scaleFillAlpha(visualRoles.measurementSelectedSoftFill, fillScale),
-        );
+        const explicitOpacity =
+          previewFillOpacity ??
+          (isValidFillOpacity(measurement.fillOpacity) ? measurement.fillOpacity : undefined);
+        const alpha =
+          explicitOpacity !== undefined
+            ? explicitOpacity
+            : measurement.type === "cloud"
+              ? CLOUD_FILL_OPACITY
+              : 0x10 / 255;
+        line.fill(withHexAlpha(resolvedColor, scaledAlpha(alpha, fillScale)));
       }
       dragPreviewRef.current = {
         layer,
@@ -1332,67 +1372,117 @@ export const MeasurementShape = memo(function MeasurementShape({
     finalDragPointsRef.current = result.outcome === "accepted" ? result.points : null;
   }
 
+  const outlineAttrs =
+    isAreaMeasurement(visibleMeasurement) && visibleMeasurement.cutouts?.length
+      ? {
+          ...(visibleMeasurement.type === "ellipse" ? { measurementType: "ellipse" as const } : {}),
+          cutouts: visibleMeasurement.cutouts,
+          fillRule: "evenodd" as const,
+          sceneFunc: drawMeasurementOutlineScene,
+        }
+      : measurement.type === "ellipse" || measurement.type === "cloud"
+        ? { measurementType: measurement.type, sceneFunc: drawMeasurementOutlineScene }
+        : {};
+  const explicitOpacity =
+    previewFillOpacity ??
+    (isValidFillOpacity(measurement.fillOpacity) ? measurement.fillOpacity : undefined);
+  const shapeFill = measurementPathSpecs[measurement.type].closed
+    ? withHexAlpha(
+        resolvedColor,
+        scaledAlpha(
+          explicitOpacity !== undefined
+            ? explicitOpacity
+            : measurement.type === "cloud"
+              ? selected && !manipulating
+                ? CANVAS_VISUAL_METRICS.cloudSelectedFillOpacity
+                : CLOUD_FILL_OPACITY
+              : selected
+                ? manipulating
+                  ? 0x10 / 255
+                  : 0x18 / 255
+                : 0x10 / 255,
+          fillScale,
+        ),
+      )
+    : undefined;
+  const hoveredCutout =
+    hoveredCutoutIndex >= 0 && isAreaMeasurement(visibleMeasurement)
+      ? visibleMeasurement.cutouts?.[hoveredCutoutIndex]
+      : undefined;
+  const hoveredCutoutFlat =
+    hoveredCutout
+      ? pointsToFlat(
+          hoveredCutout.type === "ellipse"
+            ? measurementOutlinePoints("ellipse", hoveredCutout.points, 0.25)
+            : hoveredCutout.points,
+        )
+      : null;
+  const hoveredSegmentPoints =
+    hoveredSegmentIndex >= 0 &&
+    (visibleMeasurement.type === "line" ||
+      visibleMeasurement.type === "polyline" ||
+      visibleMeasurement.type === "polygon")
+      ? (() => {
+          const a = visibleMeasurement.points[hoveredSegmentIndex];
+          const b =
+            visibleMeasurement.type === "polygon"
+              ? visibleMeasurement.points[(hoveredSegmentIndex + 1) % visibleMeasurement.points.length]
+              : visibleMeasurement.points[hoveredSegmentIndex + 1];
+          return a && b ? [a.x, a.y, b.x, b.y] : null;
+        })()
+      : null;
+
   return (
     <Group ref={measurementGroupRef} measurementId={measurement.id}>
+      {selected && measurement.type !== "count" && (
+        <>
+          <Line
+            name="measurement-selection-casing"
+            points={flatPoints}
+            closed={measurementPathSpecs[measurement.type].closed}
+            stroke={visualRoles.measurementSelectedStroke}
+            strokeWidth={
+              ((baseStrokeScreenPx + CANVAS_VISUAL_METRICS.selectionCasingExtraScreenPx) *
+                strokeScale) /
+              zoom
+            }
+            opacity={0.92}
+            lineCap="round"
+            lineJoin="round"
+            listening={false}
+            {...outlineAttrs}
+          />
+          <Line
+            name="measurement-selection-halo"
+            points={flatPoints}
+            closed={measurementPathSpecs[measurement.type].closed}
+            stroke={visualRoles.handleFill}
+            strokeWidth={
+              ((baseStrokeScreenPx + CANVAS_VISUAL_METRICS.selectionHaloExtraScreenPx) *
+                strokeScale) /
+              zoom
+            }
+            opacity={0.94}
+            lineCap="round"
+            lineJoin="round"
+            listening={false}
+            {...outlineAttrs}
+          />
+        </>
+      )}
       <Line
         name="measurement-preview-line"
         visible={measurement.type !== "count"}
         ref={setLineNode}
         points={flatPoints}
         closed={measurementPathSpecs[measurement.type].closed}
-        fill={
-          cloudColor
-            ? withHexAlpha(
-                cloudColor,
-                scaledAlpha(
-                  selected && !manipulating
-                    ? CANVAS_VISUAL_METRICS.cloudSelectedFillOpacity
-                    : CLOUD_FILL_OPACITY,
-                  fillScale,
-                ),
-              )
-            : measurementPathSpecs[measurement.type].closed
-              ? selected
-                ? manipulating
-                  ? scaleFillAlpha(visualRoles.measurementSelectedSoftFill, fillScale)
-                  : scaleFillAlpha(visualRoles.measurementSelectedFill, fillScale)
-                : scaleFillAlpha(visualRoles.measurementDefaultFill, fillScale)
-              : undefined
-        }
+        fill={shapeFill}
         stroke={stroke}
-        strokeWidth={
-          ((cloudColor
-            ? selected
-              ? CANVAS_VISUAL_METRICS.cloudSelectedStrokeScreenPx
-              : CANVAS_VISUAL_METRICS.cloudStrokeScreenPx
-            : selected
-              ? CANVAS_VISUAL_METRICS.measurementSelectedStrokeScreenPx
-              : CANVAS_VISUAL_METRICS.measurementStrokeScreenPx) *
-            strokeScale) /
-          zoom
-        }
-        {...(cloudColor && selected
-          ? {
-              shadowColor: visualRoles.measurementSelectedStroke,
-              shadowBlur: CANVAS_VISUAL_METRICS.cloudSelectedHaloBlurScreenPx / zoom,
-              shadowOpacity: 0.9,
-              shadowForStrokeEnabled: true,
-            }
-          : {})}
+        strokeWidth={(baseStrokeScreenPx * strokeScale) / zoom}
+        dash={strokeDash ? strokeDash.map((value) => (value * strokeScale) / zoom) : undefined}
         hitStrokeWidth={HIT_TOLERANCE_PX[hitTolerance] / zoom}
         hitFunc={drawMeasurementHit}
-        {...(isAreaMeasurement(visibleMeasurement) && visibleMeasurement.cutouts?.length
-          ? {
-              ...(visibleMeasurement.type === "ellipse"
-                ? { measurementType: "ellipse" as const }
-                : {}),
-              cutouts: visibleMeasurement.cutouts,
-              fillRule: "evenodd" as const,
-              sceneFunc: drawMeasurementOutlineScene,
-            }
-          : measurement.type === "ellipse" || measurement.type === "cloud"
-            ? { measurementType: measurement.type, sceneFunc: drawMeasurementOutlineScene }
-            : {})}
+        {...outlineAttrs}
         lineCap="round"
         lineJoin="round"
         draggable={wholeMeasurementDraggable}
@@ -1404,6 +1494,28 @@ export const MeasurementShape = memo(function MeasurementShape({
         onDragEnd={wholeMeasurementDraggable ? lineListeners.onDragEnd : undefined}
         onClick={lineListeners.onClick}
       />
+      {hoveredCutoutFlat && (
+        <Line
+          name="cutout-focus-highlight"
+          points={hoveredCutoutFlat}
+          closed
+          stroke={visualRoles.measurementSelectedStroke}
+          strokeWidth={((baseStrokeScreenPx + 2) * strokeScale) / zoom}
+          lineCap="round"
+          lineJoin="round"
+          listening={false}
+        />
+      )}
+      {hoveredSegmentPoints && (
+        <Line
+          name="segment-focus-highlight"
+          points={hoveredSegmentPoints}
+          stroke={visualRoles.measurementSelectedStroke}
+          strokeWidth={((baseStrokeScreenPx + 2.5) * strokeScale) / zoom}
+          lineCap="round"
+          listening={false}
+        />
+      )}
       {showLabel && labelText && labelPlacement && (
         <Label
           name="measurement-preview-label"
@@ -1417,8 +1529,8 @@ export const MeasurementShape = memo(function MeasurementShape({
           <Tag
             fill={labelColors.background}
             opacity={(selected ? 1 : 0.88) * labelBackgroundOpacity}
-            stroke={selected ? visualRoles.measurementSelectedStroke : (cloudColor ?? undefined)}
-            strokeWidth={selected || cloudColor ? 1 / zoom : 0}
+            stroke={selected ? visualRoles.measurementSelectedStroke : hasExplicitColor ? stroke : undefined}
+            strokeWidth={selected || hasExplicitColor ? 1 / zoom : 0}
             cornerRadius={CANVAS_VISUAL_METRICS.labelCornerRadiusScreenPx / zoom}
           />
           <Text
@@ -1455,6 +1567,20 @@ export const MeasurementShape = memo(function MeasurementShape({
           onDragEnd={(event) => handleVertexDragEnd(event, index)}
         />
       ))}
+      {measurement.type === "count" &&
+        selected &&
+        visibleMeasurement.points.map((point, index) => (
+          <Circle
+            key={`casing-${index}`}
+            name="count-selection-casing"
+            x={point.x}
+            y={point.y}
+            radius={(CANVAS_VISUAL_METRICS.countMarkerRadiusScreenPx + 2.5) / zoom}
+            stroke={visualRoles.measurementSelectedStroke}
+            strokeWidth={1.5 / zoom}
+            listening={false}
+          />
+        ))}
       {measurement.type === "count" && visibleMeasurement.points[focusedItemIndex] && (
         <Circle
           name="count-item-focus-ring"

@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useMemo, useRef, type ReactNode
 
 export interface ViewerInteractionCommands {
   completeCurrentDraft: () => void;
+  locateMeasurement?: (measurementId: string, pointIndex?: number) => void;
 }
 
 export type ViewerInteractionCommandRegistration = (
@@ -16,6 +17,7 @@ interface RegisteredCommands {
 interface ViewerInteractionCommandContextValue {
   registerCommands: ViewerInteractionCommandRegistration;
   completeCurrentDraft: () => void;
+  locateMeasurement: (measurementId: string, pointIndex?: number) => void;
 }
 
 const ViewerInteractionCommandContext = createContext<ViewerInteractionCommandContextValue | null>(
@@ -34,9 +36,12 @@ export function ViewerInteractionCommandsProvider({ children }: { children: Reac
   const completeCurrentDraft = useCallback(() => {
     registeredRef.current?.commands.completeCurrentDraft();
   }, []);
+  const locateMeasurement = useCallback((measurementId: string, pointIndex?: number) => {
+    registeredRef.current?.commands.locateMeasurement?.(measurementId, pointIndex);
+  }, []);
   const value = useMemo(
-    () => ({ registerCommands, completeCurrentDraft }),
-    [completeCurrentDraft, registerCommands],
+    () => ({ registerCommands, completeCurrentDraft, locateMeasurement }),
+    [completeCurrentDraft, locateMeasurement, registerCommands],
   );
 
   return (
@@ -52,7 +57,7 @@ export function useViewerInteractionCommandRegistration(): ViewerInteractionComm
 
 export function useViewerInteractionCommands(): Pick<
   ViewerInteractionCommandContextValue,
-  "completeCurrentDraft"
+  "completeCurrentDraft" | "locateMeasurement"
 > {
   const context = useContext(ViewerInteractionCommandContext);
   if (!context) {
@@ -60,5 +65,8 @@ export function useViewerInteractionCommands(): Pick<
       "useViewerInteractionCommands must be used inside ViewerInteractionCommandsProvider.",
     );
   }
-  return { completeCurrentDraft: context.completeCurrentDraft };
+  return {
+    completeCurrentDraft: context.completeCurrentDraft,
+    locateMeasurement: context.locateMeasurement,
+  };
 }

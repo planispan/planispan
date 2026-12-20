@@ -6,6 +6,7 @@ import { useSessionState } from "../../app/sessionState";
 import { Input, Popover, SearchIcon } from "../../components/ui";
 import type { ClassificationCatalog, PageState } from "../../types/domain";
 import { effectivePageLabel } from "../../utils/pageLabels";
+import { findAutoColorDimension } from "../../utils/measurementStyle";
 import { MeasurementCollection } from "./MeasurementCollection";
 import { MeasurementsHeader } from "./MeasurementsHeader";
 import { createMeasurementGroups } from "./measurementGrouping";
@@ -101,6 +102,10 @@ export const MeasurementPanel = memo(function MeasurementPanel({
   );
   const [openControls, setOpenControls] = useState<"filters" | "grouping" | null>(null);
   const catalog = session?.classificationCatalog ?? emptyClassificationCatalog;
+  const autoColorDimension = useMemo(
+    () => findAutoColorDimension(catalog, session?.settings.colorClassificationDimensionId),
+    [catalog, session?.settings.colorClassificationDimensionId],
+  );
   const groupByDimensionIds = useMemo(
     () =>
       selectedGroupByDimensionIds.filter((id) =>
@@ -142,6 +147,7 @@ export const MeasurementPanel = memo(function MeasurementPanel({
             areaDisplay,
             valueLabels,
             measureClouds,
+            autoColorDimension,
           ),
           pageNumber: candidatePage.pageNumber,
           pageLabel:
@@ -154,6 +160,7 @@ export const MeasurementPanel = memo(function MeasurementPanel({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- separators are read by the formatters
     [
       areaDisplay,
+      autoColorDimension,
       displayUnit,
       measureClouds,
       measurementDecimalPlaces,
