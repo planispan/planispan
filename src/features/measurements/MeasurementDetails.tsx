@@ -630,123 +630,125 @@ export function MeasurementDetails({
           fillOpacity={resolvedFillOpacity}
           strokeStyle={resolvedStrokeStyle}
         />
-        <div className={styles.heroPrimary} data-count={showItems}>
-          {measurement.type !== "count" && (
-            <span className={scaleUnavailable ? styles.heroLabelWarning : styles.heroLabel}>
-              {heroPrimaryLabel}
-            </span>
-          )}
-          {copyStatus && (
-            <span
-              className={styles.copyStatus}
-              data-error={copyStatus === "Copy failed"}
-              role="status"
-            >
-              {copyStatus}
-            </span>
-          )}
-          <div className={styles.heroValueRow}>
-            <span
-              title={heroPrimaryValue}
-              className={[
-                styles.heroValue,
-                unmeasuredCloud ? styles.heroValueMuted : "",
-                scaleUnavailable ? styles.heroValueWarning : "",
-              ]
-                .filter(Boolean)
-                .join(" ")}
-            >
-              {heroPrimaryValue}
-            </span>
-            {!unmeasuredCloud && !scaleUnavailable && copyValueText && (
-              <span className={styles.copyButton}>
-                <IconButton
-                  quiet
-                  icon={<CopyIcon />}
-                  aria-label="Copy primary value"
-                  tooltip="Copy value"
-                  onClick={() => copyText(copyValueText)}
-                />
+        <div className={styles.metrics} data-stats={heroStats.length}>
+          <div className={styles.heroPrimary} data-count={showItems}>
+            {measurement.type !== "count" && (
+              <span className={scaleUnavailable ? styles.heroLabelWarning : styles.heroLabel}>
+                {heroPrimaryLabel}
               </span>
             )}
-          </div>
-          {showItems && (
-            <div className={styles.sectionActions}>
-              {measurement.points.length > 10 && (
-                <IconButton
-                  quiet
-                  icon={<SearchIcon />}
-                  aria-label="Search items"
-                  tooltip="Search items"
-                  pressed={itemSearchOpen}
-                  onClick={() => {
-                    if (itemSearchOpen) setItemQuery("");
-                    setItemSearchOpen(!itemSearchOpen);
-                    setBatchRenameOpen(false);
-                  }}
-                />
-              )}
-              <AnchoredMenu
-                trigger={<MoreActionsIcon />}
-                triggerProps={{
-                  className: styles.menuIconButton,
-                  "aria-label": "Item actions",
-                }}
-                tooltip="Item actions"
-                label="Count item actions"
-                placement="bottom-end"
-                items={[
-                  ...(onRenameCountItems
-                    ? [
-                        {
-                          id: "rename-sequence",
-                          label: "Rename sequence…",
-                          disabled: assignmentDisabled,
-                          onSelect: () => {
-                            setItemQuery("");
-                            setItemSearchOpen(false);
-                            setBatchRenameOpen(true);
-                          },
-                        },
-                      ]
-                    : []),
-                  {
-                    id: "copy-list",
-                    label: "Copy list",
-                    onSelect: () => {
-                      const text = measurement.points
-                        .map((_, index) => `#${index + 1} ${countItemLabel(measurement, index)}`)
-                        .join("\n");
-                      copyText(text);
-                    },
-                  },
-                ]}
-              />
-              {onAddCountItems && (
-                <IconButton
-                  quiet
-                  icon={<PlusIcon />}
-                  aria-label="Add items"
-                  tooltip="Add items"
-                  disabled={assignmentDisabled || Boolean(addCountItemsDisabledReason)}
-                  disabledReason={addCountItemsDisabledReason}
-                  onClick={onAddCountItems}
-                />
+            {copyStatus && (
+              <span
+                className={styles.copyStatus}
+                data-error={copyStatus === "Copy failed"}
+                role="status"
+              >
+                {copyStatus}
+              </span>
+            )}
+            <div className={styles.heroValueRow}>
+              <span
+                title={heroPrimaryValue}
+                className={[
+                  styles.heroValue,
+                  unmeasuredCloud ? styles.heroValueMuted : "",
+                  scaleUnavailable ? styles.heroValueWarning : "",
+                ]
+                  .filter(Boolean)
+                  .join(" ")}
+              >
+                {heroPrimaryValue}
+              </span>
+              {!unmeasuredCloud && !scaleUnavailable && copyValueText && (
+                <span className={styles.copyButton}>
+                  <IconButton
+                    quiet
+                    icon={<CopyIcon />}
+                    aria-label="Copy primary value"
+                    tooltip="Copy value"
+                    onClick={() => copyText(copyValueText)}
+                  />
+                </span>
               )}
             </div>
+            {showItems && (
+              <div className={styles.sectionActions}>
+                {measurement.points.length > 10 && (
+                  <IconButton
+                    quiet
+                    icon={<SearchIcon />}
+                    aria-label="Search items"
+                    tooltip="Search items"
+                    pressed={itemSearchOpen}
+                    onClick={() => {
+                      if (itemSearchOpen) setItemQuery("");
+                      setItemSearchOpen(!itemSearchOpen);
+                      setBatchRenameOpen(false);
+                    }}
+                  />
+                )}
+                <AnchoredMenu
+                  trigger={<MoreActionsIcon />}
+                  triggerProps={{
+                    className: styles.menuIconButton,
+                    "aria-label": "Item actions",
+                  }}
+                  tooltip="Item actions"
+                  label="Count item actions"
+                  placement="bottom-end"
+                  items={[
+                    ...(onRenameCountItems
+                      ? [
+                          {
+                            id: "rename-sequence",
+                            label: "Rename sequence…",
+                            disabled: assignmentDisabled,
+                            onSelect: () => {
+                              setItemQuery("");
+                              setItemSearchOpen(false);
+                              setBatchRenameOpen(true);
+                            },
+                          },
+                        ]
+                      : []),
+                    {
+                      id: "copy-list",
+                      label: "Copy list",
+                      onSelect: () => {
+                        const text = measurement.points
+                          .map((_, index) => `#${index + 1} ${countItemLabel(measurement, index)}`)
+                          .join("\n");
+                        copyText(text);
+                      },
+                    },
+                  ]}
+                />
+                {onAddCountItems && (
+                  <IconButton
+                    quiet
+                    icon={<PlusIcon />}
+                    aria-label="Add items"
+                    tooltip="Add items"
+                    disabled={assignmentDisabled || Boolean(addCountItemsDisabledReason)}
+                    disabledReason={addCountItemsDisabledReason}
+                    onClick={onAddCountItems}
+                  />
+                )}
+              </div>
+            )}
+          </div>
+
+          {heroStats.length > 0 && (
+            <dl className={styles.statsStrip}>
+              {heroStats.map((stat) => (
+                <div key={stat.label} className={styles.statItem}>
+                  <dt>{stat.label}</dt>
+                  <dd title={stat.value}>{stat.value}</dd>
+                </div>
+              ))}
+            </dl>
           )}
         </div>
-
-        {heroStats.length > 0 && (
-          <dl className={styles.statsStrip}>
-            {heroStats.map((stat) => (
-              <div key={stat.label} className={styles.statItem}>
-                <dt>{stat.label}</dt>
-                <dd title={stat.value}>{stat.value}</dd>
-              </div>
-            ))}
-          </dl>
-        )}
 
         {geometry.cutoutSummary && (
           <div className={styles.ratioWrap}>
@@ -793,7 +795,9 @@ export function MeasurementDetails({
               <div className={styles.sectionHeader}>
                 <div className={styles.sectionTitleGroup}>
                   <h3>Cutouts</h3>
-                  <span className={styles.sectionMeta}>{measurement.cutouts?.length ?? 0}</span>
+                  {Boolean(measurement.cutouts?.length) && (
+                    <span className={styles.sectionMeta}>{measurement.cutouts?.length}</span>
+                  )}
                 </div>
                 {cutoutActions}
               </div>
@@ -828,7 +832,7 @@ export function MeasurementDetails({
                           <ToolIcon name={cutout.type} />
                         </span>
                         <span className={styles.itemName}>
-                          Cutout {index + 1} · {shapeLabel}
+                          {shapeLabel} {index + 1}
                         </span>
                         {holeArea && <span className={styles.itemValue}>−{holeArea}</span>}
                         {onRemovePolygonCutout && (
@@ -1073,6 +1077,14 @@ export function MeasurementDetails({
                   <span className={styles.sectionMeta}>{segmentCount}</span>
                 </div>
               </div>
+              {geometry.segments.length > 0 && (
+                <div className={styles.segmentColumns} aria-hidden="true">
+                  <span>#</span>
+                  <span>ΔX</span>
+                  <span>ΔY</span>
+                  <span>Length</span>
+                </div>
+              )}
               <ul className={styles.itemsList} aria-label="Segments">
                 {Array.from({ length: segmentCount }, (_, index) => {
                   const segment = geometry.segments[index];
@@ -1085,16 +1097,19 @@ export function MeasurementDetails({
                       }
                       onPointerLeave={() => setHoveredSegment(null)}
                     >
-                      <span className={styles.segmentIndex}>S{index + 1}</span>
+                      <span className={styles.segmentIndex}>{index + 1}</span>
                       {segment ? (
                         <>
                           <span className={styles.segmentDelta}>
-                            ΔX{" "}
+                            <span className={styles.metricLabel}>ΔX </span>
                             {formatLinearValue(segment.dxMm, displayUnit, measurementDecimalPlaces)}
-                            {" · "}ΔY{" "}
+                          </span>
+                          <span className={styles.segmentDelta}>
+                            <span className={styles.metricLabel}>ΔY </span>
                             {formatLinearValue(segment.dyMm, displayUnit, measurementDecimalPlaces)}
                           </span>
                           <span className={styles.segmentLength}>
+                            <span className={styles.metricLabel}>Length </span>
                             {formatLinearValue(
                               segment.lengthMm,
                               displayUnit,
@@ -1103,7 +1118,7 @@ export function MeasurementDetails({
                           </span>
                         </>
                       ) : (
-                        <span className={styles.segmentDelta}>
+                        <span className={styles.segmentVertices}>
                           V{index + 1} → V{((index + 1) % measurement.points.length) + 1}
                         </span>
                       )}
