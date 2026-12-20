@@ -1,13 +1,24 @@
 .frame {
   position: relative;
   width: 100%;
-  height: var(--geometry-details-silhouette-height);
   display: grid;
   place-items: center;
-  border: var(--border-width) solid var(--color-divider);
+  overflow: hidden;
+}
+
+.compact {
+  width: var(--geometry-details-silhouette-width);
+  height: var(--geometry-details-silhouette-height);
+  flex: none;
   border-radius: var(--radius-control);
   background: var(--color-surface-shell);
-  overflow: hidden;
+}
+
+.banner {
+  width: 100%;
+  height: var(--geometry-properties-preview-height);
+  border-radius: var(--radius-control);
+  background: var(--color-surface-shell);
 }
 
 .svg {

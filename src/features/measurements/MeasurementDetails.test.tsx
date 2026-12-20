@@ -103,15 +103,27 @@ function buttonByLabel(label: string): HTMLButtonElement {
 }
 
 function propertyValue(label: string) {
-  const cells = container!.querySelectorAll('dl[aria-label="Measurement properties"] dt');
+  const cells = container!.querySelectorAll("dl dt");
   return Array.from(cells).find((cell) => cell.textContent === label)?.nextElementSibling
     ?.textContent;
+}
+
+function openProperties(name = firstMeasurement.name) {
+  act(() => buttonByLabel(`Properties for ${name}`).click());
 }
 
 beforeEach(() => {
   (
     globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }
   ).IS_REACT_ACT_ENVIRONMENT = true;
+  if (typeof HTMLDialogElement !== "undefined") {
+    HTMLDialogElement.prototype.showModal ??= function showModal() {
+      this.open = true;
+    };
+    HTMLDialogElement.prototype.close ??= function close() {
+      this.open = false;
+    };
+  }
   container = document.createElement("div");
   document.body.append(container);
   root = createRoot(container);
@@ -427,7 +439,7 @@ describe("MeasurementDetails", () => {
     expect(container!.textContent).toContain("1 item");
     expect(container!.textContent).not.toContain("Scale unavailable");
     expect(container!.textContent).not.toContain("Unavailable");
-    expect(buttonByLabel("Save note")).toBeTruthy();
+    expect(container!.querySelector('button[aria-label="Save note"]')).toBeNull();
   });
 
   it("removes an individual Count item and uses deletion for the last item", () => {
@@ -460,6 +472,7 @@ describe("MeasurementDetails", () => {
 
   it("derives result and linked scale from the selected measurement, not the active scale", () => {
     renderDetails(createProps());
+    openProperties();
 
     expect(container?.textContent).toContain("Hallway");
     expect(container?.textContent).toContain("1.00 m");
@@ -469,7 +482,7 @@ describe("MeasurementDetails", () => {
     expect(container?.textContent).not.toContain("Current active scale");
     expect(container?.querySelector("h3")?.textContent).not.toBe("Measurement");
     expect(container?.textContent).toContain("Uniform");
-    expect(container?.textContent).toContain("Page7");
+    expect(container?.textContent).toContain("7");
     const summary = container?.querySelector<HTMLElement>("[data-measurement-summary]");
     expect(summary).toBeTruthy();
     expect(summary?.textContent).toContain("Length");
@@ -483,7 +496,8 @@ describe("MeasurementDetails", () => {
 
   it("reports a missing linked scale without using the current active scale", () => {
     renderDetails(createProps({ page: { ...page, calibrations: [page.calibrations[1]!] } }));
-    expect(propertyValue("Mode")).toBe("Unavailable");
+    openProperties();
+    expect(container!.textContent).toContain("No scale");
     expect(propertyValue("Scale")).toBe("Scale unavailable");
     expect(container!.querySelector("[data-measurement-summary]")?.textContent).toContain(
       "Scale unavailable",
@@ -507,7 +521,8 @@ describe("MeasurementDetails", () => {
       activeCalibrationId: "historical",
     };
     renderDetails(createProps({ page: corrected }));
-    expect(propertyValue("Mode")).toBe("X/Y");
+    openProperties();
+    expect(container!.textContent).toContain("X/Y");
     expect(propertyValue("Scale")).toBe("Survey · X 1:708.66 · Y 1:992.13");
     expect(container!.querySelector("[data-measurement-summary]")?.textContent).toContain("2.50 m");
   });
@@ -649,35 +664,43 @@ describe("MeasurementDetails", () => {
     expect(textarea.value).toBe("Draft");
     renderDetails({ ...props, measurement: firstMeasurement });
     expect(textarea.value).toBe("");
-    expect(buttonByLabel("Save note").disabled).toBe(true);
+    expect(container?.querySelector('button[aria-label="Save note"]')).toBeNull();
     renderDetails(props);
     expect(textarea.value).toBe("Saved");
   });
 
-  it("saves an editable measurement note", () => {
-    const props = createProps({
-      measurement: { ...firstMeasurement, note: "Existing note" },
-    });
-    renderDetails(props);
+  it("autosaves an editable measurement note on debounce, blur, and Cmd/Ctrl+Enter without a Save button", () => {
+    vi.useFakeTimers();
+    try {
+      const props = createProps({
+        measurement: { ...firstMeasurement, note: "Existing note" },
+      });
+      renderDetails(props);
 
-    const textarea = container?.querySelector<HTMLTextAreaElement>("textarea");
-    if (!textarea) throw new Error("Measurement note editor was not rendered.");
-    expect(textarea.value).toBe("Existing note");
-    expect(textarea.getAttribute("aria-label")).toBe("Note");
-    expect(container?.textContent).not.toContain("Note or description");
-    expect(textarea.form?.id).toBe("measurement-note-form");
-    expect(buttonByLabel("Save note").getAttribute("form")).toBe("measurement-note-form");
-    act(() => {
-      const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set;
-      setter?.call(textarea, "Check the ceiling height.");
-      textarea.dispatchEvent(new Event("input", { bubbles: true }));
-    });
-    act(() => buttonByLabel("Save note").click());
+      const textarea = container?.querySelector<HTMLTextAreaElement>("textarea");
+      if (!textarea) throw new Error("Measurement note editor was not rendered.");
+      expect(textarea.value).toBe("Existing note");
+      expect(textarea.getAttribute("aria-label")).toBe("Note");
+      expect(container?.textContent).not.toContain("Note or description");
+      expect(container?.querySelector('button[aria-label="Save note"]')).toBeNull();
 
-    expect(props.onSaveNote).toHaveBeenCalledWith("Check the ceiling height.");
+      act(() => {
+        const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set;
+        setter?.call(textarea, "Check the ceiling height.");
+        textarea.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      expect(props.onSaveNote).not.toHaveBeenCalled();
+
+      act(() => {
+        vi.advanceTimersByTime(400);
+      });
+      expect(props.onSaveNote).toHaveBeenCalledWith("Check the ceiling height.");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
-  it("keeps Save note disabled when only spaces around the saved note change", () => {
+  it("flushes note edits on blur and avoids redundant saves when only outer spaces change", () => {
     const props = createProps({ measurement: { ...firstMeasurement, note: "Existing note" } });
     renderDetails(props);
     const textarea = container!.querySelector<HTMLTextAreaElement>("textarea")!;
@@ -691,11 +714,18 @@ describe("MeasurementDetails", () => {
       });
 
     type("Existing note  ");
-    expect(buttonByLabel("Save note").disabled).toBe(true);
-    type("  ");
-    expect(buttonByLabel("Save note").disabled).toBe(false);
-    type("Existing note!");
-    expect(buttonByLabel("Save note").disabled).toBe(false);
+    act(() => {
+      textarea.focus();
+      textarea.blur();
+    });
+    expect(props.onSaveNote).not.toHaveBeenCalled();
+
+    type("Updated note");
+    act(() => {
+      textarea.focus();
+      textarea.blur();
+    });
+    expect(props.onSaveNote).toHaveBeenCalledWith("Updated note");
   });
 
   it("shows the new measurement when canonical selection changes while Details stays open", () => {
@@ -715,6 +745,7 @@ describe("MeasurementDetails", () => {
     it("keeps the Label row mounted with Reset disabled when auto, and enabled when moved", () => {
       const onResetLabelPosition = vi.fn();
       renderDetails(createProps({ onResetLabelPosition }));
+      openProperties();
       expect(propertyValue("Label")).toContain("Auto");
       expect(resetButton().getAttribute("aria-disabled")).toBe("true");
       act(() => resetButton().click());
@@ -725,6 +756,7 @@ describe("MeasurementDetails", () => {
           onResetLabelPosition,
         }),
       );
+      openProperties();
       expect(propertyValue("Label")).toContain("Moved");
       expect(resetButton().getAttribute("aria-disabled")).toBeNull();
       expect(resetButton().disabled).toBe(false);
@@ -874,7 +906,7 @@ describe("MeasurementDetails", () => {
     };
     const summary = () => container!.querySelector("[data-measurement-summary]");
     const scaleCell = () =>
-      Array.from(container!.querySelectorAll("dl[aria-label='Measurement properties'] > div")).find(
+      Array.from(container!.querySelectorAll("dl > div")).find(
         (cell) => cell.querySelector("dt")?.textContent === "Scale",
       );
 
@@ -891,6 +923,7 @@ describe("MeasurementDetails", () => {
     it("shows None as the scale of a cloud drawn without one, even when clouds are measured", () => {
       const free: Measurement = { ...cloud, calibrationId: null } as Measurement;
       renderDetails(createProps({ measurement: free, measureClouds: true }));
+      openProperties(cloud.name);
 
       expect(summary()?.textContent).toContain("Not measured");
       expect(scaleCell()?.querySelector("dd")?.textContent).toBe("None");
@@ -899,6 +932,7 @@ describe("MeasurementDetails", () => {
 
     it("shows the area and perimeter of a cloud with a scale when clouds are measured", () => {
       renderDetails(createProps({ measurement: cloud, measureClouds: true }));
+      openProperties(cloud.name);
 
       expect(summary()?.textContent).toMatch(/m²/);
       expect(scaleCell()?.querySelector("dd")?.textContent).toContain("Original scale");

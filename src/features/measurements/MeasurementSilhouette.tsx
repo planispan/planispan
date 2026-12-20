@@ -17,8 +17,10 @@ export interface MeasurementSilhouetteProps {
   color: string;
   fillOpacity: number;
   strokeStyle: MeasurementStrokeStyle;
-  /** Compact caption in the bottom-right corner (e.g. `W × H` or `ΔX · ΔY · ∠`). */
+  /** Compact caption in the bottom-right corner (banner variant only). */
   caption?: string;
+  /** Visual framing: `compact` sits beside Details hero metrics; `banner` leads the Properties dialog. */
+  variant?: "compact" | "banner";
 }
 
 const VIEW_W = 240;
@@ -66,7 +68,11 @@ export function MeasurementSilhouette({
   fillOpacity,
   strokeStyle,
   caption,
+  variant = "banner",
 }: MeasurementSilhouetteProps) {
+  const viewW = variant === "compact" ? 96 : VIEW_W;
+  const viewH = variant === "compact" ? 64 : VIEW_H;
+  const pad = variant === "compact" ? 10 : PAD;
   const hoveredCutoutIndex = useHoveredCutoutIndex(measurement.id);
   const hoveredSegmentIndex = useHoveredSegmentIndex(measurement.id);
   const focusedItemIndex = useFocusedCountItemIndex(measurement.id);
@@ -79,26 +85,26 @@ export function MeasurementSilhouette({
     const bounds = pointsBounds(allPts);
     const spanX = Math.max(bounds.maxX - bounds.minX, 1e-6);
     const spanY = Math.max(bounds.maxY - bounds.minY, 1e-6);
-    const availW = VIEW_W - PAD * 2;
-    const availH = VIEW_H - PAD * 2;
+    const availW = viewW - pad * 2;
+    const availH = viewH - pad * 2;
     const scale =
       bounds.maxX === bounds.minX && bounds.maxY === bounds.minY
         ? 1
         : Math.min(availW / spanX, availH / spanY);
-    const offsetX = (VIEW_W - spanX * scale) / 2;
-    const offsetY = (VIEW_H - spanY * scale) / 2;
+    const offsetX = (viewW - spanX * scale) / 2;
+    const offsetY = (viewH - spanY * scale) / 2;
     const project = (pt: Point): Point => ({
       x:
         bounds.maxX === bounds.minX
-          ? VIEW_W / 2
+          ? viewW / 2
           : offsetX + (pt.x - bounds.minX) * scale,
       y:
         bounds.maxY === bounds.minY
-          ? VIEW_H / 2
+          ? viewH / 2
           : offsetY + (pt.y - bounds.minY) * scale,
     });
     return { project };
-  }, [measurement]);
+  }, [measurement, pad, viewH, viewW]);
 
   const dash = strokeDashPattern(strokeStyle)?.join(" ");
   const clampedFill = Math.max(0.06, Math.min(0.85, fillOpacity));
@@ -174,10 +180,13 @@ export function MeasurementSilhouette({
       : outerShape?.d;
 
   return (
-    <div className={styles.frame} data-measurement-silhouette>
+    <div
+      className={`${styles.frame} ${variant === "compact" ? styles.compact : styles.banner}`}
+      data-measurement-silhouette
+    >
       <svg
         className={styles.svg}
-        viewBox={`0 0 ${VIEW_W} ${VIEW_H}`}
+        viewBox={`0 0 ${viewW} ${viewH}`}
         role="img"
         aria-label={`Shape preview of ${measurement.name}`}
       >
@@ -269,7 +278,7 @@ export function MeasurementSilhouette({
             );
           })}
       </svg>
-      {caption && <span className={styles.caption}>{caption}</span>}
+      {variant === "banner" && caption && <span className={styles.caption}>{caption}</span>}
     </div>
   );
 }
