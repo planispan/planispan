@@ -622,8 +622,8 @@ export function PdfViewer({
     );
     const center = safeViewerCenterRef.current;
     if (!targetMeasurement || !center || targetMeasurement.points.length === 0) return;
-    let targetX = 0;
-    let targetY = 0;
+    let targetX: number;
+    let targetY: number;
     if (
       pointIndex !== undefined &&
       pointIndex >= 0 &&

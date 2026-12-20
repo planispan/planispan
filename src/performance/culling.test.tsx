@@ -9,7 +9,10 @@ vi.mock("react-konva", () => ({
   Group: ({ children, measurementId }: { children?: React.ReactNode; measurementId?: string }) =>
     measurementId ? <span data-id={measurementId}>{children}</span> : (children ?? null),
   Label: ({ children }: { children?: React.ReactNode }) => children ?? null,
-  Line: () => <span data-konva-line="" />,
+  Line: ({ name }: { name?: string }) =>
+    name === "measurement-selection-casing" || name === "measurement-selection-halo" ? null : (
+      <span data-konva-line="" />
+    ),
   Circle: () => null,
   Tag: () => null,
   Text: () => null,

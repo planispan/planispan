@@ -224,9 +224,9 @@ export function hsvToRgb({ h, s, v }: HsvColor): RgbColor {
   const c = val * sat;
   const x = c * (1 - Math.abs(((hue / 60) % 2) - 1));
   const m = val - c;
-  let rn = 0;
-  let gn = 0;
-  let bn = 0;
+  let rn: number;
+  let gn: number;
+  let bn: number;
   if (hue < 60) [rn, gn, bn] = [c, x, 0];
   else if (hue < 120) [rn, gn, bn] = [x, c, 0];
   else if (hue < 180) [rn, gn, bn] = [0, c, x];
@@ -271,9 +271,9 @@ export function hslToRgb({ h, s, l }: HslColor): RgbColor {
   const c = (1 - Math.abs(2 * lig - 1)) * sat;
   const x = c * (1 - Math.abs(((hue / 60) % 2) - 1));
   const m = lig - c / 2;
-  let rn = 0;
-  let gn = 0;
-  let bn = 0;
+  let rn: number;
+  let gn: number;
+  let bn: number;
   if (hue < 60) [rn, gn, bn] = [c, x, 0];
   else if (hue < 120) [rn, gn, bn] = [x, c, 0];
   else if (hue < 180) [rn, gn, bn] = [0, c, x];

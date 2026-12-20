@@ -1,4 +1,11 @@
-import { useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type PointerEvent,
+  type ReactNode,
+} from "react";
 import { hexToRgb } from "../../utils/cloudColors";
 import {
   contrastAgainstWhite,
@@ -93,6 +100,7 @@ export function ColorPicker({
   const [hexDraft, setHexDraft] = useState(normalizedValue);
   const [hexInvalid, setHexInvalid] = useState(false);
 
+  const [isDragging, setIsDragging] = useState(false);
   const draggingRef = useRef<"sv" | "hue" | null>(null);
   const latestHexRef = useRef(normalizedValue);
   const svRef = useRef<HTMLDivElement>(null);
@@ -100,16 +108,18 @@ export function ColorPicker({
   const eyeDropperCtor = getEyeDropper();
 
   // Keep local state in sync when an external change updates `value` outside a drag.
-  if (normalizedValue !== lastExternal && draggingRef.current === null) {
+  if (normalizedValue !== lastExternal && !isDragging) {
     setLastExternal(normalizedValue);
     setHsv(safeHsvFromHex(normalizedValue));
     setHexDraft(normalizedValue);
     setHexInvalid(false);
-    latestHexRef.current = normalizedValue;
   }
 
   const currentRgb = hsvToRgb(hsv);
   const currentHex = rgbToHex(currentRgb);
+  useEffect(() => {
+    latestHexRef.current = currentHex;
+  }, [currentHex]);
   const currentHsl = rgbToHsl(currentRgb);
   const contrast = contrastAgainstWhite(currentHex);
   const lowContrast = contrast < 2;
@@ -231,6 +241,7 @@ export function ColorPicker({
           if (disabled) return;
           event.preventDefault();
           draggingRef.current = "sv";
+          setIsDragging(true);
           event.currentTarget.setPointerCapture?.(event.pointerId);
           updateSvFromPointer(event, false);
         }}
@@ -241,12 +252,14 @@ export function ColorPicker({
         onPointerUp={(event) => {
           if (draggingRef.current !== "sv") return;
           draggingRef.current = null;
+          setIsDragging(false);
           event.currentTarget.releasePointerCapture?.(event.pointerId);
           updateSvFromPointer(event, true);
         }}
         onPointerCancel={() => {
           if (draggingRef.current !== "sv") return;
           draggingRef.current = null;
+          setIsDragging(false);
           onCommit(latestHexRef.current);
         }}
       >
@@ -276,6 +289,7 @@ export function ColorPicker({
             if (disabled) return;
             event.preventDefault();
             draggingRef.current = "hue";
+            setIsDragging(true);
             event.currentTarget.setPointerCapture?.(event.pointerId);
             updateHueFromPointer(event, false);
           }}
@@ -286,12 +300,14 @@ export function ColorPicker({
           onPointerUp={(event) => {
             if (draggingRef.current !== "hue") return;
             draggingRef.current = null;
+            setIsDragging(false);
             event.currentTarget.releasePointerCapture?.(event.pointerId);
             updateHueFromPointer(event, true);
           }}
           onPointerCancel={() => {
             if (draggingRef.current !== "hue") return;
             draggingRef.current = null;
+            setIsDragging(false);
             onCommit(latestHexRef.current);
           }}
         >
