@@ -34,7 +34,6 @@ import { usePdfPageLabels } from "./usePdfPageLabels";
 import { useFileDropZone } from "./useFileDropZone";
 import { useAppPreferenceSetters } from "./useAppPreferenceSetters";
 import { setSelectedCountItem } from "../features/measurements/countItemFocus";
-import { requestLocateMeasurement } from "../features/viewer/ViewerInteractionCommands";
 import { rememberLastColorForType } from "../utils/lastUsedColors";
 import { useMeasurementShortcuts } from "./useMeasurementShortcuts";
 import { useAppShortcuts } from "./useAppShortcuts";
@@ -1584,9 +1583,6 @@ function PlanispanApp() {
                             closeMeasurementDetails();
                             focusMeasurementRow(selectedMeasurement.id);
                           }}
-                          onLocate={(pointIndex) =>
-                            requestLocateMeasurement(selectedMeasurement.id, pointIndex)
-                          }
                           onToggleVisibility={() =>
                             setMeasurementVisibility(
                               currentPage.pageNumber,

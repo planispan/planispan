@@ -2,7 +2,6 @@ import { createContext, useCallback, useContext, useMemo, useRef, type ReactNode
 
 export interface ViewerInteractionCommands {
   completeCurrentDraft: () => void;
-  locateMeasurement?: (measurementId: string, pointIndex?: number) => void;
 }
 
 export type ViewerInteractionCommandRegistration = (
@@ -17,43 +16,27 @@ interface RegisteredCommands {
 interface ViewerInteractionCommandContextValue {
   registerCommands: ViewerInteractionCommandRegistration;
   completeCurrentDraft: () => void;
-  locateMeasurement: (measurementId: string, pointIndex?: number) => void;
 }
 
 const ViewerInteractionCommandContext = createContext<ViewerInteractionCommandContextValue | null>(
   null,
 );
 
-let activeLocateOwner: { owner: object; locate: (measurementId: string, pointIndex?: number) => void } | null =
-  null;
-
-/** Calls the currently mounted viewer's locate handler from outside ViewerShell (e.g. Details). */
-export function requestLocateMeasurement(measurementId: string, pointIndex?: number): void {
-  activeLocateOwner?.locate(measurementId, pointIndex);
-}
-
 export function ViewerInteractionCommandsProvider({ children }: { children: ReactNode }) {
   const registeredRef = useRef<RegisteredCommands | null>(null);
   const registerCommands = useCallback<ViewerInteractionCommandRegistration>((commands) => {
     const owner = {};
     registeredRef.current = { owner, commands };
-    if (commands.locateMeasurement) {
-      activeLocateOwner = { owner, locate: commands.locateMeasurement };
-    }
     return () => {
       if (registeredRef.current?.owner === owner) registeredRef.current = null;
-      if (activeLocateOwner?.owner === owner) activeLocateOwner = null;
     };
   }, []);
   const completeCurrentDraft = useCallback(() => {
     registeredRef.current?.commands.completeCurrentDraft();
   }, []);
-  const locateMeasurement = useCallback((measurementId: string, pointIndex?: number) => {
-    registeredRef.current?.commands.locateMeasurement?.(measurementId, pointIndex);
-  }, []);
   const value = useMemo(
-    () => ({ registerCommands, completeCurrentDraft, locateMeasurement }),
-    [completeCurrentDraft, locateMeasurement, registerCommands],
+    () => ({ registerCommands, completeCurrentDraft }),
+    [completeCurrentDraft, registerCommands],
   );
 
   return (
@@ -69,7 +52,7 @@ export function useViewerInteractionCommandRegistration(): ViewerInteractionComm
 
 export function useViewerInteractionCommands(): Pick<
   ViewerInteractionCommandContextValue,
-  "completeCurrentDraft" | "locateMeasurement"
+  "completeCurrentDraft"
 > {
   const context = useContext(ViewerInteractionCommandContext);
   if (!context) {
@@ -77,8 +60,5 @@ export function useViewerInteractionCommands(): Pick<
       "useViewerInteractionCommands must be used inside ViewerInteractionCommandsProvider.",
     );
   }
-  return {
-    completeCurrentDraft: context.completeCurrentDraft,
-    locateMeasurement: context.locateMeasurement,
-  };
+  return { completeCurrentDraft: context.completeCurrentDraft };
 }

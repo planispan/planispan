@@ -620,19 +620,17 @@ describe("MeasurementDetails", () => {
     expect(firstMeasurement.calibrationId).toBe("historical");
   });
 
-  it("wires Back, Locate, and Visibility while removing Organization", () => {
+  it("wires Back and Visibility while removing Organization", () => {
     const props = createProps({
-      onLocate: vi.fn(),
       onToggleVisibility: vi.fn(),
     });
     renderDetails(props);
 
     act(() => buttonByLabel("Back to takeoff").click());
-    act(() => buttonByLabel("Locate Hallway on plan").click());
+    expect(container!.querySelector('[aria-label^="Locate "]')).toBeNull();
     act(() => buttonByLabel("Hide Hallway").click());
 
     expect(props.onBack).toHaveBeenCalledOnce();
-    expect(props.onLocate).toHaveBeenCalledOnce();
     expect(props.onToggleVisibility).toHaveBeenCalledOnce();
     expect(container?.textContent).not.toContain("Organization");
     expect(container?.textContent).not.toContain("Edit geometry");

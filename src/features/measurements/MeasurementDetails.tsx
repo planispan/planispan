@@ -91,7 +91,6 @@ export interface MeasurementDetailsProps {
   returnModule: WorkspaceModule;
   assignmentDisabled?: boolean;
   onBack: () => void;
-  onLocate?: (pointIndex?: number) => void;
   onToggleVisibility?: () => void;
   onSaveNote: (note: string) => void;
   onAssignCalibration?: (calibrationId: string) => void;
@@ -122,16 +121,6 @@ const CUTOUT_SHAPES: readonly { type: AreaMeasurementType; label: string }[] = [
   { type: "rectangle", label: "Rectangle" },
   { type: "ellipse", label: "Ellipse" },
 ];
-
-function LocateIcon() {
-  return (
-    <svg viewBox="0 0 20 20" aria-hidden="true" focusable="false">
-      <circle cx="10" cy="10" r="5" />
-      <circle cx="10" cy="10" r="1.5" fill="currentColor" stroke="none" />
-      <path d="M10 2.5v2.5M10 15v2.5M2.5 10H5M15 10h2.5" />
-    </svg>
-  );
-}
 
 function MoreActionsIcon() {
   return (
@@ -214,7 +203,6 @@ export function MeasurementDetails({
   returnModule,
   assignmentDisabled = false,
   onBack,
-  onLocate,
   onToggleVisibility,
   onSaveNote,
   onAssignCalibration,
@@ -639,15 +627,6 @@ export function MeasurementDetails({
           {measurement.name}
         </h2>
         <div className={styles.headerActions}>
-          {onLocate && (
-            <IconButton
-              quiet
-              icon={<LocateIcon />}
-              aria-label={`Locate ${measurement.name} on plan`}
-              tooltip="Locate on plan"
-              onClick={() => onLocate()}
-            />
-          )}
           {onToggleVisibility && (
             <IconButton
               quiet
@@ -1011,10 +990,6 @@ export function MeasurementDetails({
                       onClick={(event) => {
                         if ((event.target as HTMLElement).closest("button, input")) return;
                         setSelectedCountItem({ measurementId: measurement.id, index });
-                      }}
-                      onDoubleClick={(event) => {
-                        if ((event.target as HTMLElement).closest("button, input")) return;
-                        onLocate?.(index);
                       }}
                       onPointerEnter={() => setHoveredItem(index)}
                       onPointerLeave={() => setHoveredItem(null)}

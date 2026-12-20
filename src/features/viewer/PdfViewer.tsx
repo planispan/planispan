@@ -614,45 +614,6 @@ export function PdfViewer({
     completePathRef.current(draft.measurementType, draft.points, draft);
   }, []);
 
-  const pageMeasurementsRef = useRef(page.measurements);
-  const commitTransformRef = useRef<(next: ViewTransform) => void>(() => undefined);
-  const locateMeasurement = useCallback((measurementId: string, pointIndex?: number) => {
-    const targetMeasurement = pageMeasurementsRef.current.find(
-      (candidate) => candidate.id === measurementId,
-    );
-    const center = safeViewerCenterRef.current;
-    if (!targetMeasurement || !center || targetMeasurement.points.length === 0) return;
-    let targetX: number;
-    let targetY: number;
-    if (
-      pointIndex !== undefined &&
-      pointIndex >= 0 &&
-      pointIndex < targetMeasurement.points.length
-    ) {
-      targetX = targetMeasurement.points[pointIndex]!.x;
-      targetY = targetMeasurement.points[pointIndex]!.y;
-    } else {
-      let minX = Number.POSITIVE_INFINITY;
-      let maxX = Number.NEGATIVE_INFINITY;
-      let minY = Number.POSITIVE_INFINITY;
-      let maxY = Number.NEGATIVE_INFINITY;
-      for (const pt of targetMeasurement.points) {
-        if (pt.x < minX) minX = pt.x;
-        if (pt.x > maxX) maxX = pt.x;
-        if (pt.y < minY) minY = pt.y;
-        if (pt.y > maxY) maxY = pt.y;
-      }
-      targetX = (minX + maxX) / 2;
-      targetY = (minY + maxY) / 2;
-    }
-    const { zoom } = transformRef.current;
-    commitTransformRef.current({
-      zoom,
-      panX: center.x - targetX * zoom,
-      panY: center.y - targetY * zoom,
-    });
-  }, []);
-
   useLayoutEffect(() => {
     activeToolRef.current = activeTool;
     workspaceDraftRef.current = workspaceDraft;
@@ -683,8 +644,8 @@ export function PdfViewer({
 
   useLayoutEffect(() => {
     if (!registerInteractionCommands) return;
-    return registerInteractionCommands({ completeCurrentDraft, locateMeasurement });
-  }, [completeCurrentDraft, locateMeasurement, registerInteractionCommands]);
+    return registerInteractionCommands({ completeCurrentDraft });
+  }, [completeCurrentDraft, registerInteractionCommands]);
 
   const bounds = pageRenderData?.bounds ?? null;
   const showMeasurements = session?.settings.showMeasurements ?? false;
@@ -848,10 +809,6 @@ export function PdfViewer({
     transformRef.current = next;
     setTransform(next);
   }, []);
-  useLayoutEffect(() => {
-    pageMeasurementsRef.current = page.measurements;
-    commitTransformRef.current = commitTransform;
-  }, [page.measurements, commitTransform]);
 
   useEffect(() => {
     const element = viewerRef.current;
