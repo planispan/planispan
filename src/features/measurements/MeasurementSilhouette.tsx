@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Measurement, MeasurementStrokeStyle, Point } from "../../types/domain";
 import { isAreaMeasurement, outerSegmentCount } from "../../utils/geometry";
 import { ellipseParams } from "../../utils/quickShapesCore";
@@ -17,13 +17,8 @@ export interface MeasurementSilhouetteProps {
   color: string;
   fillOpacity: number;
   strokeStyle: MeasurementStrokeStyle;
-  /** Visual framing: `compact` sits beside Details hero metrics; `banner` leads the Properties dialog. */
-  variant?: "compact" | "banner";
+  variant: "panel" | "banner";
 }
-
-const VIEW_W = 240;
-const VIEW_H = 84;
-const PAD = 14;
 
 function pointsBounds(points: readonly Point[]) {
   let minX = Number.POSITIVE_INFINITY;
@@ -65,11 +60,25 @@ export function MeasurementSilhouette({
   color,
   fillOpacity,
   strokeStyle,
-  variant = "banner",
+  variant,
 }: MeasurementSilhouetteProps) {
-  const viewW = variant === "compact" ? 96 : VIEW_W;
-  const viewH = variant === "compact" ? 64 : VIEW_H;
-  const pad = variant === "compact" ? 10 : PAD;
+  // Project in CSS pixels to preserve the shape and keep strokes legible at any panel size.
+  const frame = useRef<HTMLDivElement>(null);
+  const [{ width: viewW, height: viewH }, setSize] = useState({ width: 320, height: 160 });
+  useLayoutEffect(() => {
+    const node = frame.current;
+    if (!node || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(([entry]) => {
+      if (!entry) return;
+      const { width, height } = entry.contentRect;
+      if (width > 0 && height > 0) setSize({ width, height });
+    });
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, []);
+  const pad = Math.min(16, viewH / 6);
+  const markerSpacing = Math.sqrt((viewW * viewH) / Math.max(1, measurement.points.length));
+  const markerRadius = Math.min(5, Math.max(1.5, markerSpacing / 5));
   const hoveredCutoutIndex = useHoveredCutoutIndex(measurement.id);
   const hoveredSegmentIndex = useHoveredSegmentIndex(measurement.id);
   const focusedItemIndex = useFocusedCountItemIndex(measurement.id);
@@ -104,7 +113,7 @@ export function MeasurementSilhouette({
   }, [measurement, pad, viewH, viewW]);
 
   const dash = strokeDashPattern(strokeStyle)?.join(" ");
-  const clampedFill = Math.max(0.06, Math.min(0.85, fillOpacity));
+  const clampedFill = Math.max(0, Math.min(1, fillOpacity));
 
   const outerShape = useMemo(() => {
     const { project } = projected;
@@ -162,6 +171,32 @@ export function MeasurementSilhouette({
     return { a: projected.project(a), b: projected.project(b) };
   }, [hoveredSegmentIndex, measurement, projected]);
 
+  // Keep the marker layer stable when hovering a row, even in a large count.
+  const markers = useMemo(() => {
+    if (measurement.type !== "count") return null;
+    return measurement.points.map((point, index) => {
+      const { x, y } = projected.project(point);
+      const item = { measurementId: measurement.id, index };
+      return (
+        <circle
+          key={index}
+          className={styles.pointHit}
+          cx={x}
+          cy={y}
+          r={markerRadius}
+          fill="var(--color-surface-panel)"
+          stroke={color}
+          strokeWidth="1.5"
+          onPointerEnter={() => setFocusedCountItem(item)}
+          onPointerLeave={() => setFocusedCountItem(null)}
+          onClick={() => setSelectedCountItem(item)}
+        />
+      );
+    });
+  }, [measurement, projected, markerRadius, color]);
+  const focusedPoint = measurement.type === "count" && measurement.points[focusedItemIndex];
+  const activeMarker = focusedPoint && projected.project(focusedPoint);
+
   const combinedAreaPath =
     outerShape?.closed && cutoutPaths.length > 0
       ? [outerShape.d, ...cutoutPaths].join(" ")
@@ -169,7 +204,8 @@ export function MeasurementSilhouette({
 
   return (
     <div
-      className={`${styles.frame} ${variant === "compact" ? styles.compact : styles.banner}`}
+      ref={frame}
+      className={`${styles.frame} ${styles[variant]}`}
       data-measurement-silhouette
     >
       <svg
@@ -231,40 +267,19 @@ export function MeasurementSilhouette({
           />
         )}
 
-        {measurement.type === "count" &&
-          measurement.points.map((pt, index) => {
-            const p = projected.project(pt);
-            const active = index === focusedItemIndex;
-            return (
-              <g
-                key={index}
-                className={styles.pointHit}
-                onPointerEnter={() => setFocusedCountItem({ measurementId: measurement.id, index })}
-                onPointerLeave={() => setFocusedCountItem(null)}
-                onClick={() => setSelectedCountItem({ measurementId: measurement.id, index })}
-              >
-                {active && (
-                  <circle
-                    cx={p.x}
-                    cy={p.y}
-                    r="6"
-                    fill="none"
-                    stroke="var(--color-accent)"
-                    strokeWidth="1.5"
-                    data-silhouette-point-active={index}
-                  />
-                )}
-                <circle
-                  cx={p.x}
-                  cy={p.y}
-                  r="3.2"
-                  fill="var(--color-surface-panel)"
-                  stroke={active ? "var(--color-accent)" : color}
-                  strokeWidth="1.5"
-                />
-              </g>
-            );
-          })}
+        {markers}
+        {activeMarker && (
+          <circle
+            cx={activeMarker.x}
+            cy={activeMarker.y}
+            r={markerRadius + 3}
+            fill="none"
+            stroke="var(--color-accent)"
+            strokeWidth="2"
+            pointerEvents="none"
+            data-silhouette-point-active={focusedItemIndex}
+          />
+        )}
       </svg>
     </div>
   );

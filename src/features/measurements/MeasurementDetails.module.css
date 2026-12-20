@@ -1,6 +1,7 @@
 .details {
   min-width: 0;
   height: 100%;
+  container-type: size;
   min-height: 0;
   display: flex;
   flex-direction: column;
@@ -8,7 +9,6 @@
   background: var(--color-surface-panel);
 }
 
-/* Fixed 41px bar: Back | Name | Locate, Visibility, Properties. Zero redundant type/color badges. */
 .header {
   flex: none;
   min-width: 0;
@@ -40,29 +40,22 @@
   gap: var(--space-4);
 }
 
-/* Static hero band: primary value & secondary stats on left, compact preview on right. */
 .hero {
+  grid-template-columns: minmax(0, 1fr);
   flex: none;
   min-width: 0;
   display: grid;
-  gap: var(--space-12);
-  padding: var(--space-12);
+  gap: var(--space-8);
+  padding: var(--space-8) var(--space-12) var(--space-12);
   border-bottom: var(--border-width) solid var(--color-divider);
 }
 
-.heroTop {
+.heroPrimary {
   min-width: 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-12);
-}
-
-.heroPrimary {
-  min-width: 0;
-  flex: 1 1 auto;
-  display: grid;
-  gap: var(--space-4);
 }
 
 .heroLabelRow {
@@ -73,11 +66,9 @@
 
 .heroLabel {
   color: var(--color-text-secondary);
-  font-size: var(--font-size-micro);
+  font-size: var(--font-size-base);
   font-weight: var(--font-weight-medium);
-  line-height: var(--line-height-micro);
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
+  line-height: var(--line-height-base);
 }
 
 .heroLabelWarning {
@@ -213,12 +204,13 @@
 
 /* Middle flexible region: only the internal list scrolls when overflowing. */
 .middle {
+  composes: scrollSurface overlayScroll from global;
   flex: 1 1 auto;
   min-height: 0;
   min-width: 0;
   display: flex;
   flex-direction: column;
-  overflow: hidden;
+  overflow-y: auto;
 }
 
 .sectionHeader {
@@ -483,6 +475,7 @@
 }
 
 .segments {
+  min-height: calc(2 * var(--control-height-compact) + var(--space-12));
   flex: 1;
 }
 
@@ -597,7 +590,7 @@
   min-height: 0;
 }
 
-@media (max-height: 640px) {
+@container (max-height: 680px) {
   .hero,
   .noteSection {
     gap: var(--space-4);
@@ -607,5 +600,20 @@
   .noteSection .noteTextarea {
     min-height: 0;
     height: calc(var(--control-height-compact) + var(--space-16));
+  }
+}
+
+@container (max-height: 540px) {
+  .cutouts,
+  .segments {
+    flex: none;
+  }
+
+  .cutouts:has(+ .segments) {
+    max-height: none;
+  }
+
+  .itemsList {
+    flex: none;
   }
 }

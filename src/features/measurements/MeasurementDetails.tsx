@@ -397,25 +397,6 @@ export function MeasurementDetails({
     copyTimerRef.current = window.setTimeout(() => setCopyStatus(""), 1600);
   }
 
-  const silhouetteCaption = useMemo(() => {
-    if (geometry.line) {
-      const dx = formatLinearValue(geometry.line.dxMm, displayUnit, measurementDecimalPlaces);
-      const dy = formatLinearValue(geometry.line.dyMm, displayUnit, measurementDecimalPlaces);
-      const angle = `${geometry.line.angleDeg.toFixed(1)}°`;
-      return `ΔX ${dx} · ΔY ${dy} · ∠${angle}`;
-    }
-    if (geometry.boundsMm && measurement.type !== "count") {
-      const w = formatLinearValue(geometry.boundsMm.widthMm, displayUnit, measurementDecimalPlaces);
-      const h = formatLinearValue(
-        geometry.boundsMm.heightMm,
-        displayUnit,
-        measurementDecimalPlaces,
-      );
-      return `${w} × ${h}`;
-    }
-    return undefined;
-  }, [displayUnit, geometry.boundsMm, geometry.line, measurement.type, measurementDecimalPlaces]);
-
   // Compact secondary stat strip inside the hero band.
   const heroStats: Array<{ label: string; value: string }> = [];
   if (geometry.line) {
@@ -633,60 +614,57 @@ export function MeasurementDetails({
         </div>
       </header>
 
-      {/* Static Hero Band — primary readout + compact secondary stats + sleek mini-preview */}
       <section className={styles.hero} aria-label="Measurement summary" data-measurement-summary>
-        <div className={styles.heroTop}>
-          <div className={styles.heroPrimary}>
-            <div className={styles.heroLabelRow}>
-              <span
-                className={[
-                  styles.heroLabel,
-                  scaleUnavailable ? styles.heroLabelWarning : "",
-                ]
-                  .filter(Boolean)
-                  .join(" ")}
-              >
-                {heroPrimaryLabel}
+        <MeasurementSilhouette
+          variant="panel"
+          measurement={measurement}
+          color={resolvedColor}
+          fillOpacity={resolvedFillOpacity}
+          strokeStyle={resolvedStrokeStyle}
+        />
+        <div className={styles.heroPrimary}>
+          <div className={styles.heroLabelRow}>
+            <span
+              className={[
+                styles.heroLabel,
+                scaleUnavailable ? styles.heroLabelWarning : "",
+              ]
+                .filter(Boolean)
+                .join(" ")}
+            >
+              {heroPrimaryLabel}
+            </span>
+            {copyStatus && (
+              <span className={styles.copyStatus} data-error={copyStatus === "Copy failed"} role="status">
+                {copyStatus}
               </span>
-              {copyStatus && (
-                <span className={styles.copyStatus} data-error={copyStatus === "Copy failed"} role="status">
-                  {copyStatus}
-                </span>
-              )}
-            </div>
-            <div className={styles.heroValueRow}>
-              <span
-                title={heroPrimaryValue}
-                className={[
-                  styles.heroValue,
-                  unmeasuredCloud ? styles.heroValueMuted : "",
-                  scaleUnavailable ? styles.heroValueWarning : "",
-                ]
-                  .filter(Boolean)
-                  .join(" ")}
-              >
-                {heroPrimaryValue}
-              </span>
-              {!unmeasuredCloud && !scaleUnavailable && copyValueText && (
-                <span className={styles.copyButton}>
-                  <IconButton
-                    quiet
-                    icon={<CopyIcon />}
-                    aria-label="Copy primary value"
-                    tooltip="Copy value"
-                    onClick={() => copyText(copyValueText)}
-                  />
-                </span>
-              )}
-            </div>
+            )}
           </div>
-          <MeasurementSilhouette
-            variant="compact"
-            measurement={measurement}
-            color={resolvedColor}
-            fillOpacity={resolvedFillOpacity}
-            strokeStyle={resolvedStrokeStyle}
-          />
+          <div className={styles.heroValueRow}>
+            <span
+              title={heroPrimaryValue}
+              className={[
+                styles.heroValue,
+                unmeasuredCloud ? styles.heroValueMuted : "",
+                scaleUnavailable ? styles.heroValueWarning : "",
+              ]
+                .filter(Boolean)
+                .join(" ")}
+            >
+              {heroPrimaryValue}
+            </span>
+            {!unmeasuredCloud && !scaleUnavailable && copyValueText && (
+              <span className={styles.copyButton}>
+                <IconButton
+                  quiet
+                  icon={<CopyIcon />}
+                  aria-label="Copy primary value"
+                  tooltip="Copy value"
+                  onClick={() => copyText(copyValueText)}
+                />
+              </span>
+            )}
+          </div>
         </div>
 
         {heroStats.length > 0 && (
@@ -1201,7 +1179,6 @@ export function MeasurementDetails({
         projectColors={projectColors}
         geometry={geometry}
         derivedEntries={derivedEntries}
-        silhouetteCaption={silhouetteCaption}
         assignmentDisabled={assignmentDisabled}
         canReassignScale={canReassignScale}
         onAssignCalibration={onAssignCalibration}

@@ -65,7 +65,6 @@ export interface MeasurementPropertiesDialogProps {
   projectColors: readonly string[];
   geometry: GeometryBreakdown;
   derivedEntries: readonly IndividualDerivedEntry[];
-  silhouetteCaption?: string;
   assignmentDisabled: boolean;
   canReassignScale: boolean;
   onAssignCalibration?: (calibrationId: string) => void;
@@ -119,7 +118,6 @@ export function MeasurementPropertiesDialog({
   projectColors,
   geometry,
   derivedEntries,
-  silhouetteCaption,
   assignmentDisabled,
   canReassignScale,
   onAssignCalibration,
@@ -274,7 +272,6 @@ export function MeasurementPropertiesDialog({
                 </span>
               )}
             </div>
-            {silhouetteCaption && <span className={styles.caption}>{silhouetteCaption}</span>}
           </div>
         </div>
 

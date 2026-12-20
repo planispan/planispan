@@ -1,24 +1,22 @@
 .frame {
-  position: relative;
   width: 100%;
-  display: grid;
-  place-items: center;
   overflow: hidden;
-}
-
-.compact {
-  width: var(--geometry-details-silhouette-width);
-  height: var(--geometry-details-silhouette-height);
-  flex: none;
   border-radius: var(--radius-control);
   background: var(--color-surface-shell);
+}
+
+.panel {
+  height: clamp(var(--space-48), 21cqh, var(--geometry-details-silhouette-height));
 }
 
 .banner {
-  width: 100%;
-  height: var(--geometry-properties-preview-height);
-  border-radius: var(--radius-control);
-  background: var(--color-surface-shell);
+  height: min(24dvh, var(--geometry-properties-preview-height));
+}
+
+@container (max-height: 600px) {
+  .panel {
+    height: max(var(--space-48), 15cqh);
+  }
 }
 
 .svg {

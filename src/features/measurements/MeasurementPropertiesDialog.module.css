@@ -11,27 +11,23 @@
 /* Top studio preview card: live silhouette + identity metadata. */
 .previewCard {
   display: grid;
-  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  grid-template-columns: minmax(0, 1fr);
   align-items: center;
-  gap: var(--space-16);
-  padding: var(--space-8) var(--space-12);
+  gap: var(--space-8);
+  padding: var(--space-12);
   border: var(--border-width) solid var(--color-divider);
   border-radius: var(--radius-overlay);
   background: var(--color-surface-shell);
 }
 
 .previewMeta {
+  grid-row: 1;
   min-width: 0;
-  display: grid;
-  gap: var(--space-4);
-}
-
-.caption {
-  font-size: var(--font-size-secondary);
-  font-variant-numeric: var(--font-variant-numeric-quantities);
-  line-height: var(--line-height-secondary);
-  color: var(--color-text-secondary);
-  overflow-wrap: anywhere;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-8);
 }
 
 .previewName {
@@ -376,10 +372,6 @@
 }
 
 @media (max-width: 520px) {
-  .previewCard {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
   .statsGrid {
     grid-template-columns: minmax(0, 1fr);
   }
