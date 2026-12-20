@@ -1,5 +1,5 @@
 import { useId, type ReactNode } from "react";
-import { HelpTip, Select, Switch } from "../../components/ui";
+import { ColorPicker, HelpTip, IconButton, Popover, RestoreIcon, Select, Switch } from "../../components/ui";
 import type { SelectOption } from "../../components/ui/Select";
 import styles from "../SettingsDialog.module.css";
 
@@ -96,6 +96,66 @@ export function SwitchRow({
           checked={checked}
           onChange={onChange}
         />
+      )}
+    </Row>
+  );
+}
+
+export function ColorRow({
+  label,
+  help,
+  value,
+  defaultValue,
+  onChange,
+}: {
+  label: string;
+  help?: string;
+  value: string;
+  defaultValue: string;
+  onChange: (hex: string) => void;
+}) {
+  const isDefault = value === defaultValue;
+  return (
+    <Row label={label} help={help}>
+      {({ controlId, labelId, helpId }) => (
+        <div className={styles.colorControl}>
+          <Popover
+            role="dialog"
+            aria-label={label}
+            placement="bottom-end"
+            triggerProps={{
+              id: controlId,
+              className: styles.colorTrigger,
+              "aria-labelledby": labelId,
+              "aria-describedby": helpId,
+            }}
+            trigger={
+              <>
+                <span
+                  className={styles.colorSwatch}
+                  style={{ backgroundColor: value }}
+                  aria-hidden="true"
+                />
+                <span className={styles.colorHex}>{value}</span>
+              </>
+            }
+          >
+            <ColorPicker
+              label={label}
+              value={value}
+              previousValue={value}
+              onCommit={onChange}
+            />
+          </Popover>
+          <IconButton
+            icon={<RestoreIcon />}
+            aria-label={`Reset ${label.toLowerCase()}`}
+            tooltip={isDefault ? undefined : `Reset ${label.toLowerCase()}`}
+            disabled={isDefault}
+            disabledReason={`${label} is already set to default`}
+            onClick={() => onChange(defaultValue)}
+          />
+        </div>
       )}
     </Row>
   );

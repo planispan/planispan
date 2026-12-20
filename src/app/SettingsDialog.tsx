@@ -55,6 +55,7 @@ export type ProjectViewSettings = Pick<
   | "showMeasurements"
   | "showCalibration"
   | "labelClassificationDimensionId"
+  | "colorClassificationDimensionId"
   | "measureClouds"
   | "defaultMeasurementFilters"
 >;

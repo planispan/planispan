@@ -217,6 +217,13 @@
   --geometry-tree-inset-end: var(--space-4);
   --geometry-tree-count-min-width: var(--geometry-count-badge-size);
   --geometry-swatch-size: 20px;
+  --geometry-color-dot-size: 10px;
+  --geometry-color-picker-width: 248px;
+  --geometry-color-picker-sv-height: 140px;
+  --geometry-color-picker-track-height: 12px;
+  --geometry-color-picker-thumb-size: 14px;
+  --geometry-color-picker-swatch-size: 18px;
+  --geometry-color-preview-height: 24px;
   --geometry-scale-row-height: 64px;
   --geometry-context-toolbar-height: 40px;
   --geometry-context-toolbar-height-coarse: 52px;

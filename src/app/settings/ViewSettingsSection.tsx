@@ -136,6 +136,23 @@ export function ViewSettingsSection({
             disabled={classificationDimensions.length === 0}
             onChange={(id) => onViewSettingsChange({ labelClassificationDimensionId: id || null })}
           />
+          <SelectRow
+            label="Auto-color by classification"
+            help="Colors measurements using the color configured on their value in this dimension. Individual colors override it."
+            value={viewSettings.colorClassificationDimensionId ?? ""}
+            options={[
+              { value: "", label: "None" },
+              ...classificationDimensions
+                .filter(
+                  (dimension) =>
+                    !dimension.archived ||
+                    dimension.id === viewSettings.colorClassificationDimensionId,
+                )
+                .map((dimension) => ({ value: dimension.id, label: dimension.name })),
+            ]}
+            disabled={classificationDimensions.length === 0}
+            onChange={(id) => onViewSettingsChange({ colorClassificationDimensionId: id || null })}
+          />
           <SwitchRow
             label="Labels"
             help="Shows each measurement's value on the plan. Label size and background are in Canvas."

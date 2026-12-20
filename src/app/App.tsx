@@ -248,6 +248,7 @@ function PlanispanApp() {
     restoreClassificationDimension,
     addClassificationValue,
     renameClassificationValue,
+    setClassificationValueColor,
     deleteClassificationValue,
     archiveClassificationValue,
     restoreClassificationValue,
@@ -1238,6 +1239,7 @@ function PlanispanApp() {
         onCreateValue: (dimensionId: string, name: string) =>
           addClassificationValue(dimensionId, crypto.randomUUID(), name),
         onRenameValue: renameClassificationValue,
+        onSetValueColor: setClassificationValueColor,
         onDeleteValue: (dimensionId: string, valueId: string) => {
           const value = session.classificationCatalog.dimensions
             .find((item) => item.id === dimensionId)
@@ -1297,6 +1299,7 @@ function PlanispanApp() {
                 showMeasurements: session.settings.showMeasurements,
                 showCalibration: session.settings.showCalibration,
                 labelClassificationDimensionId: session.settings.labelClassificationDimensionId,
+                colorClassificationDimensionId: session.settings.colorClassificationDimensionId,
                 measureClouds: session.settings.measureClouds,
                 defaultMeasurementFilters: session.settings.defaultMeasurementFilters,
                 currency: session.settings.currency,

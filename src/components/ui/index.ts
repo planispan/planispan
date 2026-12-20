@@ -1,4 +1,6 @@
 export { ChevronDownIcon } from "./ChevronDownIcon";
+export { ColorPicker } from "./ColorPicker";
+export type { ColorPickerProps } from "./ColorPicker";
 export { Badge } from "./Badge";
 export type { BadgeProps, BadgeVariant } from "./Badge";
 export { Button } from "./Button";
