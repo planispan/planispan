@@ -3,28 +3,50 @@
   height: 100%;
   min-height: 0;
   display: grid;
-  grid-template-rows: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
   overflow: hidden;
-  background: var(--color-surface-panel);
+  background: var(--color-surface-viewer);
 }
 
-.scrollArea {
-  composes: scrollSurface overlayScroll from global;
-  min-width: 0;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-8);
-  overflow-y: auto;
-  padding: var(--space-8) var(--geometry-panel-gutter) var(--space-16);
-}
-
-/* Back button and name share one line, vertically centred; the name takes the rest of the width. */
+/* Fixed 41px header matching WorkspacePanel and PageBrowser. */
 .header {
   min-width: 0;
   display: flex;
   align-items: center;
+  gap: var(--space-4);
+  padding: var(--space-4);
+  border-bottom: var(--border-width) solid var(--color-divider);
+  background: var(--color-surface-panel);
+}
+
+.headerIdentity {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  align-items: center;
   gap: var(--space-8);
+}
+
+.headerGlyph {
+  flex: none;
+  width: var(--geometry-icon-size-small);
+  height: var(--geometry-icon-size-small);
+  display: grid;
+  place-items: center;
+  color: var(--color-text-secondary);
+}
+
+.headerGlyph svg {
+  width: 100%;
+  height: 100%;
+}
+
+.headerColorDot {
+  width: var(--geometry-color-dot-size);
+  height: var(--geometry-color-dot-size);
+  flex: none;
+  border-radius: var(--radius-pill);
+  box-shadow: inset 0 0 0 var(--border-width) var(--color-swatch-edge);
 }
 
 .name {
@@ -40,114 +62,564 @@
   white-space: nowrap;
 }
 
-.summary {
-  position: relative;
-  min-width: 0;
-  display: grid;
-  gap: var(--space-4);
-  padding: var(--space-12) calc(var(--space-12) - var(--border-width));
-  border: var(--border-width) solid transparent;
-  border-radius: var(--radius-control);
-  background: var(--color-surface-field);
-}
-
-.result {
-  display: grid;
-  min-width: 0;
-  overflow-wrap: anywhere;
-  gap: var(--space-4);
-  color: var(--color-text-primary);
-  font-size: var(--font-size-quantity);
-  font-variant-numeric: var(--font-variant-numeric-quantities);
-  font-weight: var(--font-weight-medium);
-  line-height: var(--line-height-quantity);
-}
-
-.section {
-  min-width: 0;
-  display: grid;
+.headerActions {
+  flex: none;
+  display: flex;
+  align-items: center;
   gap: 0;
-  /* Adds to the 8 flex gap: sections sit 16 apart, cards stack at 8. */
-  margin-top: var(--space-8);
 }
 
-.section > h3,
-.itemsHeader h3 {
-  margin: 0 0 var(--space-8);
+.headerActions svg {
+  width: var(--geometry-icon-size-small);
+  height: var(--geometry-icon-size-small);
+}
+
+/* Scrollable body: viewer ground separating full-bleed tonal blocks by 8px. */
+.scrollArea {
+  composes: scrollSurface overlayScroll from global;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+  overflow-y: auto;
+  padding-block: var(--space-8);
+}
+
+/* Tonal full-bleed block matching TakeoffWorkspace and ScalesWorkspace. */
+.block {
+  min-width: 0;
+  display: grid;
+  border-block: var(--border-width) solid var(--color-divider);
+  background: var(--color-surface-panel);
+}
+
+.blockHeader {
+  min-width: 0;
+  min-height: calc(var(--control-height-compact) + var(--space-8));
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-8);
+  padding: var(--space-4) var(--space-4) var(--space-4) var(--space-12);
+  border-bottom: var(--border-width) solid var(--color-divider);
+}
+
+.blockTitleGroup {
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-8);
+}
+
+.blockHeader h3 {
+  margin: 0;
   color: var(--color-text-primary);
   font-size: var(--font-size-heading);
   font-weight: var(--font-weight-semibold);
   line-height: var(--line-height-heading);
 }
 
-.section > h3 {
-  padding-inline: var(--space-4);
-}
-
-.properties {
-  min-width: 0;
-  margin: 0;
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-12) var(--space-16);
-  padding: var(--space-12) calc(var(--space-12) - var(--border-width));
-  border: var(--border-width) solid transparent;
-  border-radius: var(--radius-control);
-  background: var(--color-surface-field);
-}
-
-.cell {
-  min-width: 0;
-  flex: 1 1 0;
-  display: grid;
-  gap: var(--space-4);
-}
-
-.wideCell {
-  flex-basis: 100%;
-}
-
-/* Label on the left, swatches pushed to the right edge of the card. */
-.colorCell {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-12);
-}
-
-.cell > dt {
+.blockMeta {
   color: var(--color-text-secondary);
   font-size: var(--font-size-secondary);
-  font-weight: var(--font-weight-medium);
+  font-variant-numeric: var(--font-variant-numeric-quantities);
+  font-weight: var(--font-weight-regular);
   line-height: var(--line-height-secondary);
+  white-space: nowrap;
 }
 
-.cell > dd {
+.blockMetaWarning {
+  color: var(--color-status-warning);
+}
+
+.blockActions {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 0;
+}
+
+.blockActions svg {
+  width: var(--geometry-icon-size-small);
+  height: var(--geometry-icon-size-small);
+}
+
+/* ---- Summary block ---- */
+.summaryRows {
+  display: grid;
+}
+
+.summaryRow {
   min-width: 0;
-  margin: 0;
-  overflow: hidden;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-12);
+  padding: var(--space-8) var(--space-12);
+}
+
+.summaryRow + .summaryRow {
+  border-top: var(--border-width) solid var(--color-divider);
+}
+
+.summaryLabel {
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-secondary);
+  font-weight: var(--font-weight-regular);
+  line-height: var(--line-height-secondary);
+  white-space: nowrap;
+}
+
+.summaryPrimary {
+  min-width: 0;
+  color: var(--color-text-primary);
+  font-size: var(--font-size-quantity);
+  font-variant-numeric: var(--font-variant-numeric-quantities);
+  font-weight: var(--font-weight-semibold);
+  line-height: var(--line-height-quantity);
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+.summarySecondary {
+  min-width: 0;
   color: var(--color-text-primary);
   font-size: var(--font-size-base);
   font-variant-numeric: var(--font-variant-numeric-quantities);
   font-weight: var(--font-weight-medium);
   line-height: var(--line-height-base);
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+.summarySubtle {
+  min-width: 0;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-secondary);
+  font-variant-numeric: var(--font-variant-numeric-quantities);
+  font-weight: var(--font-weight-regular);
+  line-height: var(--line-height-secondary);
+  text-align: right;
+}
+
+.ratioWrap {
+  display: grid;
+  gap: var(--space-4);
+  padding: var(--space-8) var(--space-12);
+  border-top: var(--border-width) solid var(--color-divider);
+}
+
+.ratioLabels {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-8);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-secondary);
+  font-variant-numeric: var(--font-variant-numeric-quantities);
+  font-weight: var(--font-weight-regular);
+  line-height: var(--line-height-secondary);
+}
+
+.ratioTrack {
+  width: 100%;
+  height: var(--geometry-studio-bar-height);
+  display: flex;
+  overflow: hidden;
+  border-radius: var(--radius-pill);
+  background: var(--color-surface-field);
+}
+
+.ratioNet {
+  height: 100%;
+  background: var(--color-accent);
+}
+
+.ratioCut {
+  height: 100%;
+  background: var(--color-danger-semantic);
+  opacity: 0.72;
+}
+
+.silhouetteWrap {
+  padding: var(--space-8) var(--space-12) var(--space-12);
+  border-top: var(--border-width) solid var(--color-divider);
+}
+
+.copyStatus {
+  color: var(--color-status-success);
+  font-size: var(--font-size-micro);
+  font-weight: var(--font-weight-medium);
+  line-height: var(--line-height-micro);
+}
+
+/* ---- Properties block: max-content | 1fr grid with 1px edge-to-edge dividers ---- */
+.properties {
+  min-width: 0;
+  margin: 0;
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+}
+
+.propRow {
+  display: grid;
+  grid-template-columns: subgrid;
+  grid-column: 1 / -1;
+  align-items: center;
+  min-height: calc(var(--control-height-compact) + var(--space-8));
+  padding: var(--space-4) var(--space-4) var(--space-4) var(--space-12);
+}
+
+.propRow + .propRow {
+  border-top: var(--border-width) solid var(--color-divider);
+}
+
+.propRow > dt {
+  padding-right: var(--space-12);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-secondary);
+  font-weight: var(--font-weight-regular);
+  line-height: var(--line-height-secondary);
+  white-space: nowrap;
+}
+
+.propRow > dd {
+  min-width: 0;
+  margin: 0;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-4);
+  color: var(--color-text-primary);
+  font-size: var(--font-size-base);
+  font-variant-numeric: var(--font-variant-numeric-quantities);
+  font-weight: var(--font-weight-regular);
+  line-height: var(--line-height-base);
+}
+
+.propTextValue {
+  min-width: 0;
+  padding-right: var(--space-8);
+  overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-/* Declared after `.cell > dd` so it wins: the swatches' focus ring and hover scale must not be clipped. */
-.colorCell > dd {
-  overflow: visible;
+.propTextMuted {
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-secondary);
+  line-height: var(--line-height-secondary);
 }
 
-.itemsHeader {
+.propTextWarning {
+  color: var(--color-status-warning);
+}
+
+.propSelect {
+  min-width: 0;
+  flex: 1 1 auto;
+  font-weight: var(--font-weight-regular);
+}
+
+.propIconAction svg {
+  width: var(--geometry-icon-size-small);
+  height: var(--geometry-icon-size-small);
+}
+
+.colorTrigger {
+  composes: focusRing from global;
+  min-width: 0;
+  height: var(--control-height-compact);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-8);
+  padding: 0 var(--space-8);
+  border: var(--border-width) solid transparent;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--color-text-primary);
+  font-family: var(--font-family-sans);
+  font-size: var(--font-size-base);
+  font-variant-numeric: var(--font-variant-numeric-quantities);
+  font-weight: var(--font-weight-regular);
+  line-height: var(--line-height-base);
+  cursor: pointer;
+  transition: var(--transition-interactive);
+}
+
+.colorTrigger:hover:not(:disabled) {
+  background: var(--color-control-hover-surface);
+}
+
+.colorTrigger:active:not(:disabled),
+.colorTrigger[aria-expanded="true"] {
+  background: var(--color-control-active-surface);
+}
+
+.colorTrigger:disabled {
+  cursor: not-allowed;
+  opacity: var(--opacity-disabled);
+}
+
+.colorSwatch {
+  width: var(--geometry-icon-size-small);
+  height: var(--geometry-icon-size-small);
+  flex: none;
+  border-radius: var(--radius-control);
+  box-shadow: inset 0 0 0 var(--border-width) var(--color-swatch-edge);
+}
+
+.colorText {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.applyBulkRow {
+  width: 100%;
   display: flex;
-  min-height: var(--control-height-regular);
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-4);
+}
+
+.applyBulkLabel {
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-micro);
+  font-weight: var(--font-weight-regular);
+  line-height: var(--line-height-micro);
+  margin-right: auto;
+}
+
+.opacityControl {
+  min-width: 0;
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-8);
+}
+
+.opacitySlider {
+  min-width: 0;
+  flex: 1 1 auto;
+  accent-color: var(--color-accent);
+  cursor: pointer;
+}
+
+.opacitySlider:disabled {
+  cursor: not-allowed;
+  opacity: var(--opacity-disabled);
+}
+
+.opacityValue {
+  flex: none;
+  min-width: var(--space-32);
+  color: var(--color-text-primary);
+  font-size: var(--font-size-secondary);
+  font-variant-numeric: var(--font-variant-numeric-quantities);
+  font-weight: var(--font-weight-regular);
+  line-height: var(--line-height-secondary);
+  text-align: right;
+}
+
+/* ---- Geometry & Derived/cost rows ---- */
+.metricRows {
+  margin: 0;
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+}
+
+.metricRow {
+  display: grid;
+  grid-template-columns: subgrid;
+  grid-column: 1 / -1;
+  align-items: baseline;
+  gap: var(--space-12);
+  padding: var(--space-8) var(--space-12);
+}
+
+.metricRow + .metricRow {
+  border-top: var(--border-width) solid var(--color-divider);
+}
+
+.metricRow > dt {
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-secondary);
+  font-weight: var(--font-weight-regular);
+  line-height: var(--line-height-secondary);
+  white-space: nowrap;
+}
+
+.metricRow > dd {
+  min-width: 0;
+  margin: 0;
+  color: var(--color-text-primary);
+  font-size: var(--font-size-secondary);
+  font-variant-numeric: var(--font-variant-numeric-quantities);
+  font-weight: var(--font-weight-medium);
+  line-height: var(--line-height-secondary);
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+.approxNote {
+  margin: 0;
+  padding: var(--space-8) var(--space-12);
+  border-top: var(--border-width) solid var(--color-divider);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-secondary);
+  font-weight: var(--font-weight-regular);
+  line-height: var(--line-height-secondary);
+}
+
+.segmentsWrap {
+  border-top: var(--border-width) solid var(--color-divider);
+}
+
+.segmentsToggle {
+  composes: focusRing from global;
+  width: 100%;
+  min-height: var(--control-height-compact);
+  display: flex;
   align-items: center;
   justify-content: space-between;
-  /* "Add items" is a bordered control: it ends on the same edge as the list, the cards and the note's
-     save button. */
-  padding-inline: var(--space-4) 0;
+  gap: var(--space-8);
+  padding: var(--space-4) var(--space-12);
+  border: 0;
+  background: transparent;
+  color: var(--color-text-secondary);
+  font-family: var(--font-family-sans);
+  font-size: var(--font-size-secondary);
+  font-weight: var(--font-weight-medium);
+  line-height: var(--line-height-secondary);
+  cursor: pointer;
+  transition: var(--transition-interactive);
+}
+
+.segmentsToggle:hover {
+  background: var(--color-control-hover-surface);
+  color: var(--color-text-primary);
+}
+
+.segmentsList {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: var(--border-width) solid var(--color-divider);
+}
+
+.segmentRow {
+  display: grid;
+  grid-template-columns: var(--space-32) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-8);
+  min-height: var(--control-height-compact);
+  padding: 0 var(--space-12);
+  font-size: var(--font-size-secondary);
+  font-variant-numeric: var(--font-variant-numeric-quantities);
+  line-height: var(--line-height-secondary);
+}
+
+.segmentRow + .segmentRow {
+  border-top: var(--border-width) solid var(--color-divider);
+}
+
+.segmentRow:hover {
+  background: var(--color-control-hover-surface);
+}
+
+.segmentIndex {
+  color: var(--color-text-secondary);
+  font-weight: var(--font-weight-regular);
+}
+
+.segmentDelta {
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-micro);
+  font-weight: var(--font-weight-regular);
+  line-height: var(--line-height-micro);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.segmentLength {
+  color: var(--color-text-primary);
+  font-weight: var(--font-weight-medium);
+  text-align: right;
+}
+
+.derivedEntry {
+  display: grid;
+  gap: var(--space-4);
+  padding: var(--space-8) var(--space-12);
+}
+
+.derivedEntry + .derivedEntry {
+  border-top: var(--border-width) solid var(--color-divider);
+}
+
+.derivedHeader {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-8);
+}
+
+.derivedTitle {
+  color: var(--color-text-primary);
+  font-size: var(--font-size-base);
+  font-weight: var(--font-weight-medium);
+  line-height: var(--line-height-base);
+}
+
+.derivedMeta {
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-secondary);
+  font-variant-numeric: var(--font-variant-numeric-quantities);
+  font-weight: var(--font-weight-regular);
+  line-height: var(--line-height-secondary);
+}
+
+.derivedGrid {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--space-4) var(--space-12);
+  color: var(--color-text-primary);
+  font-size: var(--font-size-secondary);
+  font-variant-numeric: var(--font-variant-numeric-quantities);
+  font-weight: var(--font-weight-medium);
+  line-height: var(--line-height-secondary);
+}
+
+/* ---- Cutouts & Items lists ---- */
+.inlineToolbar {
+  padding: var(--space-8);
+  border-bottom: var(--border-width) solid var(--color-divider);
+  background: var(--color-surface-shell);
+}
+
+.batchForm {
+  display: grid;
+  gap: var(--space-8);
+  padding: var(--space-8);
+  border-bottom: var(--border-width) solid var(--color-divider);
+  background: var(--color-surface-shell);
+}
+
+.batchInputs {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--space-48);
+  gap: var(--space-8);
+}
+
+.batchActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-4);
 }
 
 .itemsList {
@@ -156,48 +628,38 @@
   overflow: auto;
   margin: 0;
   padding: 0;
-  border: var(--border-width) solid transparent;
-  border-radius: var(--radius-control);
-  background: var(--color-surface-field);
   list-style: none;
 }
 
 .emptyCutouts {
   margin: 0;
-  padding: 0 var(--space-4);
+  padding: var(--space-12);
   color: var(--color-text-secondary);
   font-size: var(--font-size-secondary);
+  font-weight: var(--font-weight-regular);
   line-height: var(--line-height-secondary);
-}
-
-:global(:root[data-contrast="more"]) :is(.summary, .properties, .itemsList) {
-  border-color: var(--color-divider);
 }
 
 .itemRow {
   min-height: var(--control-height-regular);
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: var(--space-8);
-  /* The name starts where the cards above start their text; the actions keep 4 px all round. */
-  padding: var(--space-4) var(--space-4) var(--space-4) calc(var(--space-12) - var(--border-width));
-  border-bottom: var(--border-width) solid var(--color-divider);
+  padding: var(--space-4) var(--space-4) var(--space-4) var(--space-12);
   color: var(--color-text-secondary);
   font-size: var(--font-size-base);
+  font-weight: var(--font-weight-regular);
   line-height: var(--line-height-base);
 }
 
-.itemRow:last-child {
-  border-bottom: 0;
+.itemRow + .itemRow {
+  border-top: var(--border-width) solid var(--color-divider);
 }
 
-/* The row whose point the viewer is pointing out (hovered, focused or being renamed). */
 .itemRow[data-active] {
   background: var(--color-control-hover-surface);
 }
 
-/* The item the user picked (on the plan or here) or is renaming: the selection surface, as everywhere. */
 .itemRow[data-selected],
 .itemRow[data-renaming] {
   background: var(--color-selection-surface);
@@ -207,8 +669,33 @@
   padding-inline-start: var(--space-4);
 }
 
+.itemGlyph {
+  flex: none;
+  width: var(--geometry-icon-size-small);
+  height: var(--geometry-icon-size-small);
+  display: grid;
+  place-items: center;
+  color: var(--color-text-secondary);
+}
+
+.itemGlyph svg {
+  width: 100%;
+  height: 100%;
+}
+
+.itemIndex {
+  flex: none;
+  min-width: var(--space-24);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-secondary);
+  font-variant-numeric: var(--font-variant-numeric-quantities);
+  font-weight: var(--font-weight-regular);
+  line-height: var(--line-height-secondary);
+}
+
 .itemName {
   min-width: 0;
+  flex: 1 1 auto;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -216,6 +703,16 @@
 
 .itemName[data-named] {
   color: var(--color-text-primary);
+}
+
+.itemValue {
+  flex: none;
+  color: var(--color-text-primary);
+  font-size: var(--font-size-secondary);
+  font-variant-numeric: var(--font-variant-numeric-quantities);
+  font-weight: var(--font-weight-medium);
+  line-height: var(--line-height-secondary);
+  white-space: nowrap;
 }
 
 .itemNameForm {
@@ -227,7 +724,12 @@
   flex: none;
   display: flex;
   align-items: center;
-  gap: var(--space-4);
+  gap: 0;
+}
+
+.itemActions svg {
+  width: var(--geometry-icon-size-small);
+  height: var(--geometry-icon-size-small);
 }
 
 .itemMove {
@@ -237,7 +739,6 @@
   display: inline-grid;
   place-items: center;
   padding: 0;
-  /* Rests like the quiet icon buttons beside it; hover and press add the border. */
   border: var(--border-width) solid transparent;
   border-radius: var(--radius-control);
   background: transparent;
@@ -252,8 +753,8 @@
 }
 
 .itemMove > svg {
-  width: var(--geometry-icon-size);
-  height: var(--geometry-icon-size);
+  width: var(--geometry-icon-size-small);
+  height: var(--geometry-icon-size-small);
   fill: none;
   stroke: currentColor;
   stroke-linecap: round;
@@ -272,28 +773,79 @@
   color: var(--color-text-primary);
 }
 
-.noteForm {
-  min-width: 0;
-}
-
-.noteActions {
-  display: flex;
-  justify-content: flex-end;
-  padding-top: var(--space-8);
-}
-
 .itemsPagination {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-8);
-  padding-inline: var(--space-4);
-  font-size: var(--font-size-base);
+  padding: var(--space-4);
+  border-top: var(--border-width) solid var(--color-divider);
+  font-size: var(--font-size-secondary);
   font-variant-numeric: var(--font-variant-numeric-quantities);
-  line-height: var(--line-height-base);
+  line-height: var(--line-height-secondary);
 }
 
-.itemsHeader h3 {
-  margin: 0;
+/* ---- Note block with embedded SaveIcon bottom-right (no dead row) ---- */
+.noteBody {
+  padding: var(--space-8) var(--space-12) var(--space-12);
+}
+
+.noteForm {
+  position: relative;
+  min-width: 0;
+}
+
+.noteTextarea {
+  width: 100%;
+  font-weight: var(--font-weight-regular);
+  padding-right: calc(var(--control-height-compact) + var(--space-8));
+  padding-bottom: calc(var(--control-height-compact) + var(--space-4));
+}
+
+.noteSaveOverlay {
+  position: absolute;
+  right: var(--space-4);
+  bottom: var(--space-4);
+}
+
+.noteSaveOverlay svg {
+  width: var(--geometry-icon-size-small);
+  height: var(--geometry-icon-size-small);
+}
+
+.menuIconButton {
+  composes: focusRing disabledSurface from global;
+  width: var(--control-height-compact);
+  height: var(--control-height-compact);
+  display: inline-grid;
+  place-items: center;
+  padding: 0;
+  border: var(--border-width) solid transparent;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+  transition: var(--transition-interactive);
+}
+
+.menuIconButton > svg {
+  width: var(--geometry-icon-size-small);
+  height: var(--geometry-icon-size-small);
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: var(--icon-stroke-width);
+}
+
+.menuIconButton:hover:not(:disabled) {
+  background: var(--color-control-hover-surface);
+  color: var(--color-text-primary);
+}
+
+.menuIconButton:active:not(:disabled),
+.menuIconButton[aria-expanded="true"] {
+  background: var(--color-control-active-surface);
+  color: var(--color-text-primary);
 }

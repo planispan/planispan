@@ -1,0 +1,33 @@
+.frame {
+  position: relative;
+  width: 100%;
+  height: var(--geometry-details-silhouette-height);
+  display: grid;
+  place-items: center;
+  border: var(--border-width) solid var(--color-divider);
+  border-radius: var(--radius-control);
+  background: var(--color-surface-shell);
+  overflow: hidden;
+}
+
+.svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.caption {
+  position: absolute;
+  bottom: var(--space-4);
+  right: var(--space-8);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-micro);
+  font-variant-numeric: var(--font-variant-numeric-quantities);
+  font-weight: var(--font-weight-regular);
+  line-height: var(--line-height-micro);
+  pointer-events: none;
+}
+
+.pointHit {
+  cursor: pointer;
+}

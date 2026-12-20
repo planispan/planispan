@@ -24,13 +24,25 @@ const ViewerInteractionCommandContext = createContext<ViewerInteractionCommandCo
   null,
 );
 
+let activeLocateOwner: { owner: object; locate: (measurementId: string, pointIndex?: number) => void } | null =
+  null;
+
+/** Calls the currently mounted viewer's locate handler from outside ViewerShell (e.g. Details). */
+export function requestLocateMeasurement(measurementId: string, pointIndex?: number): void {
+  activeLocateOwner?.locate(measurementId, pointIndex);
+}
+
 export function ViewerInteractionCommandsProvider({ children }: { children: ReactNode }) {
   const registeredRef = useRef<RegisteredCommands | null>(null);
   const registerCommands = useCallback<ViewerInteractionCommandRegistration>((commands) => {
     const owner = {};
     registeredRef.current = { owner, commands };
+    if (commands.locateMeasurement) {
+      activeLocateOwner = { owner, locate: commands.locateMeasurement };
+    }
     return () => {
       if (registeredRef.current?.owner === owner) registeredRef.current = null;
+      if (activeLocateOwner?.owner === owner) activeLocateOwner = null;
     };
   }, []);
   const completeCurrentDraft = useCallback(() => {

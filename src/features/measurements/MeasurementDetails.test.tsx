@@ -87,7 +87,6 @@ function createProps(overrides: Partial<MeasurementDetailsProps> = {}): Measurem
     returnModule: "takeoff",
     onBack: vi.fn(),
     onSaveNote: vi.fn(),
-    onAssignClassification: vi.fn(),
     onDelete: vi.fn(),
     ...overrides,
   };
@@ -107,14 +106,6 @@ function propertyValue(label: string) {
   const cells = container!.querySelectorAll('dl[aria-label="Measurement properties"] dt');
   return Array.from(cells).find((cell) => cell.textContent === label)?.nextElementSibling
     ?.textContent;
-}
-
-function classificationTrigger(): HTMLButtonElement {
-  const trigger = container?.querySelector<HTMLButtonElement>(
-    'section[aria-label="Classification assignment"] button[aria-haspopup="menu"]',
-  );
-  if (!trigger) throw new Error("Classification value trigger was not rendered.");
-  return trigger;
 }
 
 beforeEach(() => {
@@ -479,16 +470,12 @@ describe("MeasurementDetails", () => {
     expect(container?.querySelector("h3")?.textContent).not.toBe("Measurement");
     expect(container?.textContent).toContain("Uniform");
     expect(container?.textContent).toContain("Page7");
-    const summary = container?.querySelector<HTMLDivElement>("[data-measurement-summary]");
+    const summary = container?.querySelector<HTMLElement>("[data-measurement-summary]");
     expect(summary).toBeTruthy();
-    expect(summary?.textContent).toBe("1.00 m");
+    expect(summary?.textContent).toContain("Length");
+    expect(summary?.textContent).toContain("1.00 m");
     expect(summary?.textContent).not.toContain("Hallway");
-    expect(summary?.childElementCount).toBe(1);
-    expect(classificationTrigger().textContent).toContain("Electrical");
-    expect(classificationTrigger().getAttribute("aria-expanded")).toBe("false");
-    expect(
-      container?.querySelector('section[aria-label="Classification assignment"] select'),
-    ).toBeNull();
+    expect(container?.textContent).not.toContain("Organization");
     const backButton = buttonByLabel("Back to takeoff");
     expect(backButton.querySelector("svg")?.getAttribute("aria-hidden")).toBe("true");
     expect(backButton.hasAttribute("data-measurement-details-back")).toBe(true);
@@ -498,7 +485,7 @@ describe("MeasurementDetails", () => {
     renderDetails(createProps({ page: { ...page, calibrations: [page.calibrations[1]!] } }));
     expect(propertyValue("Mode")).toBe("Unavailable");
     expect(propertyValue("Scale")).toBe("Scale unavailable");
-    expect(container!.querySelector("[data-measurement-summary]")?.textContent).toBe(
+    expect(container!.querySelector("[data-measurement-summary]")?.textContent).toContain(
       "Scale unavailable",
     );
     expect(container!.textContent).not.toContain("Current active scale");
@@ -522,7 +509,7 @@ describe("MeasurementDetails", () => {
     renderDetails(createProps({ page: corrected }));
     expect(propertyValue("Mode")).toBe("X/Y");
     expect(propertyValue("Scale")).toBe("Survey · X 1:708.66 · Y 1:992.13");
-    expect(container!.querySelector("[data-measurement-summary]")?.textContent).toBe("2.50 m");
+    expect(container!.querySelector("[data-measurement-summary]")?.textContent).toContain("2.50 m");
   });
 
   it("updates an existing measurement value when display precision changes", () => {
@@ -570,11 +557,12 @@ describe("MeasurementDetails", () => {
       }),
     );
 
-    const summary = container?.querySelector<HTMLDivElement>("[data-measurement-summary]");
-    const result = summary?.children[0];
+    const summary = container?.querySelector<HTMLElement>("[data-measurement-summary]");
     expect(summary?.textContent).not.toContain("Acre polygon");
-    expect(result?.children[0]?.textContent).toBe("A 1.00 ac");
-    expect(result?.children[1]?.textContent).toBe("P 1452'");
+    expect(summary?.textContent).toContain("Area");
+    expect(summary?.textContent).toContain("1.00 ac");
+    expect(summary?.textContent).toContain("Perimeter");
+    expect(summary?.textContent).toContain("1452'");
   });
 
   it("keeps a long linked scale name recoverable while allowing visual truncation", () => {
@@ -617,47 +605,33 @@ describe("MeasurementDetails", () => {
     expect(firstMeasurement.calibrationId).toBe("historical");
   });
 
-  it("wires Back, delete, and classification assignment while omitting the redundant geometry action", () => {
-    const props = createProps();
+  it("wires Back, Locate, and Visibility while removing Organization", () => {
+    const props = createProps({
+      onLocate: vi.fn(),
+      onToggleVisibility: vi.fn(),
+    });
     renderDetails(props);
 
     act(() => buttonByLabel("Back to takeoff").click());
-    const assignment = classificationTrigger();
-    act(() => assignment.click());
-    const unclassified = Array.from(
-      document.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"]'),
-    ).find((candidate) => candidate.textContent?.trim() === "Unclassified");
-    if (!unclassified) throw new Error("Unclassified assignment option was not rendered.");
-    act(() => unclassified.click());
+    act(() => buttonByLabel("Locate Hallway on plan").click());
+    act(() => buttonByLabel("Hide Hallway").click());
 
     expect(props.onBack).toHaveBeenCalledOnce();
-    expect(props.onAssignClassification).toHaveBeenCalledWith("line-1", "trade", null);
-    expect(container?.textContent).toContain("Organization");
+    expect(props.onLocate).toHaveBeenCalledOnce();
+    expect(props.onToggleVisibility).toHaveBeenCalledOnce();
+    expect(container?.textContent).not.toContain("Organization");
     expect(container?.textContent).not.toContain("Edit geometry");
   });
 
-  it("uses the shared menu trigger contract for compact classification assignment", () => {
-    const props = createProps();
-    renderDetails(props);
-
-    const trigger = classificationTrigger();
-    expect(trigger.disabled).toBe(false);
-    expect(trigger.getAttribute("aria-haspopup")).toBe("menu");
-    expect(trigger.getAttribute("aria-expanded")).toBe("false");
-    expect(trigger.getAttribute("aria-label")).toBe("Trade: Electrical");
-    expect(trigger.textContent).toContain("Electrical");
-
-    act(() => trigger.click());
-    expect(trigger.getAttribute("aria-expanded")).toBe("true");
-    const items = Array.from(
-      document.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"]'),
-    );
-    expect(items.map((item) => item.textContent?.trim())).toEqual(["Unclassified", "Electrical"]);
-    expect(items.map((item) => item.getAttribute("aria-checked"))).toEqual(["false", "true"]);
-
-    act(() => items[1]?.click());
-    expect(props.onAssignClassification).not.toHaveBeenCalled();
-    expect(trigger.getAttribute("aria-expanded")).toBe("false");
+  it("supports scale reassignment when a page has multiple scales", () => {
+    const onAssignCalibration = vi.fn();
+    renderDetails(createProps({ onAssignCalibration }));
+    const trigger = container!.querySelector<HTMLButtonElement>('button[data-select-trigger]');
+    expect(trigger).not.toBeNull();
+    act(() => trigger!.click());
+    const options = Array.from(document.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"]'));
+    act(() => options[1]!.click());
+    expect(onAssignCalibration).toHaveBeenCalledWith("active");
   });
 
   it("refreshes the note after undo and redo without discarding drafts on unrelated updates", () => {
@@ -736,128 +710,151 @@ describe("MeasurementDetails", () => {
   });
 
   describe("label position", () => {
-    const resetButton = () =>
-      Array.from(container!.querySelectorAll<HTMLButtonElement>("button")).find(
-        (button) => button.textContent === "Reset label position",
-      );
+    const resetButton = () => buttonByLabel("Reset label position");
 
-    it("offers a reset only for a moved label and reports it", () => {
+    it("keeps the Label row mounted with Reset disabled when auto, and enabled when moved", () => {
       const onResetLabelPosition = vi.fn();
       renderDetails(createProps({ onResetLabelPosition }));
-      expect(resetButton()).toBeUndefined();
+      expect(propertyValue("Label")).toContain("Auto");
+      expect(resetButton().getAttribute("aria-disabled")).toBe("true");
+      act(() => resetButton().click());
+      expect(onResetLabelPosition).not.toHaveBeenCalled();
       renderDetails(
         createProps({
           measurement: { ...firstMeasurement, labelOffset: { x: 3, y: -2 } },
           onResetLabelPosition,
         }),
       );
-      act(() => resetButton()!.click());
+      expect(propertyValue("Label")).toContain("Moved");
+      expect(resetButton().getAttribute("aria-disabled")).toBeNull();
+      expect(resetButton().disabled).toBe(false);
+      act(() => resetButton().click());
       expect(onResetLabelPosition).toHaveBeenCalledOnce();
     });
   });
 
-  describe("cloud color", () => {
-    const cloud: Measurement = {
-      id: "cloud-1",
-      type: "cloud",
-      name: "Cloud 1",
-      calibrationId: "historical",
-      classificationValueIds: [],
-      visible: true,
-      points: [
-        { x: 0, y: 0 },
-        { x: 10, y: 0 },
-        { x: 0, y: 10 },
-      ],
-    };
-    const swatches = () =>
-      Array.from(
-        container!.querySelectorAll<HTMLButtonElement>('[role="radiogroup"] [role="radio"]'),
-      );
-
-    it("offers the palette as an accessible radio group with red as the default", () => {
-      renderDetails(createProps({ measurement: cloud, onChangeColor: vi.fn() }));
-
-      const group = container!.querySelector('[role="radiogroup"]')!;
-      expect(group.getAttribute("aria-label")).toBe("Cloud color");
-      expect(swatches().map((swatch) => swatch.getAttribute("aria-label"))).toEqual([
-        "Red",
-        "Orange",
-        "Yellow",
-        "Green",
-        "Blue",
-        "Purple",
-        "Magenta",
-        "Dark gray",
-      ]);
-      expect(
-        swatches().filter((swatch) => swatch.getAttribute("aria-checked") === "true"),
-      ).toHaveLength(1);
-      expect(swatches()[0]!.getAttribute("aria-checked")).toBe("true");
-      expect(swatches().map((swatch) => swatch.tabIndex)).toEqual([0, -1, -1, -1, -1, -1, -1, -1]);
-    });
-
-    it("reports the chosen color and moves with the arrow keys", () => {
+  describe("universal measurement style", () => {
+    it("opens ColorPicker for any measurement type, resets custom color, and changes fill opacity / stroke style", () => {
+      const polygon: Measurement = {
+        id: "poly-style",
+        type: "polygon",
+        name: "Slab",
+        calibrationId: "historical",
+        classificationValueIds: [],
+        visible: true,
+        points: [
+          { x: 0, y: 0 },
+          { x: 20, y: 0 },
+          { x: 20, y: 10 },
+          { x: 0, y: 10 },
+        ],
+        color: "#2e9e4f",
+        fillOpacity: 0.4,
+        strokeStyle: "dashed",
+      };
       const onChangeColor = vi.fn();
+      const onChangeFillOpacity = vi.fn();
+      const onChangeStrokeStyle = vi.fn();
       renderDetails(
-        createProps({ measurement: { ...cloud, color: "#2465c7" } as Measurement, onChangeColor }),
+        createProps({
+          measurement: polygon,
+          onChangeColor,
+          onChangeFillOpacity,
+          onChangeStrokeStyle,
+        }),
       );
-      expect(swatches()[4]!.getAttribute("aria-checked")).toBe("true");
 
-      act(() => swatches()[6]!.click());
-      expect(onChangeColor).toHaveBeenLastCalledWith("#d6338a");
+      expect(buttonByLabel("Reset color").disabled).toBe(false);
+      expect(buttonByLabel("Reset fill opacity").disabled).toBe(false);
+      expect(buttonByLabel("Reset stroke style").disabled).toBe(false);
 
-      act(() => {
-        swatches()[4]!.dispatchEvent(
-          new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true, cancelable: true }),
-        );
-      });
-      expect(onChangeColor).toHaveBeenLastCalledWith("#7a4bd1");
+      act(() => buttonByLabel("Color: #2e9e4f").click());
+      const redSwatch = document.querySelector<HTMLButtonElement>('button[aria-label="Red"]')!;
+      act(() => redSwatch.click());
+      expect(onChangeColor).toHaveBeenCalledWith("#d92d20");
+
+      act(() => buttonByLabel("Reset color").click());
+      expect(onChangeColor).toHaveBeenCalledWith(null);
+
+      act(() => buttonByLabel("Reset fill opacity").click());
+      expect(onChangeFillOpacity).toHaveBeenCalledWith(null);
+
+      act(() => buttonByLabel("Reset stroke style").click());
+      expect(onChangeStrokeStyle).toHaveBeenCalledWith(null);
+    });
+  });
+
+  describe("Derived & cost and count batch tools", () => {
+    it("shows individual Derived & cost breakdown when assigned value has rates", () => {
+      renderDetails(
+        createProps({
+          rates: [
+            {
+              valueId: "electrical",
+              derivation: { source: "length", factorMm: 2000 },
+              price: { amount: 50, basis: "derived", unit: "m²" },
+              wastePercent: 10,
+            },
+          ],
+          currency: "EUR",
+        }),
+      );
+      expect(container!.textContent).toContain("Derived & cost");
+      expect(container!.textContent).toContain("Derived area:");
+      expect(container!.textContent).toContain("Est. cost:");
     });
 
-    it("falls back to red for unknown colors and wraps both selection and keyboard focus", () => {
-      const onChangeColor = vi.fn();
-      const show = (color: string) =>
-        renderDetails(createProps({ measurement: { ...cloud, color }, onChangeColor }));
-      show("#123456");
-      const [red] = swatches();
-      const last = swatches().at(-1)!;
-      expect(red!.getAttribute("aria-checked")).toBe("true");
-      expect(red!.tabIndex).toBe(0);
-      const press = (key: string) =>
-        act(() => {
-          document.activeElement!.dispatchEvent(
-            new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }),
-          );
-        });
-      act(() => red!.focus());
-      press("ArrowUp");
-      expect(onChangeColor).toHaveBeenLastCalledWith("#3b4350");
-      expect(document.activeElement).toBe(last);
-      show("#3b4350");
-      expect(last.tabIndex).toBe(0);
-      expect(red!.tabIndex).toBe(-1);
-      press("ArrowDown");
-      expect(onChangeColor).toHaveBeenLastCalledWith("#d92d20");
-      expect(document.activeElement).toBe(red);
-    });
+    it("supports inline search when a count has more than 10 items and batch rename", () => {
+      const manyCount: Measurement = {
+        id: "count-many",
+        type: "count",
+        name: "Doors",
+        calibrationId: null,
+        classificationValueIds: [],
+        visible: true,
+        points: Array.from({ length: 12 }, (_, i) => ({ x: i * 10, y: 0 })),
+      };
+      const onRenameCountItems = vi.fn();
+      renderDetails(
+        createProps({
+          measurement: manyCount,
+          onRemoveCountItem: vi.fn(),
+          onRenameCountItems,
+        }),
+      );
 
-    it("is disabled while editing is blocked and hidden for other types or without a handler", () => {
-      const onChangeColor = vi.fn();
-      renderDetails(createProps({ measurement: cloud, onChangeColor, assignmentDisabled: true }));
-      expect(swatches()).toHaveLength(8);
-      expect(swatches().every((swatch) => swatch.disabled)).toBe(true);
+      act(() => buttonByLabel("Search items").click());
+      const searchInput = container!.querySelector<HTMLInputElement>(
+        'input[aria-label="Filter count items"]',
+      )!;
       act(() => {
-        swatches()[1]!.click();
-        swatches()[0]!.dispatchEvent(
-          new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true }),
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(
+          searchInput,
+          "Item 11",
         );
+        searchInput.dispatchEvent(new Event("input", { bubbles: true }));
       });
-      expect(onChangeColor).not.toHaveBeenCalled();
-      renderDetails(createProps({ measurement: cloud }));
-      expect(swatches()).toHaveLength(0);
-      renderDetails(createProps({ onChangeColor: vi.fn() }));
-      expect(swatches()).toHaveLength(0);
+      expect(container!.querySelectorAll("ul li")).toHaveLength(1);
+
+      act(() => buttonByLabel("Item actions").click());
+      const batchItem = Array.from(
+        document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'),
+      ).find((el) => el.textContent?.includes("Rename sequence"))!;
+      act(() => batchItem.click());
+      const prefix = container!.querySelector<HTMLInputElement>('input[aria-label="Sequence prefix"]')!;
+      act(() => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(
+          prefix,
+          "D-",
+        );
+        prefix.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      act(() => {
+        container!.querySelector<HTMLFormElement>('form[aria-label="Rename items in sequence"]')!.requestSubmit();
+      });
+      expect(onRenameCountItems).toHaveBeenCalledWith(
+        Array.from({ length: 12 }, (_, i) => `D-${i + 1}`),
+      );
     });
   });
 
@@ -881,10 +878,11 @@ describe("MeasurementDetails", () => {
         (cell) => cell.querySelector("dt")?.textContent === "Scale",
       );
 
-    it("shows no value card and no zero when the project does not measure clouds", () => {
+    it("shows Markup · Not measured and no zero when the project does not measure clouds", () => {
       renderDetails(createProps({ measurement: cloud }));
 
-      expect(summary()).toBeNull();
+      expect(summary()?.textContent).toContain("Markup");
+      expect(summary()?.textContent).toContain("Not measured");
       expect(container!.textContent).not.toContain("P 0");
       expect(container!.textContent).not.toContain("Repair required");
       expect(container!.textContent).not.toContain("m²");
@@ -894,7 +892,7 @@ describe("MeasurementDetails", () => {
       const free: Measurement = { ...cloud, calibrationId: null } as Measurement;
       renderDetails(createProps({ measurement: free, measureClouds: true }));
 
-      expect(summary()).toBeNull();
+      expect(summary()?.textContent).toContain("Not measured");
       expect(scaleCell()?.querySelector("dd")?.textContent).toBe("None");
       expect(container!.textContent).not.toContain("Scale unavailable");
     });

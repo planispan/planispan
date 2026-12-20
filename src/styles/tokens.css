@@ -224,6 +224,8 @@
   --geometry-color-picker-thumb-size: 14px;
   --geometry-color-picker-swatch-size: 18px;
   --geometry-color-preview-height: 24px;
+  --geometry-details-silhouette-height: 84px;
+  --geometry-details-bar-track-width: 96px;
   --geometry-scale-row-height: 64px;
   --geometry-context-toolbar-height: 40px;
   --geometry-context-toolbar-height-coarse: 52px;
