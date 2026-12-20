@@ -1133,3 +1133,12 @@ export function measurementResultsMm(
   const polygon = polygonResultsMm(measurement, calibration);
   return { lengthMm: null, perimeterMm: polygon.perimeterMm, areaMm2: polygon.areaMm2 };
 }
+
+/** Straight edges of the outer path only. Curved shapes and count markers have no sides. */
+export function outerSegmentCount(measurement: Measurement): number {
+  if (measurement.type === "polygon" || measurement.type === "rectangle") {
+    return measurement.points.length;
+  }
+  if (measurement.type === "polyline") return Math.max(0, measurement.points.length - 1);
+  return 0;
+}

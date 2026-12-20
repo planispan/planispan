@@ -34,6 +34,7 @@ import { formatAreaValue, formatLinearValue } from "../../utils/format";
 import {
   cutoutResultsMm,
   isAreaMeasurement,
+  outerSegmentCount,
   measurementPathSpecs,
   measurementResultsMm,
 } from "../../utils/geometry";
@@ -424,7 +425,6 @@ export function MeasurementDetails({
       { label: "Angle", value: `${geometry.line.angleDeg.toFixed(1)}°` },
     );
   } else if (measurement.type === "polyline" && geometry.segments.length > 0) {
-    heroStats.push({ label: "Segments", value: String(geometry.segments.length) });
     if (geometry.longestMm !== undefined) {
       heroStats.push({
         label: "Longest",
@@ -564,14 +564,9 @@ export function MeasurementDetails({
     !assignmentDisabled;
 
   const showItems = measurement.type === "count" && Boolean(onRemoveCountItem);
-  const showSegments =
-    (measurement.type === "polyline" ||
-      (measurement.type === "polygon" && !measurement.cutouts?.length)) &&
-    geometry.segments.length > 0;
-  const showCutouts =
-    !showSegments &&
-    isAreaMeasurement(measurement) &&
-    Boolean(onStartPolygonCutout || measurement.cutouts?.length);
+  const segmentCount = outerSegmentCount(measurement);
+  const showSegments = segmentCount > 0;
+  const showCutouts = isAreaMeasurement(measurement);
   const cutoutActions = isAreaMeasurement(measurement) && onStartPolygonCutout && (
     <div className={styles.sectionActions}>
       <AnchoredMenu
@@ -594,7 +589,7 @@ export function MeasurementDetails({
     </div>
   );
   const hasMiddleList = showCutouts || showItems || showSegments;
-  const emptyCutouts = showCutouts && !measurement.cutouts?.length;
+  const emptyCutouts = showCutouts && !showSegments && !measurement.cutouts?.length;
 
   return (
     <section className={styles.details} aria-label={`Details for ${measurement.name}`}>
@@ -746,27 +741,17 @@ export function MeasurementDetails({
       {hasMiddleList && (
         <div className={styles.middle} data-empty={emptyCutouts}>
           {showCutouts && (
-            <>
+            <section className={styles.cutouts} aria-label="Cutouts">
               <div className={styles.sectionHeader}>
                 <div className={styles.sectionTitleGroup}>
                   <h3>Cutouts</h3>
-                  {geometry.cutoutSummary && (
-                    <span className={styles.sectionMeta}>
-                      {measurement.cutouts?.length ?? 0} · −
-                      {formatAreaValue(
-                        geometry.cutoutSummary.cutoutAreaMm2,
-                        displayUnit,
-                        areaDisplay,
-                        measurementDecimalPlaces,
-                      )}
-                    </span>
-                  )}
+                  <span className={styles.sectionMeta}>{measurement.cutouts?.length ?? 0}</span>
                 </div>
                 {cutoutActions}
               </div>
-              {measurement.cutouts?.length ? (
+              {Boolean(measurement.cutouts?.length) && (
                 <ul className={styles.itemsList} aria-label={`Cutouts in ${measurement.name}`}>
-                  {measurement.cutouts.map((cutout, index) => {
+                  {measurement.cutouts?.map((cutout, index) => {
                     const holeArea = calibration
                       ? formatAreaValue(
                           cutoutResultsMm(cutout, calibration).areaMm2,
@@ -816,10 +801,8 @@ export function MeasurementDetails({
                     );
                   })}
                 </ul>
-              ) : (
-                <p className={styles.emptyRow}>No cutouts</p>
               )}
-            </>
+            </section>
           )}
 
           {showItems && onRemoveCountItem && (
@@ -1102,39 +1085,44 @@ export function MeasurementDetails({
           )}
 
           {showSegments && (
-            <>
+            <section className={styles.segments} aria-label="Segments">
               <div className={styles.sectionHeader}>
                 <div className={styles.sectionTitleGroup}>
                   <h3>Segments</h3>
-                  <span className={styles.sectionMeta}>{geometry.segments.length}</span>
+                  <span className={styles.sectionMeta}>{segmentCount}</span>
                 </div>
-                {cutoutActions}
               </div>
               <ul className={styles.itemsList} aria-label="Segments">
-                {geometry.segments.map((segment) => (
-                  <li
-                    key={segment.index}
-                    className={styles.segmentRow}
-                    onPointerEnter={() =>
-                      setHoveredSegment({
-                        measurementId: measurement.id,
-                        index: segment.index,
-                      })
-                    }
-                    onPointerLeave={() => setHoveredSegment(null)}
-                  >
-                    <span className={styles.segmentIndex}>S{segment.index + 1}</span>
-                    <span className={styles.segmentDelta}>
-                      {formatLinearValue(segment.dxMm, displayUnit, measurementDecimalPlaces)} /{" "}
-                      {formatLinearValue(segment.dyMm, displayUnit, measurementDecimalPlaces)}
-                    </span>
-                    <span className={styles.segmentLength}>
-                      {formatLinearValue(segment.lengthMm, displayUnit, measurementDecimalPlaces)}
-                    </span>
-                  </li>
-                ))}
+                {Array.from({ length: segmentCount }, (_, index) => {
+                  const segment = geometry.segments[index];
+                  return (
+                    <li
+                      key={index}
+                      className={styles.segmentRow}
+                      onPointerEnter={() => setHoveredSegment({ measurementId: measurement.id, index })}
+                      onPointerLeave={() => setHoveredSegment(null)}
+                    >
+                      <span className={styles.segmentIndex}>S{index + 1}</span>
+                      {segment ? (
+                        <>
+                          <span className={styles.segmentDelta}>
+                            ΔX {formatLinearValue(segment.dxMm, displayUnit, measurementDecimalPlaces)}
+                            {" · "}ΔY {formatLinearValue(segment.dyMm, displayUnit, measurementDecimalPlaces)}
+                          </span>
+                          <span className={styles.segmentLength}>
+                            {formatLinearValue(segment.lengthMm, displayUnit, measurementDecimalPlaces)}
+                          </span>
+                        </>
+                      ) : (
+                        <span className={styles.segmentDelta}>
+                          V{index + 1} → V{((index + 1) % measurement.points.length) + 1}
+                        </span>
+                      )}
+                    </li>
+                  );
+                })}
               </ul>
-            </>
+            </section>
           )}
         </div>
       )}

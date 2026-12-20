@@ -39,7 +39,7 @@ import type {
   Point,
   ViewTransform,
 } from "../../types/domain";
-import { isAreaMeasurement, measurementPathSpecs } from "../../utils/geometry";
+import { isAreaMeasurement, measurementPathSpecs, outerSegmentCount } from "../../utils/geometry";
 import {
   applyMeasurementVertexEdit,
   measurementEditTargetPoint,
@@ -1427,20 +1427,13 @@ export const MeasurementShape = memo(function MeasurementShape({
             : hoveredCutout.points,
         )
       : null;
-  const hoveredSegmentPoints =
-    hoveredSegmentIndex >= 0 &&
-    (visibleMeasurement.type === "line" ||
-      visibleMeasurement.type === "polyline" ||
-      visibleMeasurement.type === "polygon")
-      ? (() => {
-          const a = visibleMeasurement.points[hoveredSegmentIndex];
-          const b =
-            visibleMeasurement.type === "polygon"
-              ? visibleMeasurement.points[(hoveredSegmentIndex + 1) % visibleMeasurement.points.length]
-              : visibleMeasurement.points[hoveredSegmentIndex + 1];
-          return a && b ? [a.x, a.y, b.x, b.y] : null;
-        })()
-      : null;
+  let hoveredSegmentPoints: number[] | null = null;
+  if (hoveredSegmentIndex >= 0 && hoveredSegmentIndex < outerSegmentCount(visibleMeasurement)) {
+    const { points } = visibleMeasurement;
+    const a = points[hoveredSegmentIndex]!;
+    const b = points[(hoveredSegmentIndex + 1) % points.length]!;
+    hoveredSegmentPoints = [a.x, a.y, b.x, b.y];
+  }
 
   return (
     <Group ref={measurementGroupRef} measurementId={measurement.id}>

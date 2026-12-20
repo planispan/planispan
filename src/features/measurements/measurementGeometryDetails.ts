@@ -13,6 +13,7 @@ import {
   calibrationScaleY,
   cutoutResultsMm,
   isAreaMeasurement,
+  outerSegmentCount,
   measurementResultsMm,
 } from "../../utils/geometry";
 import {
@@ -102,15 +103,12 @@ export function computeGeometryBreakdown(
   }
 
   const segments: SegmentMetric[] = [];
-  if (measurement.type === "polyline" || measurement.type === "polygon") {
-    const count =
-      measurement.type === "polygon" ? measurement.points.length : measurement.points.length - 1;
-    for (let index = 0; index < count; index += 1) {
-      const a = measurement.points[index]!;
-      const b = measurement.points[(index + 1) % measurement.points.length]!;
-      const { dxMm, dyMm } = scaledDelta(a, b, calibration);
-      segments.push({ index, lengthMm: Math.hypot(dxMm, dyMm), dxMm, dyMm });
-    }
+  const count = outerSegmentCount(measurement);
+  for (let index = 0; index < count; index += 1) {
+    const a = measurement.points[index]!;
+    const b = measurement.points[(index + 1) % measurement.points.length]!;
+    const { dxMm, dyMm } = scaledDelta(a, b, calibration);
+    segments.push({ index, lengthMm: Math.hypot(dxMm, dyMm), dxMm, dyMm });
   }
 
   const lengths = segments.map((s) => s.lengthMm);

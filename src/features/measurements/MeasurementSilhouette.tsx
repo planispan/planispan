@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import type { Measurement, MeasurementStrokeStyle, Point } from "../../types/domain";
-import { isAreaMeasurement } from "../../utils/geometry";
+import { isAreaMeasurement, outerSegmentCount } from "../../utils/geometry";
 import { ellipseParams } from "../../utils/quickShapesCore";
 import { measurementOutlinePoints } from "../../utils/quickShapesOutline";
 import { strokeDashPattern } from "../../utils/measurementStyle";
@@ -154,20 +154,11 @@ export function MeasurementSilhouette({
   }, [measurement, projected]);
 
   const segmentHighlight = useMemo(() => {
-    if (
-      hoveredSegmentIndex < 0 ||
-      (measurement.type !== "line" &&
-        measurement.type !== "polyline" &&
-        measurement.type !== "polygon")
-    ) {
+    if (hoveredSegmentIndex < 0 || hoveredSegmentIndex >= outerSegmentCount(measurement)) {
       return null;
     }
-    const a = measurement.points[hoveredSegmentIndex];
-    const b =
-      measurement.type === "polygon"
-        ? measurement.points[(hoveredSegmentIndex + 1) % measurement.points.length]
-        : measurement.points[hoveredSegmentIndex + 1];
-    if (!a || !b) return null;
+    const a = measurement.points[hoveredSegmentIndex]!;
+    const b = measurement.points[(hoveredSegmentIndex + 1) % measurement.points.length]!;
     return { a: projected.project(a), b: projected.project(b) };
   }, [hoveredSegmentIndex, measurement, projected]);
 

@@ -727,18 +727,35 @@ describe("MeasurementDetails", () => {
     expect(props.onSaveNote).toHaveBeenCalledWith("Updated note");
   });
 
-  it("keeps polygon segments available alongside the subtract action until a cutout exists", () => {
-    renderDetails(createProps({
-      measurement: {
-        ...firstMeasurement,
-        type: "polygon",
-        points: [{ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 10, y: 10 }],
-      },
-      onStartPolygonCutout: vi.fn(),
-    }));
-    expect(container!.querySelectorAll('ul[aria-label="Segments"] li')).toHaveLength(3);
-    expect(buttonByLabel("Subtract area")).toBeTruthy();
-  });
+  it.each(["polygon", "rectangle", "ellipse"] as const)(
+    "separates cutout controls from the outer sides of a %s",
+    (type) => {
+      const points = [{ x: 0, y: 0 }, { x: 20, y: 0 }, { x: 20, y: 10 }, { x: 0, y: 10 }];
+      const hole = points.map(({ x, y }) => ({ x: 2 + x / 4, y: 2 + y / 4 }));
+      for (const withHole of [false, true]) {
+        renderDetails(createProps({
+          measurement: {
+            ...firstMeasurement,
+            type,
+            points,
+            cutouts: withHole ? [{ type: "rectangle", points: hole }] : [],
+          },
+          onStartPolygonCutout: vi.fn(),
+        }));
+        const cuts = container!.querySelector('section[aria-label="Cutouts"]')!;
+        expect(cuts.contains(buttonByLabel("Subtract area"))).toBe(true);
+        expect(cuts.querySelectorAll("li")).toHaveLength(withHole ? 1 : 0);
+        const sides = container!.querySelector('section[aria-label="Segments"]');
+        if (type === "ellipse") {
+          expect(sides).toBeNull();
+        } else {
+          expect(sides!.querySelectorAll("li")).toHaveLength(4);
+          expect(sides!.querySelector("li:last-child")!.textContent).toContain("1.00 m");
+          expect(sides!.querySelector("button")).toBeNull();
+        }
+      }
+    },
+  );
 
   it("flushes a pending note to its original measurement on an in-place switch", () => {
     const first = createProps();
