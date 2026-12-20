@@ -17,7 +17,7 @@
   padding: var(--space-12);
   border: var(--border-width) solid var(--color-divider);
   border-radius: var(--radius-overlay);
-  background: var(--color-surface-shell);
+  background: var(--color-surface-panel);
 }
 
 .previewMeta {
@@ -55,7 +55,7 @@
   line-height: var(--badge-min-height);
   padding: 0 var(--space-8);
   border-radius: var(--radius-control);
-  background: var(--color-surface-panel);
+  background: var(--color-surface-shell);
   color: var(--color-text-secondary);
   font-size: var(--font-size-micro);
   font-weight: var(--font-weight-medium);
