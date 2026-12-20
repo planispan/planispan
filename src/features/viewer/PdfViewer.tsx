@@ -143,7 +143,6 @@ import { findAutoColorDimension } from "../../utils/measurementStyle";
 import { getActiveCalibration } from "../../utils/calibration";
 import { revealElements } from "../../utils/reveal";
 import { DraftPointMarkers } from "./DraftPointMarkers";
-import { BoxDraftGuides } from "./BoxDraftGuides";
 import { useSymbolCount } from "../symbolCount/symbolCountStore";
 import { usePlanCompare } from "../planCompare/planCompareStore";
 import type { DetailRaster } from "./pdfDetailRaster";
@@ -174,6 +173,11 @@ const PageGridLines = lazy(
     import("./PageGridLines").then((module) => ({ default: module.PageGridLines })),
   ),
 );
+
+const loadBoxGuides = retryableImport(() =>
+  import("./BoxDraftGuides").then((module) => ({ default: module.BoxDraftGuides })),
+);
+const BoxDraftGuides = lazy(loadBoxGuides);
 
 const LiveLengthLabel = lazy(
   retryableImport(() =>
@@ -335,6 +339,11 @@ export function PdfViewer({
     clearDraft,
     completeDraft,
   } = useWorkspaceState();
+  useEffect(() => {
+    if (activeTool === "rectangle" || activeTool === "ellipse") {
+      void loadBoxGuides().catch(() => undefined);
+    }
+  }, [activeTool]);
   const viewerRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<Konva.Stage>(null);
   const candidateStageRef = useRef<Konva.Stage>(null);
@@ -2984,15 +2993,17 @@ export function PdfViewer({
                   {boxDraftPreview &&
                     (boxDraftPreview.type === "rectangle" ||
                       boxDraftPreview.type === "ellipse") && (
-                      <BoxDraftGuides
-                        ring={boxDraftPreview.ring}
-                        type={boxDraftPreview.type}
-                        zoom={viewTransform.zoom}
-                        roles={canvasVisualRoles}
-                        calibration={getActiveCalibration(page)}
-                        displayUnit={displayUnit}
-                        decimalPlaces={measurementDecimalPlaces}
-                      />
+                      <Suspense fallback={null}>
+                        <BoxDraftGuides
+                          ring={boxDraftPreview.ring}
+                          type={boxDraftPreview.type}
+                          zoom={viewTransform.zoom}
+                          roles={canvasVisualRoles}
+                          calibration={getActiveCalibration(page)}
+                          displayUnit={displayUnit}
+                          decimalPlaces={measurementDecimalPlaces}
+                        />
+                      </Suspense>
                     )}
                   {workspaceDraft &&
                     workspaceDraft.points.length >= 2 &&
