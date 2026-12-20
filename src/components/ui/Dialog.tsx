@@ -245,7 +245,7 @@ export function Dialog({
       ref={dialogRef}
       className={[styles.dialog, styles[size], className].filter(Boolean).join(" ")}
       role="dialog"
-      aria-modal={modal || undefined}
+      aria-modal={(open && modal) || undefined}
       data-focus-trap={trapFocus ? "" : undefined}
       aria-labelledby={titleId}
       aria-describedby={descriptionId}

@@ -37,12 +37,7 @@
   flex: none;
   display: flex;
   align-items: center;
-  gap: 0;
-}
-
-.headerActions svg {
-  width: var(--geometry-icon-size-small);
-  height: var(--geometry-icon-size-small);
+  gap: var(--space-4);
 }
 
 /* Static hero band: primary value & secondary stats on left, compact preview on right. */
@@ -96,6 +91,10 @@
   line-height: var(--line-height-micro);
 }
 
+.copyStatus[data-error="true"] {
+  color: var(--color-danger-semantic);
+}
+
 .heroValueRow {
   min-width: 0;
   display: flex;
@@ -133,16 +132,12 @@
   flex: none;
 }
 
-.copyButton svg {
-  width: var(--geometry-icon-size-small);
-  height: var(--geometry-icon-size-small);
-}
-
 /* Uniform secondary metrics strip beneath the hero value. */
 .statsStrip {
   margin: 0;
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
   gap: var(--space-8);
 }
 
@@ -150,6 +145,11 @@
   min-width: 0;
   display: grid;
   gap: var(--space-4);
+}
+
+.statItem + .statItem {
+  border-inline-start: var(--border-width) solid var(--color-divider);
+  padding-inline-start: var(--space-12);
 }
 
 .statItem > dt {
@@ -238,6 +238,7 @@
   display: flex;
   align-items: baseline;
   gap: var(--space-8);
+  overflow: hidden;
 }
 
 .sectionHeader h3 {
@@ -249,6 +250,8 @@
 }
 
 .sectionMeta {
+  overflow: hidden;
+  text-overflow: ellipsis;
   color: var(--color-text-secondary);
   font-size: var(--font-size-micro);
   font-variant-numeric: var(--font-variant-numeric-quantities);
@@ -261,12 +264,7 @@
   flex: none;
   display: flex;
   align-items: center;
-  gap: 0;
-}
-
-.sectionActions svg {
-  width: var(--geometry-icon-size-small);
-  height: var(--geometry-icon-size-small);
+  gap: var(--space-4);
 }
 
 .menuIconButton {
@@ -300,9 +298,15 @@
   opacity: var(--opacity-disabled);
 }
 
-.menuIconButton svg {
-  width: var(--geometry-icon-size-small);
-  height: var(--geometry-icon-size-small);
+.menuIconButton svg,
+.itemMove svg {
+  width: var(--geometry-icon-size);
+  height: var(--geometry-icon-size);
+  fill: none;
+  stroke: currentColor;
+  stroke-width: var(--icon-stroke-width);
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 /* Inline search / batch rename bars inside Items. */
@@ -323,7 +327,7 @@
 
 .batchInputs {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) var(--space-64);
+  grid-template-columns: minmax(0, 1fr) minmax(calc(2 * var(--space-32)), 30%);
   gap: var(--space-8);
 }
 
@@ -331,7 +335,7 @@
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  gap: var(--space-4);
+  gap: var(--space-8);
 }
 
 /* Scrollable lists (Items, Cutouts, Segments). */
@@ -428,12 +432,7 @@
   flex: none;
   display: flex;
   align-items: center;
-  gap: 0;
-}
-
-.itemActions svg {
-  width: var(--geometry-icon-size-small);
-  height: var(--geometry-icon-size-small);
+  gap: var(--space-4);
 }
 
 .itemMove {
@@ -531,10 +530,8 @@
   white-space: nowrap;
 }
 
-/* Quick spacer when no list fills the middle (keeps Note cleanly anchored at bottom). */
-.middleSpacer {
-  flex: 1 1 auto;
-  min-height: 0;
+.middle[data-empty="true"] {
+  flex: none;
 }
 
 /* Bottom pinned Note section: autosave-only, zero dead buttons. */
@@ -546,6 +543,10 @@
   padding: var(--space-12);
   border-top: var(--border-width) solid var(--color-divider);
   background: var(--color-surface-panel);
+}
+
+.hero + .noteSection {
+  border-top: 0;
 }
 
 .noteHeader {
@@ -584,7 +585,15 @@
   min-height: 0;
 }
 
-.noteSectionExpanded .noteTextarea {
-  flex: 1 1 auto;
-  min-height: var(--geometry-measurement-note-min-height);
+@media (max-height: 640px) {
+  .hero,
+  .noteSection {
+    gap: var(--space-4);
+    padding-block: var(--space-8);
+  }
+
+  .noteSection .noteTextarea {
+    min-height: 0;
+    height: calc(var(--control-height-compact) + var(--space-16));
+  }
 }

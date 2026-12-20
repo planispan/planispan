@@ -17,8 +17,6 @@ export interface MeasurementSilhouetteProps {
   color: string;
   fillOpacity: number;
   strokeStyle: MeasurementStrokeStyle;
-  /** Compact caption in the bottom-right corner (banner variant only). */
-  caption?: string;
   /** Visual framing: `compact` sits beside Details hero metrics; `banner` leads the Properties dialog. */
   variant?: "compact" | "banner";
 }
@@ -67,7 +65,6 @@ export function MeasurementSilhouette({
   color,
   fillOpacity,
   strokeStyle,
-  caption,
   variant = "banner",
 }: MeasurementSilhouetteProps) {
   const viewW = variant === "compact" ? 96 : VIEW_W;
@@ -278,7 +275,6 @@ export function MeasurementSilhouette({
             );
           })}
       </svg>
-      {variant === "banner" && caption && <span className={styles.caption}>{caption}</span>}
     </div>
   );
 }

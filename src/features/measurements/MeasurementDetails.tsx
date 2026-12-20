@@ -12,6 +12,7 @@ import {
   MoveToIcon,
   PencilIcon,
   PlusIcon,
+  PropertiesIcon,
   SearchIcon,
   Textarea,
   TrashIcon,
@@ -128,17 +129,6 @@ function LocateIcon() {
       <circle cx="10" cy="10" r="5" />
       <circle cx="10" cy="10" r="1.5" fill="currentColor" stroke="none" />
       <path d="M10 2.5v2.5M10 15v2.5M2.5 10H5M15 10h2.5" />
-    </svg>
-  );
-}
-
-function SlidersIcon() {
-  return (
-    <svg viewBox="0 0 20 20" aria-hidden="true" focusable="false">
-      <path d="M3 6h8M15 6h2M3 10h3M10 10h7M3 14h10M17 14h0" />
-      <circle cx="13" cy="6" r="2" />
-      <circle cx="8" cy="10" r="2" />
-      <circle cx="15" cy="14" r="2" />
     </svg>
   );
 }
@@ -287,7 +277,7 @@ export function MeasurementDetails({
     current.onSaveNote(current.note);
   }
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const handleVisibilityChange = () => {
       if (document.visibilityState === "hidden") flushNoteNow();
     };
@@ -324,8 +314,8 @@ export function MeasurementDetails({
   const resolvedStrokeStyle = resolveMeasurementStrokeStyle(measurement);
   const hasCustomStrokeStyle = measurement.strokeStyle !== undefined;
   const projectColors = useMemo(
-    () => collectProjectColors(pages ?? { [page.pageNumber]: page }, catalog),
-    [catalog, page, pages],
+    () => propertiesOpen ? collectProjectColors(pages ?? { [page.pageNumber]: page }, catalog) : [],
+    [catalog, page, pages, propertiesOpen],
   );
 
   // Clear live previews and close Properties dialog when switching measurements or unmounting.
@@ -407,19 +397,23 @@ export function MeasurementDetails({
       ? `${measurement.points.length} ${measurement.points.length === 1 ? "item" : "items"}`
       : formattedArea ?? formattedLength ?? formattedPerimeter ?? "";
 
-  const [copied, setCopied] = useState(false);
+  const [copyStatus, setCopyStatus] = useState("");
   const copyTimerRef = useRef<number | null>(null);
   useEffect(() => {
     return () => {
       if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
     };
   }, []);
-  function copyText(text: string) {
+  async function copyText(text: string) {
     if (!text) return;
-    void navigator.clipboard?.writeText(text).catch(() => undefined);
-    setCopied(true);
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopyStatus("Copied");
+    } catch {
+      setCopyStatus("Copy failed");
+    }
     if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
-    copyTimerRef.current = window.setTimeout(() => setCopied(false), 1600);
+    copyTimerRef.current = window.setTimeout(() => setCopyStatus(""), 1600);
   }
 
   const silhouetteCaption = useMemo(() => {
@@ -594,14 +588,38 @@ export function MeasurementDetails({
     page.calibrations.length >= 2 &&
     !assignmentDisabled;
 
-  const showCutouts =
-    isAreaMeasurement(measurement) && Boolean(onStartPolygonCutout || measurement.cutouts?.length);
   const showItems = measurement.type === "count" && Boolean(onRemoveCountItem);
   const showSegments =
-    !showCutouts &&
-    (measurement.type === "polyline" || measurement.type === "polygon") &&
+    (measurement.type === "polyline" ||
+      (measurement.type === "polygon" && !measurement.cutouts?.length)) &&
     geometry.segments.length > 0;
+  const showCutouts =
+    !showSegments &&
+    isAreaMeasurement(measurement) &&
+    Boolean(onStartPolygonCutout || measurement.cutouts?.length);
+  const cutoutActions = isAreaMeasurement(measurement) && onStartPolygonCutout && (
+    <div className={styles.sectionActions}>
+      <AnchoredMenu
+        trigger={<PlusIcon />}
+        triggerProps={{
+          className: styles.menuIconButton,
+          "aria-label": "Subtract area",
+          disabled: assignmentDisabled || Boolean(polygonCutoutDisabledReason),
+          title: polygonCutoutDisabledReason,
+        }}
+        tooltip="Subtract area"
+        label="Choose cutout shape"
+        placement="bottom-end"
+        items={CUTOUT_SHAPES.map(({ type, label }) => ({
+          id: type,
+          label,
+          onSelect: () => onStartPolygonCutout(type),
+        }))}
+      />
+    </div>
+  );
   const hasMiddleList = showCutouts || showItems || showSegments;
+  const emptyCutouts = showCutouts && !measurement.cutouts?.length;
 
   return (
     <section className={styles.details} aria-label={`Details for ${measurement.name}`}>
@@ -642,7 +660,7 @@ export function MeasurementDetails({
           )}
           <IconButton
             quiet
-            icon={<SlidersIcon />}
+            icon={<PropertiesIcon />}
             aria-label={`Properties for ${measurement.name}`}
             tooltip="Properties"
             pressed={propertiesOpen}
@@ -669,14 +687,15 @@ export function MeasurementDetails({
               >
                 {heroPrimaryLabel}
               </span>
-              {copied && (
-                <span className={styles.copyStatus} role="status">
-                  Copied
+              {copyStatus && (
+                <span className={styles.copyStatus} data-error={copyStatus === "Copy failed"} role="status">
+                  {copyStatus}
                 </span>
               )}
             </div>
             <div className={styles.heroValueRow}>
               <span
+                title={heroPrimaryValue}
                 className={[
                   styles.heroValue,
                   unmeasuredCloud ? styles.heroValueMuted : "",
@@ -714,7 +733,7 @@ export function MeasurementDetails({
             {heroStats.map((stat) => (
               <div key={stat.label} className={styles.statItem}>
                 <dt>{stat.label}</dt>
-                <dd>{stat.value}</dd>
+                <dd title={stat.value}>{stat.value}</dd>
               </div>
             ))}
           </dl>
@@ -759,7 +778,7 @@ export function MeasurementDetails({
 
       {/* Middle Flexible Zone — only the active list scrolls */}
       {hasMiddleList && (
-        <div className={styles.middle}>
+        <div className={styles.middle} data-empty={emptyCutouts}>
           {showCutouts && (
             <>
               <div className={styles.sectionHeader}>
@@ -777,27 +796,7 @@ export function MeasurementDetails({
                     </span>
                   )}
                 </div>
-                <div className={styles.sectionActions}>
-                  {onStartPolygonCutout && (
-                    <AnchoredMenu
-                      trigger={<PlusIcon />}
-                      triggerProps={{
-                        className: styles.menuIconButton,
-                        "aria-label": "Subtract area",
-                        disabled: assignmentDisabled || Boolean(polygonCutoutDisabledReason),
-                        title: polygonCutoutDisabledReason,
-                      }}
-                      tooltip="Subtract area"
-                      label="Choose cutout shape"
-                      placement="bottom-end"
-                      items={CUTOUT_SHAPES.map(({ type, label }) => ({
-                        id: type,
-                        label,
-                        onSelect: () => onStartPolygonCutout(type),
-                      }))}
-                    />
-                  )}
-                </div>
+                {cutoutActions}
               </div>
               {measurement.cutouts?.length ? (
                 <ul className={styles.itemsList} aria-label={`Cutouts in ${measurement.name}`}>
@@ -852,10 +851,7 @@ export function MeasurementDetails({
                   })}
                 </ul>
               ) : (
-                <>
-                  <p className={styles.emptyRow}>No cutouts</p>
-                  <div className={styles.middleSpacer} />
-                </>
+                <p className={styles.emptyRow}>No cutouts</p>
               )}
             </>
           )}
@@ -880,10 +876,9 @@ export function MeasurementDetails({
                       tooltip="Search items"
                       pressed={itemSearchOpen}
                       onClick={() => {
-                        setItemSearchOpen((open) => {
-                          if (open) setItemQuery("");
-                          return !open;
-                        });
+                        if (itemSearchOpen) setItemQuery("");
+                        setItemSearchOpen(!itemSearchOpen);
+                        setBatchRenameOpen(false);
                       }}
                     />
                   )}
@@ -903,7 +898,11 @@ export function MeasurementDetails({
                               id: "rename-sequence",
                               label: "Rename sequence…",
                               disabled: assignmentDisabled,
-                              onSelect: () => setBatchRenameOpen(true),
+                              onSelect: () => {
+                                setItemQuery("");
+                                setItemSearchOpen(false);
+                                setBatchRenameOpen(true);
+                              },
                             },
                           ]
                         : []),
@@ -937,6 +936,7 @@ export function MeasurementDetails({
                 <div className={styles.inlineToolbar}>
                   <Input
                     type="search"
+                    autoFocus
                     aria-label="Filter count items"
                     placeholder="Search items…"
                     value={itemQuery}
@@ -956,7 +956,7 @@ export function MeasurementDetails({
                   aria-label="Rename items in sequence"
                   onSubmit={(event) => {
                     event.preventDefault();
-                    const startNum = Math.max(0, Math.trunc(Number(batchStart) || 1));
+                    const startNum = Math.max(0, Math.trunc(Number(batchStart || "1")));
                     const names = measurement.points.map(
                       (_, index) => `${batchPrefix}${startNum + index}`,
                     );
@@ -1153,6 +1153,7 @@ export function MeasurementDetails({
                   <h3>Segments</h3>
                   <span className={styles.sectionMeta}>{geometry.segments.length}</span>
                 </div>
+                {cutoutActions}
               </div>
               <ul className={styles.itemsList} aria-label="Segments">
                 {geometry.segments.map((segment) => (
@@ -1187,7 +1188,7 @@ export function MeasurementDetails({
       <section
         className={[
           styles.noteSection,
-          !hasMiddleList ? styles.noteSectionExpanded : "",
+          !hasMiddleList || emptyCutouts ? styles.noteSectionExpanded : "",
         ]
           .filter(Boolean)
           .join(" ")}

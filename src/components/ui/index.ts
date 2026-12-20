@@ -30,6 +30,7 @@ export {
   MoveToIcon,
   PencilIcon,
   PlusIcon,
+  PropertiesIcon,
   RatioIcon,
   RefreshIcon,
   RestoreIcon,

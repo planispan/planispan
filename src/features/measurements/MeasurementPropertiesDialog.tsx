@@ -28,6 +28,7 @@ import {
 import { scaleDisplayMetadata } from "../viewer/scaleDisplay";
 import {
   setMeasurementColorPreview,
+  useMeasurementColorPreview,
   setMeasurementFillOpacityPreview,
 } from "./measurementFocus";
 import type {
@@ -130,6 +131,7 @@ export function MeasurementPropertiesDialog({
   onDelete,
 }: MeasurementPropertiesDialogProps) {
   const [opacityDraft, setOpacityDraft] = useState<number | null>(null);
+  const displayColor = useMeasurementColorPreview(measurement.id) ?? resolvedColor;
   const displayOpacity = opacityDraft ?? resolvedFillOpacity;
 
   const currentStylePatch: MeasurementStylePatch = {
@@ -215,6 +217,7 @@ export function MeasurementPropertiesDialog({
     <Dialog
       open={open}
       title="Properties"
+      className={styles.dialog}
       onClose={() => {
         setOpacityDraft(null);
         setMeasurementColorPreview(null);
@@ -224,7 +227,7 @@ export function MeasurementPropertiesDialog({
       actions={
         <div className={styles.footer}>
           <Button
-            variant="danger"
+            variant="dangerSecondary"
             size="compact"
             disabled={assignmentDisabled}
             onClick={() => {
@@ -242,21 +245,22 @@ export function MeasurementPropertiesDialog({
     >
       <div className={styles.body}>
         <div className={styles.previewCard}>
-          <MeasurementSilhouette
-            variant="banner"
-            measurement={measurement}
-            color={resolvedColor}
-            fillOpacity={displayOpacity}
-            strokeStyle={resolvedStrokeStyle}
-            caption={silhouetteCaption}
-          />
+          {open && (
+            <MeasurementSilhouette
+              variant="banner"
+              measurement={measurement}
+              color={displayColor}
+              fillOpacity={displayOpacity}
+              strokeStyle={resolvedStrokeStyle}
+            />
+          )}
           <div className={styles.previewMeta}>
             <h3 className={styles.previewName} title={measurement.name}>
               {measurement.name}
             </h3>
             <div className={styles.previewChips}>
               <span className={styles.previewChip}>{typeLabel}</span>
-              <span className={styles.previewChip}>{pageLabelText}</span>
+              <span className={styles.previewChip} title={pageLabelText}>Page {pageLabelText}</span>
               {measurement.type !== "count" && (calibration || measurement.type !== "cloud") && (
                 <span
                   className={[
@@ -270,6 +274,7 @@ export function MeasurementPropertiesDialog({
                 </span>
               )}
             </div>
+            {silhouetteCaption && <span className={styles.caption}>{silhouetteCaption}</span>}
           </div>
         </div>
 
@@ -298,7 +303,7 @@ export function MeasurementPropertiesDialog({
                         <>
                           <span
                             className={styles.colorSwatch}
-                            style={{ backgroundColor: resolvedColor }}
+                            style={{ backgroundColor: displayColor }}
                             aria-hidden="true"
                           />
                           <span className={styles.colorText}>
@@ -438,8 +443,8 @@ export function MeasurementPropertiesDialog({
 
               {onApplyStyleBulk && (
                 <div className={styles.bulkRow}>
-                  <span className={styles.rowLabel}>Apply style to</span>
-                  <div className={styles.bulkActions}>
+                  <dt className={styles.rowLabel}>Apply style to</dt>
+                  <dd className={styles.bulkActions}>
                     <Button
                       size="compact"
                       variant="ghost"
@@ -466,7 +471,7 @@ export function MeasurementPropertiesDialog({
                         Same class
                       </Button>
                     )}
-                  </div>
+                  </dd>
                 </div>
               )}
             </dl>
@@ -484,7 +489,7 @@ export function MeasurementPropertiesDialog({
                     {canReassignScale && onAssignCalibration ? (
                       <Select<string>
                         label="Scale"
-                        className={styles.select}
+                        className={styles.scaleSelect}
                         value={measurement.calibrationId ?? ""}
                         options={page.calibrations.map((entry) => {
                           const meta = scaleDisplayMetadata(entry);

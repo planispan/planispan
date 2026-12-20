@@ -1,15 +1,20 @@
+.dialog {
+  --dialog-width-default: calc(var(--dialog-width-small) + var(--geometry-select-width));
+}
+
 .body {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-16);
 }
 
 /* Top studio preview card: live silhouette + identity metadata. */
 .previewCard {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
   align-items: center;
   gap: var(--space-16);
-  padding: var(--space-12);
+  padding: var(--space-8) var(--space-12);
   border: var(--border-width) solid var(--color-divider);
   border-radius: var(--radius-overlay);
   background: var(--color-surface-shell);
@@ -19,6 +24,14 @@
   min-width: 0;
   display: grid;
   gap: var(--space-4);
+}
+
+.caption {
+  font-size: var(--font-size-secondary);
+  font-variant-numeric: var(--font-variant-numeric-quantities);
+  line-height: var(--line-height-secondary);
+  color: var(--color-text-secondary);
+  overflow-wrap: anywhere;
 }
 
 .previewName {
@@ -40,16 +53,16 @@
 }
 
 .previewChip {
-  display: inline-flex;
-  align-items: center;
-  min-height: var(--badge-min-height);
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  line-height: var(--badge-min-height);
   padding: 0 var(--space-8);
   border-radius: var(--radius-control);
   background: var(--color-surface-panel);
   color: var(--color-text-secondary);
   font-size: var(--font-size-micro);
   font-weight: var(--font-weight-medium);
-  line-height: var(--line-height-micro);
   white-space: nowrap;
 }
 
@@ -60,14 +73,15 @@
 
 /* Clean card-grouped sections inside the dialog. */
 .section {
+  grid-template-columns: minmax(0, 1fr);
   display: grid;
   gap: var(--space-8);
 }
 
 .sectionTitle {
   margin: 0;
-  color: var(--color-text-secondary);
-  font-size: var(--font-size-secondary);
+  color: var(--color-text-primary);
+  font-size: var(--font-size-base);
   font-weight: var(--font-weight-semibold);
   line-height: var(--line-height-secondary);
 }
@@ -107,7 +121,7 @@
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  gap: var(--space-4);
+  gap: var(--space-8);
 }
 
 .rowValue {
@@ -132,7 +146,11 @@
   color: var(--color-status-warning);
 }
 
-.select {
+.rowControl .scaleSelect {
+  width: min(100%, calc(var(--geometry-select-width) + var(--space-32) * 3));
+}
+
+.rowControl .select {
   width: var(--geometry-select-width);
   max-width: 100%;
   font-weight: var(--font-weight-medium);
@@ -140,11 +158,13 @@
 
 .colorTrigger {
   composes: focusRing from global;
+  min-width: 0;
+  width: var(--geometry-select-width);
   height: var(--control-height-compact);
   display: inline-flex;
   align-items: center;
   gap: var(--space-8);
-  padding: 0 var(--space-8);
+  padding: 0 var(--space-8) 0 var(--space-12);
   border: var(--border-width) solid transparent;
   border-radius: var(--radius-control);
   background: transparent;
@@ -185,6 +205,7 @@
 }
 
 .colorText {
+  margin-inline-end: auto;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -194,10 +215,10 @@
   width: var(--geometry-select-width);
   max-width: 100%;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) var(--space-32);
+  grid-template-columns: minmax(0, 1fr) 5ch;
   align-items: center;
   gap: var(--space-8);
-  padding-inline: var(--space-8);
+  padding-inline: var(--space-12) var(--space-8);
 }
 
 .opacitySlider {
@@ -223,12 +244,8 @@
 }
 
 .resetAction {
+  display: flex;
   flex: none;
-}
-
-.resetAction svg {
-  width: var(--geometry-icon-size-small);
-  height: var(--geometry-icon-size-small);
 }
 
 /* Single aligned row for bulk style application inside Appearance. */
@@ -243,10 +260,12 @@
 }
 
 .bulkActions {
+  margin: 0;
+  flex-wrap: wrap;
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  gap: var(--space-4);
+  gap: var(--space-8);
 }
 
 /* Compact read-only geometry grid. */
@@ -265,10 +284,18 @@
   display: grid;
   gap: var(--space-4);
   padding: var(--space-8) var(--space-12);
-  border-bottom: var(--border-width) solid var(--color-divider);
+  overflow-wrap: anywhere;
 }
 
-.statCell:nth-child(odd) {
+.statCell:nth-child(n + 3) {
+  border-top: var(--border-width) solid var(--color-divider);
+}
+
+.statCell:last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+}
+
+.statCell:nth-child(odd):not(:last-child) {
   border-right: var(--border-width) solid var(--color-divider);
 }
 
@@ -357,16 +384,21 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .statCell:nth-child(odd) {
+  .statCell + .statCell {
+    border-top: var(--border-width) solid var(--color-divider);
+  }
+
+  .statCell:nth-child(odd):not(:last-child) {
     border-right: 0;
   }
 
+  .row,
   .bulkRow {
     grid-template-columns: minmax(0, 1fr);
   }
 
+  .rowControl,
   .bulkActions {
-    justify-content: flex-start;
-    flex-wrap: wrap;
+    justify-content: space-between;
   }
 }

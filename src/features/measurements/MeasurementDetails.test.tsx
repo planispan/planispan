@@ -728,6 +728,37 @@ describe("MeasurementDetails", () => {
     expect(props.onSaveNote).toHaveBeenCalledWith("Updated note");
   });
 
+  it("keeps polygon segments available alongside the subtract action until a cutout exists", () => {
+    renderDetails(createProps({
+      measurement: {
+        ...firstMeasurement,
+        type: "polygon",
+        points: [{ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 10, y: 10 }],
+      },
+      onStartPolygonCutout: vi.fn(),
+    }));
+    expect(container!.querySelectorAll('ul[aria-label="Segments"] li')).toHaveLength(3);
+    expect(buttonByLabel("Subtract area")).toBeTruthy();
+  });
+
+  it("flushes a pending note to its original measurement on an in-place switch", () => {
+    const first = createProps();
+    const next = createProps({ measurement: secondMeasurement });
+    act(() => root!.render(<MeasurementDetails {...first} />));
+    const editor = container!.querySelector("textarea")!;
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(
+        editor,
+        "Check height",
+      );
+      editor.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    act(() => root!.render(<MeasurementDetails {...next} />));
+    expect(first.onSaveNote).toHaveBeenCalledExactlyOnceWith("Check height");
+    expect(next.onSaveNote).not.toHaveBeenCalled();
+    expect(editor.value).toBe("");
+  });
+
   it("shows the new measurement when canonical selection changes while Details stays open", () => {
     const props = createProps();
     renderDetails(props);
