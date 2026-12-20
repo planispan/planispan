@@ -456,6 +456,7 @@ describe("MeasurementDetails", () => {
     };
     renderDetails(createProps({ measurement: count, onRemoveCountItem, onDelete }));
     expect(container!.textContent).toContain("2 items");
+    expect(container!.textContent).not.toMatch(/\b(?:named|unnamed)\b/i);
     act(() => container!.querySelector<HTMLButtonElement>('[aria-label="Delete item 2"]')!.click());
     expect(onRemoveCountItem).toHaveBeenCalledExactlyOnceWith(1);
     expect(onDelete).not.toHaveBeenCalled();

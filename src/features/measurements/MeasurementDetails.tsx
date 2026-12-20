@@ -371,14 +371,6 @@ export function MeasurementDetails({
     resultsMm.lengthMm !== null
       ? formatLinearValue(resultsMm.lengthMm, displayUnit, measurementDecimalPlaces)
       : null;
-  const countNamed =
-    measurement.type === "count"
-      ? measurement.points.reduce(
-          (total, _, index) => total + (countItemName(measurement, index) ? 1 : 0),
-          0,
-        )
-      : 0;
-  const countUnnamed = measurement.type === "count" ? measurement.points.length - countNamed : 0;
 
   const copyValueText =
     measurement.type === "count"
@@ -425,12 +417,7 @@ export function MeasurementDetails({
 
   // Compact secondary stat strip inside the hero band.
   const heroStats: Array<{ label: string; value: string }> = [];
-  if (measurement.type === "count") {
-    heroStats.push(
-      { label: "Named", value: String(countNamed) },
-      { label: "Unnamed", value: String(countUnnamed) },
-    );
-  } else if (geometry.line) {
+  if (geometry.line) {
     heroStats.push(
       { label: "ΔX", value: formatLinearValue(geometry.line.dxMm, displayUnit, measurementDecimalPlaces) },
       { label: "ΔY", value: formatLinearValue(geometry.line.dyMm, displayUnit, measurementDecimalPlaces) },
@@ -450,7 +437,7 @@ export function MeasurementDetails({
         value: formatLinearValue(geometry.averageMm, displayUnit, measurementDecimalPlaces),
       });
     }
-  } else if (!unmeasuredCloud && !scaleUnavailable) {
+  } else if (measurement.type !== "count" && !unmeasuredCloud && !scaleUnavailable) {
     if (formattedPerimeter) heroStats.push({ label: "Perimeter", value: formattedPerimeter });
     if (geometry.boundsMm) {
       heroStats.push({
@@ -838,14 +825,7 @@ export function MeasurementDetails({
           {showItems && onRemoveCountItem && (
             <>
               <div className={styles.sectionHeader}>
-                <div className={styles.sectionTitleGroup}>
-                  <h3>Items</h3>
-                  <span className={styles.sectionMeta}>
-                    {countNamed > 0
-                      ? `${countNamed} / ${measurement.points.length} named`
-                      : `${measurement.points.length}`}
-                  </span>
-                </div>
+                <h3>Items</h3>
                 <div className={styles.sectionActions}>
                   {measurement.points.length > 10 && (
                     <IconButton
