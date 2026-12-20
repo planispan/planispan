@@ -520,6 +520,7 @@
   overflow-wrap: anywhere;
 }
 
+.cutouts .itemRow:hover,
 .segmentRow:hover {
   background: var(--color-control-hover-surface);
 }
