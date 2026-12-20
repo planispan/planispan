@@ -19,6 +19,7 @@ import type {
   CountMeasurement,
   CurrentSession,
   Measurement,
+  MeasurementStrokeStyle,
   MeasurementType,
   PageState,
   PdfMetadata,
@@ -27,7 +28,11 @@ import type {
   UniformPageCalibration,
   XyPageCalibration,
 } from "../types/domain";
-import { isCloudColor, resolveCloudColor } from "../utils/cloudColors";
+import {
+  isHexColor,
+  isMeasurementStrokeStyle,
+  isValidFillOpacity,
+} from "../utils/measurementStyle";
 import {
   hasValidAreaCutouts,
   hasValidMeasurementPoints,
@@ -118,6 +123,8 @@ export interface AddMeasurementCommand {
   id: string;
   measurementType: MeasurementType;
   points: Point[];
+  /** Optional lowercase `#rrggbb` color applied on creation (e.g. last used color of type). */
+  color?: string;
 }
 
 export interface UpdateMeasurementCommand {
@@ -165,6 +172,12 @@ export interface BulkMeasurementCommand {
   operation:
     | { type: "visibility"; visible: boolean }
     | { type: "classification"; dimensionId: string; valueId: string | null }
+    | {
+        type: "style";
+        color?: string | null;
+        fillOpacity?: number | null;
+        strokeStyle?: MeasurementStrokeStyle | null;
+      }
     | { type: "delete" };
 }
 
@@ -172,6 +185,7 @@ export type SessionAction =
   | ({ type: "MOVE_COUNT_ITEM" } & MoveCountItemCommand)
   | ({ type: "REMOVE_COUNT_ITEM" } & CountItemCommand)
   | ({ type: "RENAME_COUNT_ITEM" } & CountItemCommand & { name: string })
+  | { type: "RENAME_COUNT_ITEMS"; pageNumber: number; id: string; names: readonly string[] }
   | { type: "PASTE_MEASUREMENTS"; commands: readonly PasteMeasurementCommand[] }
   | { type: "UPDATE_MEASUREMENTS"; commands: readonly UpdateMeasurementCommand[] }
   | ({ type: "EDIT_MEASUREMENTS" } & BulkMeasurementCommand)
@@ -193,7 +207,19 @@ export type SessionAction =
   | ({ type: "SET_POLYGON_CUTOUTS" } & SetPolygonCutoutsCommand)
   | { type: "RENAME_MEASUREMENT"; pageNumber: number; id: string; name: string }
   | { type: "SET_MEASUREMENT_NOTE"; pageNumber: number; id: string; note: string }
-  | { type: "SET_MEASUREMENT_COLOR"; pageNumber: number; id: string; color: string }
+  | { type: "SET_MEASUREMENT_COLOR"; pageNumber: number; id: string; color: string | null }
+  | {
+      type: "SET_MEASUREMENT_FILL_OPACITY";
+      pageNumber: number;
+      id: string;
+      fillOpacity: number | null;
+    }
+  | {
+      type: "SET_MEASUREMENT_STROKE_STYLE";
+      pageNumber: number;
+      id: string;
+      strokeStyle: MeasurementStrokeStyle | null;
+    }
   | { type: "SET_MEASUREMENT_LABEL_OFFSET"; pageNumber: number; id: string; offset: Point | null }
   | { type: "SET_MEASUREMENT_VISIBILITY"; pageNumber: number; id: string; visible: boolean }
   | {
@@ -215,6 +241,12 @@ export type SessionAction =
   | { type: "RESTORE_CLASSIFICATION_DIMENSION"; id: string }
   | { type: "ADD_CLASSIFICATION_VALUE"; dimensionId: string; id: string; name: string }
   | { type: "RENAME_CLASSIFICATION_VALUE"; dimensionId: string; id: string; name: string }
+  | {
+      type: "SET_CLASSIFICATION_VALUE_COLOR";
+      dimensionId: string;
+      id: string;
+      color: string | null;
+    }
   | { type: "DELETE_CLASSIFICATION_VALUE"; dimensionId: string; id: string }
   | { type: "ARCHIVE_CLASSIFICATION_VALUE"; dimensionId: string; id: string }
   | { type: "RESTORE_CLASSIFICATION_VALUE"; dimensionId: string; id: string }
@@ -285,7 +317,7 @@ export function createEmptySession(
     pages[pageNumber] = createPageState(pageNumber);
   }
   return {
-    schemaVersion: 20,
+    schemaVersion: 21,
     pdf,
     pageCount,
     currentPage: 1,
@@ -300,6 +332,7 @@ export function createEmptySession(
       measurementDecimalPlaces: 2,
       areaDisplay: "auto",
       labelClassificationDimensionId: null,
+      colorClassificationDimensionId: null,
       measureClouds: false,
       defaultMeasurementFilters: null,
       currency: null,
@@ -558,6 +591,9 @@ export function sessionReducer(
         return { ...state, error: "Select a valid scale before creating measurements." };
       }
       if (!id.trim()) return { ...state, error: "Measurement IDs cannot be empty." };
+      if (action.color !== undefined && !isHexColor(action.color)) {
+        return { ...state, error: "Measurement color must be a #rrggbb hex value." };
+      }
       if (duplicateId || !hasValidMeasurementPoints(measurementType, points)) {
         return {
           ...state,
@@ -583,6 +619,7 @@ export function sessionReducer(
             points: clonePoints(points),
             classificationValueIds: [],
             visible: true,
+            ...(action.color !== undefined ? { color: action.color } : {}),
           } as Measurement,
         ],
       }));
@@ -686,6 +723,30 @@ export function sessionReducer(
           ),
         );
       }
+      return {
+        ...state,
+        session: updatePageState(state.session, action.pageNumber, (currentPage) => ({
+          ...currentPage,
+          measurements: currentPage.measurements.map((measurement) =>
+            measurement.id === action.id ? updated : measurement,
+          ),
+        })),
+        error: null,
+      };
+    }
+    case "RENAME_COUNT_ITEMS": {
+      if (!state.session) return state;
+      const page = state.session.pages[action.pageNumber];
+      const count = page?.measurements.find((measurement) => measurement.id === action.id);
+      if (count?.type !== "count" || action.names.length !== count.points.length) {
+        return { ...state, error: "The selected count items are no longer available." };
+      }
+      const nextNames = action.names.map((raw) => normalizeMeasurementName(raw) ?? "");
+      const currentNames = alignedCountItemNames(count);
+      if (nextNames.every((name, index) => name === currentNames[index])) {
+        return withoutError(state);
+      }
+      const updated = withCountItemNames(count, nextNames);
       return {
         ...state,
         session: updatePageState(state.session, action.pageNumber, (currentPage) => ({
@@ -934,14 +995,65 @@ export function sessionReducer(
       if (!measurement) {
         return { ...state, error: "The selected measurement is no longer available." };
       }
-      // Only revision clouds carry a color, and only from the fixed palette.
-      if (measurement.type !== "cloud" || !isCloudColor(action.color)) return state;
-      if (resolveCloudColor(measurement.color) === action.color) return withoutError(state);
+      if (action.color !== null && !isHexColor(action.color)) return state;
+      const nextColor = action.color ?? undefined;
+      if (measurement.color === nextColor) return withoutError(state);
       const session = updatePageState(state.session, action.pageNumber, (currentPage) => ({
         ...currentPage,
-        measurements: currentPage.measurements.map((item) =>
-          item.id === action.id ? { ...item, color: action.color } : item,
-        ),
+        measurements: currentPage.measurements.map((item) => {
+          if (item.id !== action.id) return item;
+          const updated = { ...item };
+          if (nextColor !== undefined) updated.color = nextColor;
+          else delete updated.color;
+          return updated;
+        }),
+      }));
+      return { ...state, session, error: null };
+    }
+    case "SET_MEASUREMENT_FILL_OPACITY": {
+      if (!state.session) return state;
+      const measurement = state.session.pages[action.pageNumber]?.measurements.find(
+        (item) => item.id === action.id,
+      );
+      if (!measurement) {
+        return { ...state, error: "The selected measurement is no longer available." };
+      }
+      if (!measurementPathSpecs[measurement.type].closed) return state;
+      if (action.fillOpacity !== null && !isValidFillOpacity(action.fillOpacity)) return state;
+      const nextOpacity = action.fillOpacity ?? undefined;
+      if (measurement.fillOpacity === nextOpacity) return withoutError(state);
+      const session = updatePageState(state.session, action.pageNumber, (currentPage) => ({
+        ...currentPage,
+        measurements: currentPage.measurements.map((item) => {
+          if (item.id !== action.id) return item;
+          const updated = { ...item };
+          if (nextOpacity !== undefined) updated.fillOpacity = nextOpacity;
+          else delete updated.fillOpacity;
+          return updated;
+        }),
+      }));
+      return { ...state, session, error: null };
+    }
+    case "SET_MEASUREMENT_STROKE_STYLE": {
+      if (!state.session) return state;
+      const measurement = state.session.pages[action.pageNumber]?.measurements.find(
+        (item) => item.id === action.id,
+      );
+      if (!measurement) {
+        return { ...state, error: "The selected measurement is no longer available." };
+      }
+      if (action.strokeStyle !== null && !isMeasurementStrokeStyle(action.strokeStyle)) return state;
+      const nextStyle = action.strokeStyle ?? undefined;
+      if (measurement.strokeStyle === nextStyle) return withoutError(state);
+      const session = updatePageState(state.session, action.pageNumber, (currentPage) => ({
+        ...currentPage,
+        measurements: currentPage.measurements.map((item) => {
+          if (item.id !== action.id) return item;
+          const updated = { ...item };
+          if (nextStyle !== undefined) updated.strokeStyle = nextStyle;
+          else delete updated.strokeStyle;
+          return updated;
+        }),
       }));
       return { ...state, session, error: null };
     }
@@ -1041,6 +1153,37 @@ export function sessionReducer(
             id: measurement.id,
             visible: operation.visible,
           });
+        } else if (operation.type === "style") {
+          if (operation.color !== undefined) {
+            result = sessionReducer(result, {
+              type: "SET_MEASUREMENT_COLOR",
+              pageNumber,
+              id: measurement.id,
+              color: operation.color,
+            });
+            if (result.error) return { ...state, error: result.error };
+          }
+          if (
+            operation.fillOpacity !== undefined &&
+            measurementPathSpecs[measurement.type].closed
+          ) {
+            result = sessionReducer(result, {
+              type: "SET_MEASUREMENT_FILL_OPACITY",
+              pageNumber,
+              id: measurement.id,
+              fillOpacity: operation.fillOpacity,
+            });
+            if (result.error) return { ...state, error: result.error };
+          }
+          if (operation.strokeStyle !== undefined) {
+            result = sessionReducer(result, {
+              type: "SET_MEASUREMENT_STROKE_STYLE",
+              pageNumber,
+              id: measurement.id,
+              strokeStyle: operation.strokeStyle,
+            });
+            if (result.error) return { ...state, error: result.error };
+          }
         } else if (operation.type === "delete") {
           result = sessionReducer(result, {
             type: "DELETE_MEASUREMENT",
@@ -1172,11 +1315,17 @@ export function sessionReducer(
         ...state,
         session: {
           ...state.session,
-          settings:
-            deletingDimension &&
-            state.session.settings.labelClassificationDimensionId === dimensionId
-              ? { ...state.session.settings, labelClassificationDimensionId: null }
-              : state.session.settings,
+          settings: deletingDimension
+            ? {
+                ...state.session.settings,
+                ...(state.session.settings.labelClassificationDimensionId === dimensionId
+                  ? { labelClassificationDimensionId: null }
+                  : {}),
+                ...(state.session.settings.colorClassificationDimensionId === dimensionId
+                  ? { colorClassificationDimensionId: null }
+                  : {}),
+              }
+            : state.session.settings,
           classificationRates: state.session.classificationRates.some((entry) =>
             deletedValueIds.has(entry.valueId),
           )
@@ -1352,6 +1501,49 @@ export function sessionReducer(
                     values: candidate.values.map((value) =>
                       value.id === action.id ? { ...value, name } : value,
                     ),
+                  }
+                : candidate,
+            ),
+          },
+        },
+        error: null,
+      };
+    }
+    case "SET_CLASSIFICATION_VALUE_COLOR": {
+      if (!state.session) return state;
+      const dimensions = state.session.classificationCatalog.dimensions;
+      const dimension = dimensions.find((candidate) => candidate.id === action.dimensionId);
+      const value = dimension?.values.find((candidate) => candidate.id === action.id);
+      if (dimension?.archived) {
+        return { ...state, error: "Restore the classification dimension before editing it." };
+      }
+      if (value?.archived) {
+        return { ...state, error: "Restore the classification value before editing it." };
+      }
+      if (!dimension || !value) {
+        return { ...state, error: "The classification value is no longer available." };
+      }
+      if (action.color !== null && !isHexColor(action.color)) {
+        return { ...state, error: "Classification value color must be a #rrggbb hex value." };
+      }
+      const nextColor = action.color ?? undefined;
+      if (value.color === nextColor) return withoutError(state);
+      return {
+        ...state,
+        session: {
+          ...state.session,
+          classificationCatalog: {
+            dimensions: dimensions.map((candidate) =>
+              candidate.id === action.dimensionId
+                ? {
+                    ...candidate,
+                    values: candidate.values.map((entry) => {
+                      if (entry.id !== action.id) return entry;
+                      const updated = { ...entry };
+                      if (nextColor !== undefined) updated.color = nextColor;
+                      else delete updated.color;
+                      return updated;
+                    }),
                   }
                 : candidate,
             ),
@@ -1646,9 +1838,20 @@ interface SessionContextValue extends SessionState {
   moveCountItem: (command: MoveCountItemCommand) => boolean;
   removeCountItem: (command: CountItemCommand) => boolean;
   renameCountItem: (command: CountItemCommand & { name: string }) => boolean;
+  renameCountItems: (pageNumber: number, id: string, names: readonly string[]) => boolean;
   renameMeasurement: (pageNumber: number, id: string, name: string) => void;
   setMeasurementNote: (pageNumber: number, id: string, note: string) => void;
-  setMeasurementColor: (pageNumber: number, id: string, color: string) => void;
+  setMeasurementColor: (pageNumber: number, id: string, color: string | null) => void;
+  setMeasurementFillOpacity: (
+    pageNumber: number,
+    id: string,
+    fillOpacity: number | null,
+  ) => void;
+  setMeasurementStrokeStyle: (
+    pageNumber: number,
+    id: string,
+    strokeStyle: MeasurementStrokeStyle | null,
+  ) => void;
   setMeasurementLabelOffset: (pageNumber: number, id: string, offset: Point | null) => boolean;
   setMeasurementVisibility: (pageNumber: number, id: string, visible: boolean) => void;
   setMeasurementsVisibility: (
@@ -1676,6 +1879,7 @@ interface SessionContextValue extends SessionState {
   restoreClassificationDimension: (id: string) => void;
   addClassificationValue: (dimensionId: string, id: string, name: string) => void;
   renameClassificationValue: (dimensionId: string, id: string, name: string) => void;
+  setClassificationValueColor: (dimensionId: string, id: string, color: string | null) => void;
   deleteClassificationValue: (dimensionId: string, id: string) => void;
   archiveClassificationValue: (dimensionId: string, id: string) => void;
   restoreClassificationValue: (dimensionId: string, id: string) => void;
@@ -1697,10 +1901,17 @@ function restoreSnapshot(snapshot: CurrentSession, current: CurrentSession): Cur
   const labelDimensionExists = snapshot.classificationCatalog.dimensions.some(
     (dimension) => dimension.id === labelDimensionId,
   );
-  let settings =
-    labelDimensionId === null || labelDimensionExists
-      ? current.settings
-      : { ...current.settings, labelClassificationDimensionId: null };
+  const colorDimensionId = current.settings.colorClassificationDimensionId;
+  const colorDimensionExists = snapshot.classificationCatalog.dimensions.some(
+    (dimension) => dimension.id === colorDimensionId,
+  );
+  let settings = current.settings;
+  if (labelDimensionId !== null && !labelDimensionExists) {
+    settings = { ...settings, labelClassificationDimensionId: null };
+  }
+  if (colorDimensionId !== null && !colorDimensionExists) {
+    settings = { ...settings, colorClassificationDimensionId: null };
+  }
   // Settings stay as they are, except that restored prices must not end up without a currency.
   if (
     settings.currency === null &&
@@ -1921,12 +2132,20 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         const result = applyAction({ type: "RENAME_COUNT_ITEM", ...command });
         return result.error === null && Boolean(result.session);
       },
+      renameCountItems: (pageNumber, id, names) => {
+        const result = applyAction({ type: "RENAME_COUNT_ITEMS", pageNumber, id, names });
+        return result.error === null && Boolean(result.session);
+      },
       renameMeasurement: (pageNumber, id, name) =>
         applyAction({ type: "RENAME_MEASUREMENT", pageNumber, id, name }),
       setMeasurementNote: (pageNumber, id, note) =>
         applyAction({ type: "SET_MEASUREMENT_NOTE", pageNumber, id, note }),
       setMeasurementColor: (pageNumber, id, color) =>
         applyAction({ type: "SET_MEASUREMENT_COLOR", pageNumber, id, color }),
+      setMeasurementFillOpacity: (pageNumber, id, fillOpacity) =>
+        applyAction({ type: "SET_MEASUREMENT_FILL_OPACITY", pageNumber, id, fillOpacity }),
+      setMeasurementStrokeStyle: (pageNumber, id, strokeStyle) =>
+        applyAction({ type: "SET_MEASUREMENT_STROKE_STYLE", pageNumber, id, strokeStyle }),
       setMeasurementVisibility: (pageNumber, id, visible) =>
         applyAction({ type: "SET_MEASUREMENT_VISIBILITY", pageNumber, id, visible }),
       setMeasurementsVisibility: (pageNumber, measurementIds, visible) =>
@@ -1967,6 +2186,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         applyAction({ type: "ADD_CLASSIFICATION_VALUE", dimensionId, id, name }),
       renameClassificationValue: (dimensionId, id, name) =>
         applyAction({ type: "RENAME_CLASSIFICATION_VALUE", dimensionId, id, name }),
+      setClassificationValueColor: (dimensionId, id, color) =>
+        applyAction({ type: "SET_CLASSIFICATION_VALUE_COLOR", dimensionId, id, color }),
       deleteClassificationValue: (dimensionId, id) =>
         applyAction({ type: "DELETE_CLASSIFICATION_VALUE", dimensionId, id }),
       archiveClassificationValue: (dimensionId, id) =>

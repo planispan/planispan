@@ -90,7 +90,7 @@ function createSessionOverride(
 ): Partial<SessionContextValue> {
   return {
     session: {
-      schemaVersion: 20,
+      schemaVersion: 21,
       pdf: { name: "plan.pdf", size: 4096, lastModified: 1 },
       pageCount: 3,
       currentPage: 2,
@@ -129,6 +129,7 @@ function createSessionOverride(
         showMeasurements: true,
         showCalibration: false,
         labelClassificationDimensionId: null,
+        colorClassificationDimensionId: null,
         measureClouds: false,
         defaultMeasurementFilters: null,
         currency: null,

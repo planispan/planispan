@@ -23,6 +23,7 @@ import type {
   SessionV18,
   SessionV19,
   SessionV20,
+  SessionV21,
 } from "../types/domain";
 import { canonicalRates } from "../utils/classificationRates";
 import { isAreaMeasurement } from "../utils/geometry";
@@ -492,8 +493,133 @@ export function canonicalizeSessionV19(session: SessionV19): SessionV19 {
   return { ...canonicalizeSessionV18({ ...session, schemaVersion: 18 }), schemaVersion: 19 };
 }
 
+export function migrateSessionV20(session: SessionV20): SessionV21 {
+  return {
+    ...session,
+    schemaVersion: 21,
+    settings: {
+      ...session.settings,
+      colorClassificationDimensionId: null,
+    },
+  };
+}
+
 export function canonicalizeSessionV20(session: SessionV20): SessionV20 {
   return { ...canonicalizeSessionV19({ ...session, schemaVersion: 19 }), schemaVersion: 20 };
+}
+
+export function canonicalizeSessionV21(session: SessionV21): SessionV21 {
+  const pages: Record<number, PageState> = {};
+  for (let pageNumber = 1; pageNumber <= session.pageCount; pageNumber += 1) {
+    const page = session.pages[pageNumber]!;
+    pages[pageNumber] = {
+      pageNumber,
+      calibrations: page.calibrations.map((calibration) =>
+        calibration.mode === "uniform"
+          ? { ...calibration, start: { ...calibration.start }, end: { ...calibration.end } }
+          : {
+              ...calibration,
+              xReference: {
+                ...calibration.xReference,
+                start: { ...calibration.xReference.start },
+                end: { ...calibration.xReference.end },
+              },
+              yReference: {
+                ...calibration.yReference,
+                start: { ...calibration.yReference.start },
+                end: { ...calibration.yReference.end },
+              },
+            },
+      ),
+      activeCalibrationId: page.activeCalibrationId,
+      nextCalibrationNumber: page.nextCalibrationNumber,
+      measurements: page.measurements.map(
+        (measurement) =>
+          ({
+            ...(measurement.type === "count"
+              ? { type: "count" as const, calibrationId: null }
+              : { type: measurement.type, calibrationId: measurement.calibrationId }),
+            id: measurement.id,
+            name: measurement.name,
+            points: measurement.points.map((point) => ({ ...point })),
+            classificationValueIds: [...measurement.classificationValueIds],
+            visible: measurement.visible,
+            ...(measurement.note === undefined ? {} : { note: measurement.note }),
+            ...(measurement.color === undefined ? {} : { color: measurement.color }),
+            ...(measurement.fillOpacity === undefined
+              ? {}
+              : { fillOpacity: measurement.fillOpacity }),
+            ...(measurement.strokeStyle === undefined
+              ? {}
+              : { strokeStyle: measurement.strokeStyle }),
+            ...(isAreaMeasurement(measurement) && measurement.cutouts?.length
+              ? {
+                  cutouts: measurement.cutouts.map((entry) => ({
+                    type: entry.type,
+                    points: entry.points.map((point) => ({ x: point.x, y: point.y })),
+                  })),
+                }
+              : {}),
+            ...(measurement.labelOffset
+              ? { labelOffset: { x: measurement.labelOffset.x, y: measurement.labelOffset.y } }
+              : {}),
+            ...(measurement.type === "count" && measurement.itemNames
+              ? { itemNames: [...measurement.itemNames] }
+              : {}),
+          }) as Measurement,
+      ),
+      nextMeasurementNumber: { ...page.nextMeasurementNumber },
+    };
+  }
+  const ratesById = new Map(session.classificationRates.map((entry) => [entry.valueId, entry]));
+  const filters = session.settings.defaultMeasurementFilters;
+  return {
+    schemaVersion: 21,
+    pdf: { ...session.pdf },
+    pageCount: session.pageCount,
+    currentPage: session.currentPage,
+    pages,
+    pageLabelOverrides: Object.fromEntries(
+      Object.entries(session.pageLabelOverrides).filter(([, label]) =>
+        isValidCustomPageLabel(label),
+      ),
+    ),
+    settings: {
+      ...session.settings,
+      csvExport: { columnOverrides: { ...session.settings.csvExport.columnOverrides } },
+      defaultMeasurementFilters: filters && pickDefaultMeasurementFilters(filters),
+      colorClassificationDimensionId: session.settings.colorClassificationDimensionId,
+    },
+    classificationCatalog: {
+      dimensions: session.classificationCatalog.dimensions.map((dimension) => ({
+        id: dimension.id,
+        name: dimension.name,
+        archived: dimension.archived,
+        values: dimension.values.map((classificationValue) => ({
+          id: classificationValue.id,
+          name: classificationValue.name,
+          archived: classificationValue.archived,
+          ...(classificationValue.color === undefined ? {} : { color: classificationValue.color }),
+        })),
+      })),
+    },
+    classificationRates: session.classificationCatalog.dimensions.flatMap((dimension) =>
+      dimension.values.flatMap((classificationValue) => {
+        const entry = ratesById.get(classificationValue.id);
+        return entry
+          ? [
+              canonicalRates(
+                entry.valueId,
+                entry.derivation,
+                entry.price,
+                entry.wastePercent,
+                entry.slopeFactor,
+              ),
+            ]
+          : [];
+      }),
+    ),
+  };
 }
 
 export function migrateAndCanonicalizeSessionV9(session: SessionV9): SessionV11 {

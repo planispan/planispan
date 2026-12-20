@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 20,
+  "schemaVersion": 21,
   "pdf": {
     "name": "Planta baja – obra ñ.pdf",
     "size": 46,
@@ -71,7 +71,9 @@
               "y": 30.5
             }
           ],
-          "classificationValueIds": ["electrical"],
+          "classificationValueIds": [
+            "electrical"
+          ],
           "visible": false
         },
         {
@@ -93,7 +95,10 @@
               "y": 60.75
             }
           ],
-          "classificationValueIds": ["plumbing", "phase-1"],
+          "classificationValueIds": [
+            "plumbing",
+            "phase-1"
+          ],
           "visible": true
         },
         {
@@ -186,7 +191,9 @@
               "y": 170
             }
           ],
-          "classificationValueIds": ["electrical"],
+          "classificationValueIds": [
+            "electrical"
+          ],
           "visible": true,
           "note": "Check with the site team — ñ"
         },
@@ -209,7 +216,9 @@
               "y": 20
             }
           ],
-          "classificationValueIds": ["electrical"],
+          "classificationValueIds": [
+            "electrical"
+          ],
           "visible": true
         },
         {
@@ -327,7 +336,9 @@
               "y": 70
             }
           ],
-          "classificationValueIds": ["plumbing"],
+          "classificationValueIds": [
+            "plumbing"
+          ],
           "visible": true,
           "color": "#2465c7"
         }
@@ -365,7 +376,8 @@
       "classification": "electrical",
       "visibility": "true"
     },
-    "currency": null
+    "currency": null,
+    "colorClassificationDimensionId": null
   },
   "classificationCatalog": {
     "dimensions": [

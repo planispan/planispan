@@ -687,18 +687,53 @@ describe("session domain reducer", () => {
     ).toMatchObject({
       color: "#2e9e4f",
     });
-    const recovered = deserializeSessionForRecovery(serializeSession(colored.session!)).session;
+    const polygonColored = sessionReducer(colored, {
+      type: "SET_MEASUREMENT_COLOR",
+      pageNumber: 1,
+      id: "polygon-1",
+      color: "#123456",
+    });
+    const polygonStyled = sessionReducer(
+      sessionReducer(polygonColored, {
+        type: "SET_MEASUREMENT_FILL_OPACITY",
+        pageNumber: 1,
+        id: "polygon-1",
+        fillOpacity: 0.35,
+      }),
+      {
+        type: "SET_MEASUREMENT_STROKE_STYLE",
+        pageNumber: 1,
+        id: "polygon-1",
+        strokeStyle: "dashed",
+      },
+    );
+    const recovered = deserializeSessionForRecovery(serializeSession(polygonStyled.session!)).session;
     expect(recovered.pages[1]!.measurements[0]).toMatchObject({ color: "#2e9e4f" });
+    expect(recovered.pages[1]!.measurements[1]).toMatchObject({
+      color: "#123456",
+      fillOpacity: 0.35,
+      strokeStyle: "dashed",
+    });
 
-    // Unknown colors and non-cloud types leave the state untouched.
-    for (const [id, color] of [
-      ["cloud-1", "#123456"],
-      ["polygon-1", "#2e9e4f"],
-    ] as const) {
+    // Invalid hex values leave the state untouched; null resets back to default (absent).
+    for (const color of ["#12345", "#AABBCC", "red"]) {
       expect(
-        sessionReducer(colored, { type: "SET_MEASUREMENT_COLOR", pageNumber: 1, id, color }),
+        sessionReducer(colored, { type: "SET_MEASUREMENT_COLOR", pageNumber: 1, id: "cloud-1", color }),
       ).toBe(colored);
     }
+    const reset = sessionReducer(colored, {
+      type: "SET_MEASUREMENT_COLOR",
+      pageNumber: 1,
+      id: "cloud-1",
+      color: null,
+    });
+    expect(reset.session!.pages[1]!.measurements.find((item) => item.id === "cloud-1")).not.toHaveProperty(
+      "color",
+    );
+    expect(
+      sessionReducer(reset, { type: "SET_MEASUREMENT_COLOR", pageNumber: 1, id: "cloud-1", color: null })
+        .session,
+    ).toBe(reset.session);
     // Choosing the current color again does not create a new session.
     const same = sessionReducer(colored, {
       type: "SET_MEASUREMENT_COLOR",
@@ -707,15 +742,6 @@ describe("session domain reducer", () => {
       color: "#2e9e4f",
     });
     expect(same.session).toBe(colored.session);
-    // The default red counts as the current color of an uncolored cloud.
-    expect(
-      sessionReducer(state, {
-        type: "SET_MEASUREMENT_COLOR",
-        pageNumber: 1,
-        id: "cloud-1",
-        color: "#d92d20",
-      }).session,
-    ).toBe(state.session);
   });
 
   it("rejects invalid calibration data and duplicate calibration IDs in domain state", () => {

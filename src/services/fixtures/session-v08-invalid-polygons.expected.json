@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 20,
+  "schemaVersion": 21,
   "pdf": {
     "name": "Planta baja – obra ñ.pdf",
     "size": 46,
@@ -71,7 +71,9 @@
             }
           ],
           "calibrationId": "cal-uniform",
-          "classificationValueIds": ["electrical"],
+          "classificationValueIds": [
+            "electrical"
+          ],
           "visible": false
         },
         {
@@ -93,7 +95,10 @@
             }
           ],
           "calibrationId": "cal-xy",
-          "classificationValueIds": ["plumbing", "phase-1"],
+          "classificationValueIds": [
+            "plumbing",
+            "phase-1"
+          ],
           "visible": true
         },
         {
@@ -186,7 +191,9 @@
             }
           ],
           "calibrationId": "cal-xy",
-          "classificationValueIds": ["electrical"],
+          "classificationValueIds": [
+            "electrical"
+          ],
           "visible": true
         }
       ],
@@ -379,7 +386,8 @@
     "showCalibration": false,
     "measureClouds": false,
     "defaultMeasurementFilters": null,
-    "currency": null
+    "currency": null,
+    "colorClassificationDimensionId": null
   },
   "classificationCatalog": {
     "dimensions": [
