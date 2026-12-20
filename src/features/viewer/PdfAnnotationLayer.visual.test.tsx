@@ -724,7 +724,8 @@ describe("PdfAnnotationLayer V2 visual semantics", () => {
       expect(line.draggable).toBe(true);
     }
     for (const casing of casings) {
-      expect(casing.stroke).toBe(roles.measurementSelectedStroke);
+      expect(casing.stroke).toBe(roles.measurementDefaultStroke);
+      expect(casing.opacity).toBe(0.22);
     }
     expect(captured.circles).toHaveLength(0);
   });
@@ -1216,7 +1217,8 @@ describe("PdfAnnotationLayer V2 visual semantics", () => {
     expect(
       captured.lines.find((line) => line.name === "measurement-selection-casing"),
     ).toMatchObject({
-      stroke: roles.measurementSelectedStroke,
+      stroke: roles.measurementDefaultStroke,
+      opacity: 0.22,
       listening: false,
     });
     expect(
@@ -1224,7 +1226,7 @@ describe("PdfAnnotationLayer V2 visual semantics", () => {
     ).toMatchObject({
       stroke: roles.measurementDefaultStroke,
       fill: "#258a8818",
-      strokeWidth: 0.75,
+      strokeWidth: 1,
       hitStrokeWidth: 6,
     });
     expect(captured.circles).toHaveLength(4);
@@ -1232,7 +1234,7 @@ describe("PdfAnnotationLayer V2 visual semantics", () => {
       expect(handle).toMatchObject({
         radius: 1.5,
         fill: roles.handleFill,
-        stroke: roles.handleStroke,
+        stroke: roles.measurementDefaultStroke,
         strokeWidth: 1,
         hitStrokeWidth: 13,
         draggable: true,
@@ -1241,7 +1243,7 @@ describe("PdfAnnotationLayer V2 visual semantics", () => {
     expect(captured.tags[0]).toMatchObject({
       fill: roles.labelBackground,
       opacity: 1,
-      stroke: roles.measurementSelectedStroke,
+      stroke: roles.measurementDefaultStroke,
       strokeWidth: 0.5,
     });
   });

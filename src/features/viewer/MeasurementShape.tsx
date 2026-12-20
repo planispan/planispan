@@ -46,6 +46,7 @@ import {
 } from "../../utils/quickShapesCore";
 import { CLOUD_FILL_OPACITY, withHexAlpha } from "../../utils/cloudColors";
 import {
+  contrastAgainstWhite,
   isHexColor,
   isValidFillOpacity,
   resolveMeasurementStrokeStyle,
@@ -327,10 +328,19 @@ export const MeasurementShape = memo(function MeasurementShape({
           ? defaultCloudColor
           : defaultMeasurementColor);
   const stroke = resolvedColor;
+  // Keep selection visually harmonious with the measurement's own color; only fall back to the
+  // neutral accent when the chosen color is too close to white paper to remain visible.
+  const selectionAccent =
+    contrastAgainstWhite(stroke) < 1.6 ? visualRoles.measurementSelectedStroke : stroke;
   const baseStrokeScreenPx =
     measurement.type === "cloud"
       ? CANVAS_VISUAL_METRICS.cloudStrokeScreenPx
       : CANVAS_VISUAL_METRICS.measurementStrokeScreenPx;
+  const activeStrokeScreenPx =
+    baseStrokeScreenPx +
+    (selected && measurement.type !== "cloud"
+      ? CANVAS_VISUAL_METRICS.selectedStrokeBoostScreenPx
+      : 0);
   const strokeDash = strokeDashPattern(resolveMeasurementStrokeStyle(measurement));
   const visibleMeasurement = useMemo<Measurement>(() => {
     const points = dragPoints ?? groupPreviewPoints;
@@ -1435,40 +1445,22 @@ export const MeasurementShape = memo(function MeasurementShape({
   return (
     <Group ref={measurementGroupRef} measurementId={measurement.id}>
       {selected && measurement.type !== "count" && (
-        <>
-          <Line
-            name="measurement-selection-casing"
-            points={flatPoints}
-            closed={measurementPathSpecs[measurement.type].closed}
-            stroke={visualRoles.measurementSelectedStroke}
-            strokeWidth={
-              ((baseStrokeScreenPx + CANVAS_VISUAL_METRICS.selectionCasingExtraScreenPx) *
-                strokeScale) /
-              zoom
-            }
-            opacity={0.92}
-            lineCap="round"
-            lineJoin="round"
-            listening={false}
-            {...outlineAttrs}
-          />
-          <Line
-            name="measurement-selection-halo"
-            points={flatPoints}
-            closed={measurementPathSpecs[measurement.type].closed}
-            stroke={visualRoles.handleFill}
-            strokeWidth={
-              ((baseStrokeScreenPx + CANVAS_VISUAL_METRICS.selectionHaloExtraScreenPx) *
-                strokeScale) /
-              zoom
-            }
-            opacity={0.94}
-            lineCap="round"
-            lineJoin="round"
-            listening={false}
-            {...outlineAttrs}
-          />
-        </>
+        <Line
+          name="measurement-selection-casing"
+          points={flatPoints}
+          closed={measurementPathSpecs[measurement.type].closed}
+          stroke={selectionAccent}
+          strokeWidth={
+            ((activeStrokeScreenPx + CANVAS_VISUAL_METRICS.selectionRibbonExtraScreenPx) *
+              strokeScale) /
+            zoom
+          }
+          opacity={CANVAS_VISUAL_METRICS.selectionRibbonOpacity}
+          lineCap="round"
+          lineJoin="round"
+          listening={false}
+          {...outlineAttrs}
+        />
       )}
       <Line
         name="measurement-preview-line"
@@ -1478,7 +1470,7 @@ export const MeasurementShape = memo(function MeasurementShape({
         closed={measurementPathSpecs[measurement.type].closed}
         fill={shapeFill}
         stroke={stroke}
-        strokeWidth={(baseStrokeScreenPx * strokeScale) / zoom}
+        strokeWidth={(activeStrokeScreenPx * strokeScale) / zoom}
         dash={strokeDash ? strokeDash.map((value) => (value * strokeScale) / zoom) : undefined}
         hitStrokeWidth={HIT_TOLERANCE_PX[hitTolerance] / zoom}
         hitFunc={drawMeasurementHit}
@@ -1529,7 +1521,7 @@ export const MeasurementShape = memo(function MeasurementShape({
           <Tag
             fill={labelColors.background}
             opacity={(selected ? 1 : 0.88) * labelBackgroundOpacity}
-            stroke={selected ? visualRoles.measurementSelectedStroke : hasExplicitColor ? stroke : undefined}
+            stroke={selected ? selectionAccent : hasExplicitColor ? stroke : undefined}
             strokeWidth={selected || hasExplicitColor ? 1 / zoom : 0}
             cornerRadius={CANVAS_VISUAL_METRICS.labelCornerRadiusScreenPx / zoom}
           />
@@ -1552,7 +1544,7 @@ export const MeasurementShape = memo(function MeasurementShape({
           y={point.y}
           radius={handleRadiusScreenPx / zoom}
           fill={visualRoles.handleFill}
-          stroke={visualRoles.handleStroke}
+          stroke={selectionAccent}
           strokeWidth={CANVAS_VISUAL_METRICS.handleStrokeScreenPx / zoom}
           hitStrokeWidth={
             circularHandleHitStrokeWidthScreenPx(interactionTargetScreenPx, handleRadiusScreenPx) /
@@ -1575,9 +1567,14 @@ export const MeasurementShape = memo(function MeasurementShape({
             name="count-selection-casing"
             x={point.x}
             y={point.y}
-            radius={(CANVAS_VISUAL_METRICS.countMarkerRadiusScreenPx + 2.5) / zoom}
-            stroke={visualRoles.measurementSelectedStroke}
-            strokeWidth={1.5 / zoom}
+            radius={
+              (CANVAS_VISUAL_METRICS.countMarkerRadiusScreenPx +
+                CANVAS_VISUAL_METRICS.countSelectionHaloExtraScreenPx) /
+              zoom
+            }
+            stroke={selectionAccent}
+            strokeWidth={CANVAS_VISUAL_METRICS.countSelectionHaloWidthScreenPx / zoom}
+            opacity={CANVAS_VISUAL_METRICS.selectionRibbonOpacity}
             listening={false}
           />
         ))}
@@ -1610,7 +1607,7 @@ export const MeasurementShape = memo(function MeasurementShape({
                 : handleRadiusScreenPx) / zoom
             }
             fill={visualRoles.handleFill}
-            stroke={measurement.type === "count" ? stroke : visualRoles.handleStroke}
+            stroke={selectionAccent}
             strokeWidth={CANVAS_VISUAL_METRICS.handleStrokeScreenPx / zoom}
             hitStrokeWidth={
               circularHandleHitStrokeWidthScreenPx(

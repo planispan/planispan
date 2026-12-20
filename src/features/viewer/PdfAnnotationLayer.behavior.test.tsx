@@ -454,7 +454,13 @@ describe("PdfAnnotationLayer behavior", () => {
       expect(shape().stroke).toBe(roles.measurementDefaultStroke);
       expect(
         captured.lines.find((line) => line.name === "measurement-selection-casing")?.stroke,
-      ).toBe(roles.measurementSelectedStroke);
+      ).toBe(roles.measurementDefaultStroke);
+      expect(
+        captured.lines.find((line) => line.name === "measurement-selection-casing")?.opacity,
+      ).toBe(0.22);
+      expect(
+        captured.lines.find((line) => line.name === "measurement-selection-halo"),
+      ).toBeUndefined();
     });
 
     it("re-renders an unselected measurement on zoom but not on pan", () => {
@@ -720,7 +726,7 @@ describe("PdfAnnotationLayer behavior", () => {
         expect(shape().shadowBlur).toBeUndefined();
         expect(
           captured.lines.find((line) => line.name === "measurement-selection-casing")?.stroke,
-        ).toBe(roles.measurementSelectedStroke);
+        ).toBe("#2e9e4f");
         expect(captured.circles).toHaveLength(3);
       });
 
@@ -740,7 +746,7 @@ describe("PdfAnnotationLayer behavior", () => {
         });
         expect(
           captured.lines.find((line) => line.name === "measurement-selection-casing")?.stroke,
-        ).toBe(roles.measurementSelectedStroke);
+        ).toBe(roles.measurementDefaultStroke);
       });
     });
 
