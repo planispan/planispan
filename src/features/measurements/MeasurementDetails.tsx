@@ -6,7 +6,6 @@ import {
   Button,
   ChevronLeftIcon,
   ChevronRightIcon,
-  CopyIcon,
   IconButton,
   Input,
   MoveToIcon,
@@ -377,7 +376,7 @@ export function MeasurementDetails({
       ? formatLinearValue(resultsMm.lengthMm, displayUnit, measurementDecimalPlaces)
       : null;
 
-  const copyValueText =
+  const formattedValue =
     measurement.type === "count"
       ? `${measurement.points.length} ${measurement.points.length === 1 ? "item" : "items"}`
       : (formattedArea ?? formattedLength ?? formattedPerimeter ?? "");
@@ -452,7 +451,7 @@ export function MeasurementDetails({
     ? "Not measured"
     : scaleUnavailable
       ? "Scale unavailable"
-      : copyValueText;
+      : formattedValue;
 
   // ---- Items state (search, batch rename, pagination, focus) ----
   const otherCounts = useMemo(
@@ -659,17 +658,6 @@ export function MeasurementDetails({
               >
                 {heroPrimaryValue}
               </span>
-              {!unmeasuredCloud && !scaleUnavailable && copyValueText && (
-                <span className={styles.copyButton}>
-                  <IconButton
-                    quiet
-                    icon={<CopyIcon />}
-                    aria-label="Copy primary value"
-                    tooltip="Copy value"
-                    onClick={() => copyText(copyValueText)}
-                  />
-                </span>
-              )}
             </div>
             {showItems && (
               <div className={styles.sectionActions}>

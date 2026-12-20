@@ -127,10 +127,6 @@
   line-height: var(--line-height-base);
 }
 
-.copyButton {
-  flex: none;
-}
-
 .metrics {
   display: grid;
   align-items: start;
@@ -180,11 +176,6 @@
   white-space: normal;
 }
 
-.metrics:not([data-stats="0"]) .copyButton {
-  display: flex;
-  margin-block: calc((var(--line-height-base) - var(--control-height-compact)) / 2);
-}
-
 @container (max-width: 22em) {
   .metrics[data-stats="2"],
   .metrics[data-stats="3"] {
@@ -201,10 +192,6 @@
   .statItem > dd {
     justify-content: flex-end;
     text-align: right;
-  }
-
-  .metrics:not([data-stats="0"]) .copyButton {
-    order: -1;
   }
 }
 
