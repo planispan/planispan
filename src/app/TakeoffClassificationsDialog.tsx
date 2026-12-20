@@ -1,3 +1,4 @@
+import { ColorPicker } from "../components/ui/ColorPicker";
 import { useMemo, useRef, useState, type KeyboardEvent } from "react";
 import {
   AnchoredMenu,
@@ -5,7 +6,6 @@ import {
   Button,
   ChevronDownIcon,
   CloseIcon,
-  ColorPicker,
   Dialog,
   IconButton,
   InlineField,

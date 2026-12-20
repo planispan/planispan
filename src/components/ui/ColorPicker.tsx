@@ -1,4 +1,13 @@
 import {
+  hslToRgb,
+  hsvToRgb,
+  normalizeHexColor,
+  rgbToHex,
+  rgbToHsl,
+  rgbToHsv,
+  type HsvColor,
+} from "../../utils/colorConversion";
+import {
   useEffect,
   useRef,
   useState,
@@ -7,17 +16,7 @@ import {
   type ReactNode,
 } from "react";
 import { hexToRgb } from "../../utils/cloudColors";
-import {
-  contrastAgainstWhite,
-  hslToRgb,
-  hsvToRgb,
-  MEASUREMENT_COLOR_PALETTE,
-  normalizeHexColor,
-  rgbToHex,
-  rgbToHsl,
-  rgbToHsv,
-  type HsvColor,
-} from "../../utils/measurementStyle";
+import { contrastAgainstWhite, MEASUREMENT_COLOR_PALETTE } from "../../utils/measurementStyle";
 import { IconButton } from "./IconButton";
 import { Input } from "./Input";
 import styles from "./ColorPicker.module.css";

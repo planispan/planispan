@@ -1,8 +1,8 @@
+import { ColorPicker } from "../../components/ui/ColorPicker";
 import { useState } from "react";
 import {
   Button,
   ChevronDownIcon,
-  ColorPicker,
   Dialog,
   IconButton,
   Popover,

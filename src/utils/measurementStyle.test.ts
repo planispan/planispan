@@ -1,3 +1,11 @@
+import {
+  hslToRgb,
+  hsvToRgb,
+  normalizeHexColor,
+  rgbToHex,
+  rgbToHsl,
+  rgbToHsv,
+} from "./colorConversion";
 import { describe, expect, it } from "vitest";
 import type { ClassificationCatalog, Measurement } from "../types/domain";
 import {
@@ -5,19 +13,13 @@ import {
   contrastAgainstWhite,
   DEFAULT_MEASUREMENT_COLOR,
   DEFAULT_MEASUREMENT_FILL_OPACITY,
-  hslToRgb,
-  hsvToRgb,
   isHexColor,
   isMeasurementStrokeStyle,
   isValidFillOpacity,
-  normalizeHexColor,
   resolveMeasurementColor,
   resolveMeasurementColorSource,
   resolveMeasurementFillOpacity,
   resolveMeasurementStrokeStyle,
-  rgbToHex,
-  rgbToHsl,
-  rgbToHsv,
   strokeDashPattern,
 } from "./measurementStyle";
 
