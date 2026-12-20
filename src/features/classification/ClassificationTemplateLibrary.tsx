@@ -4,26 +4,28 @@ import {
   CheckIcon,
   CloseIcon,
   Dialog,
-  Disclosure,
   IconButton,
   ImportIcon,
-  InlineField,
   PencilIcon,
   SaveIcon,
   TrashIcon,
 } from "../../components/ui";
+import { Disclosure } from "../../components/ui/Disclosure";
+import { InlineField } from "../../components/ui/InlineField";
 import type { ClassificationCatalog, ClassificationValueRates } from "../../types/domain";
 import { classificationNameKey, classificationSearchKey } from "../../utils/classificationNames";
 import {
   applyTemplateDimensions,
-  readClassificationTemplates,
-  templateDimensions,
   validTemplateDimensions,
-  writeClassificationTemplates,
   type ClassificationTemplate,
   type TemplateConflict,
   type TemplateConflictPolicy,
 } from "./classificationTemplates";
+import {
+  readClassificationTemplates,
+  templateDimensions,
+  writeClassificationTemplates,
+} from "./classificationTemplateStorage";
 import styles from "./ClassificationWorkspace.module.css";
 
 const APPLY_NOTE = "Apply to project: adds missing entries and keeps existing assignments.";
