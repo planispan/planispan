@@ -303,6 +303,9 @@ const NEW_MEASUREMENT_COLUMN_IDS = [
   "calibration_x_page_span",
   "calibration_y_reference_mm",
   "calibration_y_page_span",
+  "color",
+  "fill_opacity",
+  "stroke_style",
 ] as const;
 
 describe("CSV export", () => {
@@ -434,7 +437,7 @@ describe("CSV export", () => {
     const csv = buildCsv(session, null, allColumns(session));
     expect(
       csv.startsWith(
-        "\uFEFFpage,page_label,measurement_id,name,type,calibration_id,calibration_name,calibration_mode,calibration_reference_mm,calibration_page_distance,calibration_mm_per_page_unit,calibration_scale_x_mm_per_page_unit,calibration_scale_y_mm_per_page_unit,length,perimeter,area,unit,area_unit,pdf_name,measurement_visible,measurement_point_count,length_mm,perimeter_mm,area_mm2,calibration_ratio_denominator,calibration_ratio_x_denominator,calibration_ratio_y_denominator,calibration_x_reference_mm,calibration_x_page_span,calibration_y_reference_mm,calibration_y_page_span,note\r\n",
+        "\uFEFFpage,page_label,measurement_id,name,type,calibration_id,calibration_name,calibration_mode,calibration_reference_mm,calibration_page_distance,calibration_mm_per_page_unit,calibration_scale_x_mm_per_page_unit,calibration_scale_y_mm_per_page_unit,length,perimeter,area,unit,area_unit,pdf_name,measurement_visible,measurement_point_count,length_mm,perimeter_mm,area_mm2,calibration_ratio_denominator,calibration_ratio_x_denominator,calibration_ratio_y_denominator,calibration_x_reference_mm,calibration_x_page_span,calibration_y_reference_mm,calibration_y_page_span,color,fill_opacity,stroke_style,note\r\n",
       ),
     ).toBe(true);
     expect(csv).toContain(
@@ -678,6 +681,32 @@ describe("CSV export", () => {
     expect(cell("calibration_x_page_span")).toBe("72");
     expect(cell("calibration_y_reference_mm")).toBe("762");
     expect(cell("calibration_y_page_span")).toBe("72");
+  });
+
+  it("exports optional style columns with custom overrides and project auto-color", () => {
+    const session = classifiedMeasuredSession();
+    session.settings.colorClassificationDimensionId = "trade";
+    session.classificationCatalog.dimensions[0]!.values[0]!.color = "#1f6feb";
+    session.pages[1]!.measurements[0]!.classificationValueIds = ["electrical-id"];
+    session.pages[1]!.measurements[1]!.color = "#2e9e4f";
+    session.pages[1]!.measurements[1]!.fillOpacity = 0.4;
+    session.pages[1]!.measurements[1]!.strokeStyle = "dashed";
+
+    const table = buildMeasurementTable(session, null, allColumns(session));
+    const col = (id: string) => table.headers.indexOf(id);
+    const rowFor = (id: string) =>
+      table.rows.find((row) => row[col("measurement_id")] === id)!;
+
+    const lineRow = rowFor("line-id");
+    expect(lineRow[col("color")]).toBe("#1f6feb");
+    expect(lineRow[col("fill_opacity")]).toBeNull();
+    expect(lineRow[col("stroke_style")]).toBe("");
+
+    const polygonRow = rowFor("polygon-id");
+    expect(polygonRow[col("color")]).toBe("#2e9e4f");
+    expect(polygonRow[col("fill_opacity")]).toBe(0.4);
+    expect(polygonRow[col("stroke_style")]).toBe("dashed");
+    expect(table.columnTypes[col("fill_opacity")]).toBe("number");
   });
 
   it("escapes and formula-neutralizes pdf_name through the shared CSV serializer", () => {

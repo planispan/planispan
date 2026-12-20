@@ -1,5 +1,6 @@
 import type {
   AreaDisplay,
+  ClassificationDimension,
   ClassificationValue,
   CsvExportSettings,
   CurrentSession,
@@ -28,6 +29,10 @@ import {
 } from "../utils/pdfUnits";
 import { countItemName } from "../utils/countItems";
 import { effectivePageLabel } from "../utils/pageLabels";
+import {
+  classificationColorForMeasurement,
+  findAutoColorDimension,
+} from "../utils/measurementStyle";
 import {
   fromMillimetres,
   fromSquareMillimetres,
@@ -71,6 +76,7 @@ interface CsvRowContext {
   areaDisplay: AreaDisplay;
   calibrationDetails: CsvCalibrationDetails;
   classificationValues: ReadonlyMap<string, ClassificationValue | null>;
+  autoColor: string | null;
 }
 
 export type CsvColumnSection = "measurement" | "values" | "scale" | "additional" | "classification";
@@ -456,6 +462,36 @@ const STATIC_CSV_COLUMNS: readonly CsvColumnDefinition[] = [
     extract: (context) => context.calibrationDetails.calibrationYPageSpan,
   },
   {
+    id: "color",
+    header: "color",
+    label: "Color",
+    section: "additional",
+    type: "text",
+    defaultEnabled: false,
+    required: false,
+    extract: (context) => context.measurement.color ?? context.autoColor ?? "",
+  },
+  {
+    id: "fill_opacity",
+    header: "fill_opacity",
+    label: "Fill opacity",
+    section: "additional",
+    type: "number",
+    defaultEnabled: false,
+    required: false,
+    extract: (context) => context.measurement.fillOpacity ?? null,
+  },
+  {
+    id: "stroke_style",
+    header: "stroke_style",
+    label: "Stroke style",
+    section: "additional",
+    type: "text",
+    defaultEnabled: false,
+    required: false,
+    extract: (context) => context.measurement.strokeStyle ?? "",
+  },
+  {
     id: "note",
     header: "note",
     label: "Note",
@@ -761,6 +797,7 @@ function createCsvRowContext(
   calibrationDetails: Map<PageCalibration | null, CsvCalibrationDetails>,
   includeRatios: boolean,
   unit: LinearUnit,
+  autoColorDimension: ClassificationDimension | null,
 ): CsvRowContext {
   // Counts and unmeasured clouds (markup) carry no scale or measures, so their cells stay empty.
   const calibration = getMeasuringCalibration(page, measurement, session.settings.measureClouds);
@@ -814,6 +851,7 @@ function createCsvRowContext(
     areaDisplay,
     calibrationDetails: details,
     classificationValues,
+    autoColor: classificationColorForMeasurement(measurement, autoColorDimension),
   };
 }
 
@@ -888,6 +926,10 @@ function* measurementRows(
   columns: readonly CsvColumnDefinition[],
 ): Generator<ExportCell[]> {
   const classificationIndex = classificationValueIndex(session);
+  const autoColorDimension = findAutoColorDimension(
+    session.classificationCatalog,
+    session.settings.colorClassificationDimensionId,
+  );
   const unit = resolveLinearUnit(session.settings.displayUnit);
   const includeRatios = columns.some((column) => column.id.startsWith("calibration_ratio_"));
   // Calibration objects belong to the immutable export snapshot. Separate scales (even
@@ -909,6 +951,7 @@ function* measurementRows(
         calibrationDetails,
         includeRatios,
         unit,
+        autoColorDimension,
       );
       yield columns.map((column) => {
         const value = column.extract(context);

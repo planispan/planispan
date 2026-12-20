@@ -459,6 +459,9 @@ describe("ExportDialog", () => {
     expect(additional?.textContent).toContain("Reference distance (mm)");
     expect(additional?.textContent).toContain("PDF name");
     expect(additional?.textContent).toContain("Ratio denominator");
+    expect(additional?.textContent).toContain("Color");
+    expect(additional?.textContent).toContain("Fill opacity");
+    expect(additional?.textContent).toContain("Stroke style");
   });
 
   it("switches to Classification assignments and hides measurement presets and columns", () => {
