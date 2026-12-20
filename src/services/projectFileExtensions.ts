@@ -9,3 +9,8 @@ export function isProjectFileName(name: string): boolean {
   const lower = name.toLowerCase();
   return PROJECT_FILE_EXTENSIONS.some((extension) => lower.endsWith(extension));
 }
+
+export function projectFileName(pdfName: string): string {
+  const baseName = pdfName.replace(/\.pdf$/i, "").replace(/[\\/]/g, "_");
+  return `${baseName || "project"}${PROJECT_FILE_EXTENSION}`;
+}

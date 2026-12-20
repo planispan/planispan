@@ -50,15 +50,12 @@ import { PdfUserError, validatePdfFile } from "../services/pdfValidation";
 import { loadPlatformFile } from "../services/platformFileEnvironment";
 import type { PlatformProjectFileHandle } from "../services/platformFile";
 import { saveDirectProjectFile, type DirectSaveLink } from "../services/directProjectSave";
-import {
-  createProjectFile,
-  projectFileName,
-  readProjectFileForOpen,
-} from "../services/projectFile";
+import { projectFileName } from "../services/projectFileExtensions";
 import type { RecoveredPlanStartupWorkspace } from "./recoveredPlanStartupPreference";
 import type { WorkspaceModule } from "./workspaceState";
 import sampleProjectUrl from "../../assets/orchard-house-sample.planispan?url";
 
+const importProjectFile = () => import("../services/projectFile");
 const importPdfRuntime = () => import("./openPdf");
 
 /** Downloads PDF.js ahead of the first plan so opening one does not wait for it. */
@@ -934,8 +931,11 @@ export function usePdfSessionLifecycle({
     try {
       const projectFile = await file;
       if (disposedRef.current || !pdfLoadLifecycleRef.current.isCurrent(loadGeneration)) return;
+      const { signal } = pdfLoadLifecycleRef.current;
       const [imported, runtime] = await Promise.all([
-        readProjectFileForOpen(projectFile, pdfLoadLifecycleRef.current.signal),
+        importProjectFile().then(({ readProjectFileForOpen }) =>
+          readProjectFileForOpen(projectFile, signal),
+        ),
         importPdfRuntime(),
       ]);
       loaded = await loadPdfRuntime(
@@ -1028,6 +1028,7 @@ export function usePdfSessionLifecycle({
 
   async function downloadProject(sessionToExport: CurrentSession, projectPdf: Blob) {
     assertExportable(sessionToExport);
+    const { createProjectFile } = await importProjectFile();
     const file = await createProjectFile(sessionToExport, projectPdf);
     const url = URL.createObjectURL(file);
     const anchor = document.createElement("a");
@@ -1047,7 +1048,7 @@ export function usePdfSessionLifecycle({
           assertExportable(current);
           const link = fileLinkRef.current;
           const saving = saveDirectProjectFile(
-            () => createProjectFile(current, pdfBlob),
+            async () => (await importProjectFile()).createProjectFile(current, pdfBlob),
             projectFileName(current.pdf.name),
             link,
             directSaveRef.current,
