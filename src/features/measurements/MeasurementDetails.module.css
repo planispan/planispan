@@ -41,6 +41,7 @@
 }
 
 .hero {
+  position: relative;
   grid-template-columns: minmax(0, 1fr);
   flex: none;
   min-width: 0;
@@ -58,13 +59,14 @@
   gap: var(--space-12);
 }
 
-.heroLabelRow {
-  display: flex;
-  align-items: center;
+.heroPrimary[data-count="true"] {
+  flex-wrap: wrap;
   gap: var(--space-4);
+  margin-right: calc(-1 * var(--space-8));
 }
 
-.heroLabel {
+.heroLabel,
+.heroLabelWarning {
   color: var(--color-text-secondary);
   font-size: var(--font-size-base);
   font-weight: var(--font-weight-medium);
@@ -76,6 +78,12 @@
 }
 
 .copyStatus {
+  position: absolute;
+  top: var(--space-12);
+  right: var(--space-16);
+  padding: var(--space-4) var(--space-8);
+  background: var(--color-surface-panel);
+  border-radius: var(--radius-control);
   color: var(--color-status-success);
   font-size: var(--font-size-micro);
   font-weight: var(--font-weight-medium);
@@ -290,8 +298,7 @@
   opacity: var(--opacity-disabled);
 }
 
-.menuIconButton svg,
-.itemMove svg {
+.menuIconButton svg {
   width: var(--geometry-icon-size);
   height: var(--geometry-icon-size);
   fill: none;
@@ -427,37 +434,6 @@
   gap: var(--space-4);
 }
 
-.itemMove {
-  composes: focusRing from global;
-  width: var(--target-current);
-  height: var(--target-current);
-  display: grid;
-  place-items: center;
-  padding: 0;
-  border: var(--border-width) solid transparent;
-  border-radius: var(--radius-control);
-  background: transparent;
-  color: var(--color-text-secondary);
-  cursor: pointer;
-  transition: var(--transition-interactive);
-}
-
-.itemMove:hover:not(:disabled) {
-  background: var(--color-control-hover-surface);
-  color: var(--color-text-primary);
-}
-
-.itemMove:active:not(:disabled),
-.itemMove[aria-expanded="true"] {
-  background: var(--color-control-active-surface);
-  color: var(--color-text-primary);
-}
-
-.itemMove:disabled {
-  cursor: not-allowed;
-  opacity: var(--opacity-disabled);
-}
-
 .cutouts,
 .segments {
   display: flex;
@@ -582,7 +558,7 @@
   resize: none;
 }
 
-/* Expand Note naturally when no list occupies the middle (Line / simple Rectangle / Cloud). */
+/* Keep the note next to the summary when no list needs the space. */
 .noteSectionExpanded {
   flex: 1 1 auto;
   display: flex;

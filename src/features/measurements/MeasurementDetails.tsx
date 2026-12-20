@@ -432,13 +432,11 @@ export function MeasurementDetails({
     ? "Markup"
     : scaleUnavailable
       ? "Status"
-      : measurement.type === "count"
-        ? "Count"
-        : formattedArea
-          ? geometry.cutoutSummary
-            ? "Net area"
-            : "Area"
-          : "Length";
+      : formattedArea
+        ? geometry.cutoutSummary
+          ? "Net area"
+          : "Area"
+        : "Length";
 
   const heroPrimaryValue = unmeasuredCloud
     ? "Not measured"
@@ -622,24 +620,17 @@ export function MeasurementDetails({
           fillOpacity={resolvedFillOpacity}
           strokeStyle={resolvedStrokeStyle}
         />
-        <div className={styles.heroPrimary}>
-          <div className={styles.heroLabelRow}>
-            <span
-              className={[
-                styles.heroLabel,
-                scaleUnavailable ? styles.heroLabelWarning : "",
-              ]
-                .filter(Boolean)
-                .join(" ")}
-            >
+        <div className={styles.heroPrimary} data-count={showItems}>
+          {measurement.type !== "count" && (
+            <span className={scaleUnavailable ? styles.heroLabelWarning : styles.heroLabel}>
               {heroPrimaryLabel}
             </span>
-            {copyStatus && (
-              <span className={styles.copyStatus} data-error={copyStatus === "Copy failed"} role="status">
-                {copyStatus}
-              </span>
-            )}
-          </div>
+          )}
+          {copyStatus && (
+            <span className={styles.copyStatus} data-error={copyStatus === "Copy failed"} role="status">
+              {copyStatus}
+            </span>
+          )}
           <div className={styles.heroValueRow}>
             <span
               title={heroPrimaryValue}
@@ -665,6 +656,71 @@ export function MeasurementDetails({
               </span>
             )}
           </div>
+          {showItems && (
+            <div className={styles.sectionActions}>
+              {measurement.points.length > 10 && (
+                <IconButton
+                  quiet
+                  icon={<SearchIcon />}
+                  aria-label="Search items"
+                  tooltip="Search items"
+                  pressed={itemSearchOpen}
+                  onClick={() => {
+                    if (itemSearchOpen) setItemQuery("");
+                    setItemSearchOpen(!itemSearchOpen);
+                    setBatchRenameOpen(false);
+                  }}
+                />
+              )}
+              <AnchoredMenu
+                trigger={<MoreActionsIcon />}
+                triggerProps={{
+                  className: styles.menuIconButton,
+                  "aria-label": "Item actions",
+                }}
+                tooltip="Item actions"
+                label="Count item actions"
+                placement="bottom-end"
+                items={[
+                  ...(onRenameCountItems
+                    ? [
+                        {
+                          id: "rename-sequence",
+                          label: "Rename sequence…",
+                          disabled: assignmentDisabled,
+                          onSelect: () => {
+                            setItemQuery("");
+                            setItemSearchOpen(false);
+                            setBatchRenameOpen(true);
+                          },
+                        },
+                      ]
+                    : []),
+                  {
+                    id: "copy-list",
+                    label: "Copy list",
+                    onSelect: () => {
+                      const text = measurement.points
+                        .map((_, index) => `#${index + 1} ${countItemLabel(measurement, index)}`)
+                        .join("\n");
+                      copyText(text);
+                    },
+                  },
+                ]}
+              />
+              {onAddCountItems && (
+                <IconButton
+                  quiet
+                  icon={<PlusIcon />}
+                  aria-label="Add items"
+                  tooltip="Add items"
+                  disabled={assignmentDisabled || Boolean(addCountItemsDisabledReason)}
+                  disabledReason={addCountItemsDisabledReason}
+                  onClick={onAddCountItems}
+                />
+              )}
+            </div>
+          )}
         </div>
 
         {heroStats.length > 0 && (
@@ -785,73 +841,6 @@ export function MeasurementDetails({
 
           {showItems && onRemoveCountItem && (
             <>
-              <div className={styles.sectionHeader}>
-                <h3>Items</h3>
-                <div className={styles.sectionActions}>
-                  {measurement.points.length > 10 && (
-                    <IconButton
-                      quiet
-                      icon={<SearchIcon />}
-                      aria-label="Search items"
-                      tooltip="Search items"
-                      pressed={itemSearchOpen}
-                      onClick={() => {
-                        if (itemSearchOpen) setItemQuery("");
-                        setItemSearchOpen(!itemSearchOpen);
-                        setBatchRenameOpen(false);
-                      }}
-                    />
-                  )}
-                  <AnchoredMenu
-                    trigger={<MoreActionsIcon />}
-                    triggerProps={{
-                      className: styles.menuIconButton,
-                      "aria-label": "Item actions",
-                    }}
-                    tooltip="Item actions"
-                    label="Count item actions"
-                    placement="bottom-end"
-                    items={[
-                      ...(onRenameCountItems
-                        ? [
-                            {
-                              id: "rename-sequence",
-                              label: "Rename sequence…",
-                              disabled: assignmentDisabled,
-                              onSelect: () => {
-                                setItemQuery("");
-                                setItemSearchOpen(false);
-                                setBatchRenameOpen(true);
-                              },
-                            },
-                          ]
-                        : []),
-                      {
-                        id: "copy-list",
-                        label: "Copy list",
-                        onSelect: () => {
-                          const text = measurement.points
-                            .map((_, index) => `#${index + 1} ${countItemLabel(measurement, index)}`)
-                            .join("\n");
-                          copyText(text);
-                        },
-                      },
-                    ]}
-                  />
-                  {onAddCountItems && (
-                    <IconButton
-                      quiet
-                      icon={<PlusIcon />}
-                      aria-label="Add items"
-                      tooltip="Add items"
-                      disabled={assignmentDisabled || Boolean(addCountItemsDisabledReason)}
-                      disabledReason={addCountItemsDisabledReason}
-                      onClick={onAddCountItems}
-                    />
-                  )}
-                </div>
-              </div>
-
               {itemSearchOpen && (
                 <div className={styles.inlineToolbar}>
                   <Input
@@ -977,7 +966,7 @@ export function MeasurementDetails({
                           <AnchoredMenu
                             trigger={<MoveToIcon />}
                             triggerProps={{
-                              className: styles.itemMove,
+                              className: styles.menuIconButton,
                               "aria-label": `Move item ${index + 1} to another count`,
                               disabled: assignmentDisabled || otherCounts.length === 0,
                               title:
