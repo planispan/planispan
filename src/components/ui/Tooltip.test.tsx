@@ -189,11 +189,38 @@ describe("Tooltip delay preference", () => {
     );
   }
 
+  it("ignores brief hovers and waits the full default delay on re-entry", () => {
+    renderDefaultDelay();
+    const button = container.querySelector("button")!;
+    const hover = () => {
+      act(() => {
+        button.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
+      });
+    };
+
+    hover();
+    act(() => vi.advanceTimersByTime(500));
+    expect(tooltip()).toBeNull();
+    act(() => {
+      button.dispatchEvent(
+        new MouseEvent("mouseout", { bubbles: true, relatedTarget: document.body }),
+      );
+    });
+    act(() => vi.advanceTimersByTime(300));
+    expect(tooltip()).toBeNull();
+
+    hover();
+    act(() => vi.advanceTimersByTime(699));
+    expect(tooltip()).toBeNull();
+    act(() => vi.advanceTimersByTime(1));
+    expect(tooltip()).not.toBeNull();
+  });
+
   it.each([
     ["instant", 0],
     ["fast", 150],
-    ["normal", 300],
-    ["slow", 600],
+    ["normal", 700],
+    ["slow", 1000],
   ] as const)("waits %s (%i ms) when the caller sets no delay", (preference, ms) => {
     setAppPreference("tooltipDelay", preference);
     renderDefaultDelay();
