@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { useNumberFormatKey } from "../../utils/appPreferences";
+import { useAppPreferences, useNumberFormatKey } from "../../utils/appPreferences";
 import {
   AnchoredMenu,
   ArrowLeftIcon,
@@ -11,34 +11,73 @@ import {
   MoveToIcon,
   PencilIcon,
   PlusIcon,
-  SaveIcon,
-  Textarea,
+  PropertiesIcon,
+  SearchIcon,
   TrashIcon,
 } from "../../components/ui";
+import { Textarea } from "../../components/ui/Textarea";
 import type {
   AreaDisplay,
   AreaMeasurementType,
   ClassificationCatalog,
+  ClassificationValueRates,
   Measurement,
   MeasurementDecimalPlaces,
   MeasurementDisplayUnit,
+  MeasurementStrokeStyle,
   PageState,
 } from "../../types/domain";
 import { getMeasurementCalibration, isCloudMeasured } from "../../utils/calibration";
 import { countItemLabel, countItemName } from "../../utils/countItems";
-import { formatAreaValue } from "../../utils/format";
-import { cutoutResultsMm, isAreaMeasurement, measurementPathSpecs } from "../../utils/geometry";
-import { ClassificationAssignment } from "../classification/ClassificationAssignment";
+import { formatAreaValue, formatLinearValue } from "../../utils/format";
+import {
+  cutoutResultsMm,
+  isAreaMeasurement,
+  outerSegmentCount,
+  measurementPathSpecs,
+  measurementResultsMm,
+} from "../../utils/geometry";
+import {
+  collectProjectColors,
+  findAutoColorDimension,
+  isHexColor,
+  resolveMeasurementColor,
+  resolveMeasurementColorSource,
+  resolveMeasurementFillOpacity,
+  resolveMeasurementStrokeStyle,
+} from "../../utils/measurementStyle";
+import { effectivePageLabel } from "../../utils/pageLabels";
 import { scaleDisplayMetadata } from "../viewer/scaleDisplay";
+import { ToolIcon } from "../viewer/ToolIcon";
 import { setFocusedCountItem, setSelectedCountItem, useSelectedCountItem } from "./countItemFocus";
-import { createMeasurementViewModel } from "./measurementViewModels";
+import {
+  setHoveredCutout,
+  setHoveredSegment,
+  setMeasurementColorPreview,
+  setMeasurementFillOpacityPreview,
+} from "./measurementFocus";
+import {
+  computeGeometryBreakdown,
+  computeMeasurementDerivedEntries,
+} from "./measurementGeometryDetails";
+import { MeasurementPropertiesDialog } from "./MeasurementPropertiesDialog";
+import { MeasurementSilhouette } from "./MeasurementSilhouette";
+import { VisibilityIcon } from "./VisibilityIcon";
 import type { WorkspaceModule } from "../../app/workspaceState";
 import { workspaceModuleLabel } from "../../app/WorkspacePanel";
-import { CloudColorPicker } from "./CloudColorPicker";
 import styles from "./MeasurementDetails.module.css";
+
+export interface MeasurementStylePatch {
+  color?: string | null;
+  fillOpacity?: number | null;
+  strokeStyle?: MeasurementStrokeStyle | null;
+}
 
 export interface MeasurementDetailsProps {
   page: PageState;
+  pages?: Readonly<Record<number, PageState>>;
+  pageLabelOverrides?: Readonly<Record<number, string>>;
+  sourcePageLabels?: readonly string[] | null;
   measurement: Measurement;
   displayUnit: MeasurementDisplayUnit;
   areaDisplay: AreaDisplay;
@@ -46,20 +85,26 @@ export interface MeasurementDetailsProps {
   measureClouds?: boolean;
   measurementDecimalPlaces: MeasurementDecimalPlaces;
   catalog: ClassificationCatalog;
+  rates?: readonly ClassificationValueRates[];
+  currency?: string | null;
+  colorClassificationDimensionId?: string | null;
   returnModule: WorkspaceModule;
   assignmentDisabled?: boolean;
   onBack: () => void;
+  onToggleVisibility?: () => void;
   onSaveNote: (note: string) => void;
-  /** Present only where cloud colors can be edited. */
-  onChangeColor?: (color: string) => void;
-  onResetLabelPosition?: () => void;
-  onAssignClassification: (
-    measurementId: string,
-    dimensionId: string,
-    valueId: string | null,
+  onAssignCalibration?: (calibrationId: string) => void;
+  onChangeColor?: (color: string | null) => void;
+  onChangeFillOpacity?: (fillOpacity: number | null) => void;
+  onChangeStrokeStyle?: (strokeStyle: MeasurementStrokeStyle | null) => void;
+  onApplyStyleBulk?: (
+    scope: "type" | "page" | "classification",
+    style: MeasurementStylePatch,
   ) => void;
+  onResetLabelPosition?: () => void;
   onRemoveCountItem?: (index: number) => void;
   onRenameCountItem?: (index: number, name: string) => void;
+  onRenameCountItems?: (names: readonly string[]) => void;
   onMoveCountItem?: (index: number, targetId: string) => void;
   onAddCountItems?: () => void;
   addCountItemsDisabledReason?: string;
@@ -70,6 +115,22 @@ export interface MeasurementDetailsProps {
 }
 
 const COUNT_ITEMS_PER_PAGE = 50;
+const NOTE_AUTOSAVE_DEBOUNCE_MS = 350;
+const CUTOUT_SHAPES: readonly { type: AreaMeasurementType; label: string }[] = [
+  { type: "polygon", label: "Polygon" },
+  { type: "rectangle", label: "Rectangle" },
+  { type: "ellipse", label: "Ellipse" },
+];
+
+function MoreActionsIcon() {
+  return (
+    <svg viewBox="0 0 20 20" aria-hidden="true" focusable="false">
+      <circle cx="4" cy="10" r="1.25" fill="currentColor" stroke="none" />
+      <circle cx="10" cy="10" r="1.25" fill="currentColor" stroke="none" />
+      <circle cx="16" cy="10" r="1.25" fill="currentColor" stroke="none" />
+    </svg>
+  );
+}
 
 function CountItemNameEditor({
   index,
@@ -127,21 +188,32 @@ function CountItemNameEditor({
 
 export function MeasurementDetails({
   page,
+  pages,
+  pageLabelOverrides,
+  sourcePageLabels = null,
   measurement,
   displayUnit,
   areaDisplay,
   measureClouds = false,
   measurementDecimalPlaces,
   catalog,
+  rates,
+  currency = null,
+  colorClassificationDimensionId = null,
   returnModule,
   assignmentDisabled = false,
   onBack,
+  onToggleVisibility,
   onSaveNote,
+  onAssignCalibration,
   onChangeColor,
+  onChangeFillOpacity,
+  onChangeStrokeStyle,
+  onApplyStyleBulk,
   onResetLabelPosition,
-  onAssignClassification,
   onRemoveCountItem,
   onRenameCountItem,
+  onRenameCountItems,
   onMoveCountItem,
   onAddCountItems,
   addCountItemsDisabledReason,
@@ -150,7 +222,11 @@ export function MeasurementDetails({
   onRemovePolygonCutout,
   onDelete,
 }: MeasurementDetailsProps) {
-  useNumberFormatKey(); // re-render when separators change
+  useNumberFormatKey();
+  const { defaultMeasurementColor, defaultCloudColor } = useAppPreferences();
+  const [propertiesOpen, setPropertiesOpen] = useState(false);
+
+  // ---- Bulletproof autosave-only Note ----
   const savedNote = measurement.note ?? "";
   const [note, setNote] = useState(savedNote);
   const [noteSource, setNoteSource] = useState({ id: measurement.id, note: savedNote });
@@ -158,20 +234,102 @@ export function MeasurementDetails({
     setNoteSource({ id: measurement.id, note: savedNote });
     setNote(savedNote);
   }
-  const viewModel = createMeasurementViewModel(
-    page,
-    measurement,
-    displayUnit,
-    true,
-    measurementDecimalPlaces,
-    areaDisplay,
-    undefined,
-    measureClouds,
+  const latestNoteRef = useRef({
+    id: measurement.id,
+    note,
+    savedNote,
+    onSaveNote,
+  });
+  const noteTimerRef = useRef<number | null>(null);
+  const lastFlushedRef = useRef<{ id: string; text: string } | null>(null);
+
+  useLayoutEffect(() => {
+    latestNoteRef.current = { id: measurement.id, note, savedNote, onSaveNote };
+    if (
+      lastFlushedRef.current?.id === measurement.id &&
+      lastFlushedRef.current.text === savedNote
+    ) {
+      lastFlushedRef.current = null;
+    }
+  });
+
+  function flushNoteNow() {
+    if (noteTimerRef.current !== null) {
+      window.clearTimeout(noteTimerRef.current);
+      noteTimerRef.current = null;
+    }
+    const current = latestNoteRef.current;
+    const trimmed = current.note.trim();
+    if (trimmed === current.savedNote) return;
+    if (lastFlushedRef.current?.id === current.id && lastFlushedRef.current.text === trimmed) {
+      return;
+    }
+    lastFlushedRef.current = { id: current.id, text: trimmed };
+    current.onSaveNote(current.note);
+  }
+
+  useLayoutEffect(() => {
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "hidden") flushNoteNow();
+    };
+    const handleBeforeUnload = () => {
+      flushNoteNow();
+    };
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+    window.addEventListener("beforeunload", handleBeforeUnload);
+    return () => {
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+      window.removeEventListener("beforeunload", handleBeforeUnload);
+      flushNoteNow();
+    };
+  }, [measurement.id]);
+
+  const noteDirty = note.trim() !== savedNote;
+  const noteStatusText = noteDirty ? "Saving…" : savedNote ? "Saved" : "";
+
+  // ---- Color / style resolution ----
+  const autoColorDimension = useMemo(
+    () => findAutoColorDimension(catalog, colorClassificationDimensionId),
+    [catalog, colorClassificationDimensionId],
   );
+  const colorOptions = useMemo(
+    () => ({ autoColorDimension, defaultMeasurementColor, defaultCloudColor }),
+    [autoColorDimension, defaultMeasurementColor, defaultCloudColor],
+  );
+  const resolvedColor = resolveMeasurementColor(measurement, colorOptions);
+  const colorSource = resolveMeasurementColorSource(measurement, colorOptions);
+  const hasCustomColor = isHexColor(measurement.color);
+  const isClosed = measurementPathSpecs[measurement.type].closed;
+  const resolvedFillOpacity = resolveMeasurementFillOpacity(measurement);
+  const hasCustomOpacity = measurement.fillOpacity !== undefined;
+  const resolvedStrokeStyle = resolveMeasurementStrokeStyle(measurement);
+  const hasCustomStrokeStyle = measurement.strokeStyle !== undefined;
+  const projectColors = useMemo(
+    () =>
+      propertiesOpen ? collectProjectColors(pages ?? { [page.pageNumber]: page }, catalog) : [],
+    [catalog, page, pages, propertiesOpen],
+  );
+
+  // Clear live previews and close Properties dialog when switching measurements or unmounting.
+  const [prevMeasurementId, setPrevMeasurementId] = useState(measurement.id);
+  if (prevMeasurementId !== measurement.id) {
+    setPrevMeasurementId(measurement.id);
+    setPropertiesOpen(false);
+  }
+  useEffect(() => {
+    return () => {
+      setMeasurementColorPreview(null);
+      setMeasurementFillOpacityPreview(null);
+      setHoveredCutout(null);
+      setHoveredSegment(null);
+    };
+  }, [measurement.id]);
+
+  // ---- Calibration & results (computed directly, no `.split(" · ")`) ----
   const calibration = getMeasurementCalibration(page, measurement);
-  // A cloud without a measuring scale is markup: no result card, and having no scale is normal.
   const unmeasuredCloud =
     measurement.type === "cloud" && !isCloudMeasured(measurement, calibration, measureClouds);
+  const scaleUnavailable = measurement.type !== "count" && !unmeasuredCloud && !calibration;
   const scaleMetadata = calibration ? scaleDisplayMetadata(calibration) : null;
   const scaleLabel =
     calibration && scaleMetadata
@@ -179,9 +337,123 @@ export function MeasurementDetails({
       : measurement.type === "cloud"
         ? "None"
         : "Scale unavailable";
-  const [perimeterResult, areaResult] = viewModel.valueLabel.split(" · ");
-  const polygonResults =
-    measurementPathSpecs[measurement.type].closed && perimeterResult && areaResult;
+  const pageLabelText =
+    effectivePageLabel(page.pageNumber, pageLabelOverrides ?? {}, sourcePageLabels) ||
+    String(page.pageNumber);
+  const resultsMm = useMemo(
+    () =>
+      measurement.type === "count" || unmeasuredCloud || !calibration
+        ? { lengthMm: null, perimeterMm: null, areaMm2: null }
+        : measurementResultsMm(measurement, calibration),
+    [calibration, measurement, unmeasuredCloud],
+  );
+  const geometry = useMemo(
+    () => computeGeometryBreakdown(measurement, unmeasuredCloud ? null : calibration),
+    [calibration, measurement, unmeasuredCloud],
+  );
+  const derivedEntries = useMemo(
+    () =>
+      computeMeasurementDerivedEntries(
+        measurement,
+        unmeasuredCloud ? null : calibration,
+        catalog,
+        rates,
+      ),
+    [calibration, catalog, measurement, rates, unmeasuredCloud],
+  );
+  const typeLabel = measurementPathSpecs[measurement.type].label;
+
+  const formattedArea =
+    resultsMm.areaMm2 !== null
+      ? formatAreaValue(resultsMm.areaMm2, displayUnit, areaDisplay, measurementDecimalPlaces)
+      : null;
+  const formattedPerimeter =
+    resultsMm.perimeterMm !== null
+      ? formatLinearValue(resultsMm.perimeterMm, displayUnit, measurementDecimalPlaces)
+      : null;
+  const formattedLength =
+    resultsMm.lengthMm !== null
+      ? formatLinearValue(resultsMm.lengthMm, displayUnit, measurementDecimalPlaces)
+      : null;
+
+  const formattedValue =
+    measurement.type === "count"
+      ? `${measurement.points.length} ${measurement.points.length === 1 ? "item" : "items"}`
+      : (formattedArea ?? formattedLength ?? formattedPerimeter ?? "");
+
+  const [copyStatus, setCopyStatus] = useState("");
+  const copyTimerRef = useRef<number | null>(null);
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+    };
+  }, []);
+  async function copyText(text: string) {
+    if (!text) return;
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopyStatus("Copied");
+    } catch {
+      setCopyStatus("Copy failed");
+    }
+    if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+    copyTimerRef.current = window.setTimeout(() => setCopyStatus(""), 1600);
+  }
+
+  // Compact secondary stat strip inside the hero band.
+  const heroStats: Array<{ label: string; value: string }> = [];
+  if (geometry.line) {
+    heroStats.push(
+      {
+        label: "ΔX",
+        value: formatLinearValue(geometry.line.dxMm, displayUnit, measurementDecimalPlaces),
+      },
+      {
+        label: "ΔY",
+        value: formatLinearValue(geometry.line.dyMm, displayUnit, measurementDecimalPlaces),
+      },
+      { label: "Angle", value: `${geometry.line.angleDeg.toFixed(1)}°` },
+    );
+  } else if (measurement.type === "polyline" && geometry.segments.length > 0) {
+    if (geometry.longestMm !== undefined) {
+      heroStats.push({
+        label: "Longest",
+        value: formatLinearValue(geometry.longestMm, displayUnit, measurementDecimalPlaces),
+      });
+    }
+    if (geometry.averageMm !== undefined) {
+      heroStats.push({
+        label: "Average",
+        value: formatLinearValue(geometry.averageMm, displayUnit, measurementDecimalPlaces),
+      });
+    }
+  } else if (measurement.type !== "count" && !unmeasuredCloud && !scaleUnavailable) {
+    if (formattedPerimeter) heroStats.push({ label: "Perimeter", value: formattedPerimeter });
+    if (geometry.boundsMm) {
+      heroStats.push({
+        label: measurement.type === "ellipse" ? "Axes" : "Size",
+        value: `${formatLinearValue(geometry.boundsMm.widthMm, displayUnit, measurementDecimalPlaces)} × ${formatLinearValue(geometry.boundsMm.heightMm, displayUnit, measurementDecimalPlaces)}`,
+      });
+    }
+  }
+
+  const heroPrimaryLabel = unmeasuredCloud
+    ? "Markup"
+    : scaleUnavailable
+      ? "Status"
+      : formattedArea
+        ? geometry.cutoutSummary
+          ? "Net area"
+          : "Area"
+        : "Length";
+
+  const heroPrimaryValue = unmeasuredCloud
+    ? "Not measured"
+    : scaleUnavailable
+      ? "Scale unavailable"
+      : formattedValue;
+
+  // ---- Items state (search, batch rename, pagination, focus) ----
   const otherCounts = useMemo(
     () =>
       page.measurements.filter(
@@ -192,14 +464,35 @@ export function MeasurementDetails({
   const selectedItem = useSelectedCountItem();
   const selectedItemIndex =
     selectedItem?.measurementId === measurement.id ? selectedItem.index : -1;
-  const selectedPage = Math.max(0, Math.floor(selectedItemIndex / COUNT_ITEMS_PER_PAGE));
+  const [itemSearchOpen, setItemSearchOpen] = useState(false);
+  const [itemQuery, setItemQuery] = useState("");
+  const [batchRenameOpen, setBatchRenameOpen] = useState(false);
+  const [batchPrefix, setBatchPrefix] = useState("Item ");
+  const [batchStart, setBatchStart] = useState("1");
+
+  const filteredItemIndices = useMemo(() => {
+    const all = measurement.points.map((_, index) => index);
+    if (measurement.type !== "count") return all;
+    const term = itemQuery.trim().toLowerCase();
+    if (!term) return all;
+    return all.filter((index) => {
+      const label = countItemLabel(measurement, index).toLowerCase();
+      return label.includes(term) || `#${index + 1}`.includes(term);
+    });
+  }, [itemQuery, measurement]);
+
+  const selectedPos = selectedItemIndex >= 0 ? filteredItemIndices.indexOf(selectedItemIndex) : -1;
+  const selectedPage = Math.max(0, Math.floor(Math.max(0, selectedPos) / COUNT_ITEMS_PER_PAGE));
   const [itemPage, setItemPage] = useState(selectedPage);
   const [previousItem, setPreviousItem] = useState(selectedItemIndex);
   if (previousItem !== selectedItemIndex) {
     setPreviousItem(selectedItemIndex);
-    if (selectedItemIndex >= 0) setItemPage(selectedPage);
+    if (selectedItemIndex >= 0 && selectedPos >= 0) setItemPage(selectedPage);
   }
-  const lastItemPage = Math.max(0, Math.ceil(measurement.points.length / COUNT_ITEMS_PER_PAGE) - 1);
+  const lastItemPage = Math.max(
+    0,
+    Math.ceil(filteredItemIndices.length / COUNT_ITEMS_PER_PAGE) - 1,
+  );
   const visibleItemPage = Math.min(itemPage, lastItemPage);
   if (itemPage !== visibleItemPage) setItemPage(visibleItemPage);
   const itemsStart = visibleItemPage * COUNT_ITEMS_PER_PAGE;
@@ -208,8 +501,6 @@ export function MeasurementDetails({
   const renameFocusIndexRef = useRef<number | null>(null);
   const [hoveredItem, setHoveredItem] = useState<number | null>(null);
   const [focusedItem, setFocusedItem] = useState<number | null>(null);
-  // Switching to another measurement drops the item page, rename draft and focus of the old one,
-  // so a pending editor cannot commit its draft onto the new measurement.
   const [itemsMeasurementId, setItemsMeasurementId] = useState(measurement.id);
   if (itemsMeasurementId !== measurement.id) {
     setItemsMeasurementId(measurement.id);
@@ -217,12 +508,13 @@ export function MeasurementDetails({
     setRenamingItem(null);
     setHoveredItem(null);
     setFocusedItem(null);
+    setItemSearchOpen(false);
+    setItemQuery("");
+    setBatchRenameOpen(false);
   }
-  // Runs before the rename-focus effect below, so a pending focus of the old measurement is dropped.
   useLayoutEffect(() => {
     renameFocusIndexRef.current = null;
   }, [measurement.id]);
-  // The row being renamed wins, then the hovered one, then the one holding keyboard focus.
   const activeItem = renamingItem ?? hoveredItem ?? focusedItem;
   const activeItemOnPage = measurement.type === "count" ? activeItem : null;
   useLayoutEffect(() => {
@@ -253,106 +545,253 @@ export function MeasurementDetails({
     if (itemsListRef.current) itemsListRef.current.scrollTop = 0;
   }
 
+  const canReassignScale =
+    Boolean(onAssignCalibration) &&
+    measurement.type !== "count" &&
+    page.calibrations.length >= 2 &&
+    !assignmentDisabled;
+
+  const showItems = measurement.type === "count" && Boolean(onRemoveCountItem);
+  const segmentCount = outerSegmentCount(measurement);
+  const showSegments = segmentCount > 0;
+  const showCutouts = isAreaMeasurement(measurement);
+  const cutoutActions = isAreaMeasurement(measurement) && onStartPolygonCutout && (
+    <div className={styles.sectionActions}>
+      <AnchoredMenu
+        trigger={<PlusIcon />}
+        triggerProps={{
+          className: styles.menuIconButton,
+          "aria-label": "Subtract area",
+          disabled: assignmentDisabled || Boolean(polygonCutoutDisabledReason),
+          title: polygonCutoutDisabledReason,
+        }}
+        tooltip="Subtract area"
+        label="Choose cutout shape"
+        placement="bottom-end"
+        items={CUTOUT_SHAPES.map(({ type, label }) => ({
+          id: type,
+          label,
+          onSelect: () => onStartPolygonCutout(type),
+        }))}
+      />
+    </div>
+  );
+  const hasMiddleList = showCutouts || showItems || showSegments;
+  const emptyCutouts = showCutouts && !showSegments && !measurement.cutouts?.length;
+
   return (
     <section className={styles.details} aria-label={`Details for ${measurement.name}`}>
-      <div className={styles.scrollArea}>
-        <div className={styles.header}>
+      <header className={styles.header}>
+        <IconButton
+          quiet
+          icon={<ArrowLeftIcon />}
+          aria-label={`Back to ${workspaceModuleLabel(returnModule).toLowerCase()}`}
+          tooltip={`Back to ${workspaceModuleLabel(returnModule).toLowerCase()}`}
+          data-measurement-details-back
+          onClick={() => {
+            flushNoteNow();
+            onBack();
+          }}
+        />
+        <h2 className={styles.name} title={measurement.name}>
+          {measurement.name}
+        </h2>
+        <div className={styles.headerActions}>
+          {onToggleVisibility && (
+            <IconButton
+              quiet
+              icon={<VisibilityIcon state={measurement.visible ? "visible" : "hidden"} />}
+              aria-label={`${measurement.visible ? "Hide" : "Show"} ${measurement.name}`}
+              tooltip={measurement.visible ? "Hide measurement" : "Show measurement"}
+              pressed={!measurement.visible}
+              onClick={onToggleVisibility}
+            />
+          )}
           <IconButton
-            icon={<ArrowLeftIcon />}
-            aria-label={`Back to ${workspaceModuleLabel(returnModule).toLowerCase()}`}
-            tooltip={`Back to ${workspaceModuleLabel(returnModule).toLowerCase()}`}
-            data-measurement-details-back
-            onClick={onBack}
+            quiet
+            icon={<PropertiesIcon />}
+            aria-label={`Properties for ${measurement.name}`}
+            tooltip="Properties"
+            pressed={propertiesOpen}
+            onClick={() => {
+              flushNoteNow();
+              setPropertiesOpen(true);
+            }}
           />
-          <h2 className={styles.name} title={measurement.name}>
-            {measurement.name}
-          </h2>
         </div>
+      </header>
 
-        {!unmeasuredCloud && (
-          <div className={styles.summary} data-measurement-summary>
-            <span className={styles.result}>
-              {polygonResults ? (
-                <>
-                  <span>{areaResult}</span>
-                  <span>{perimeterResult}</span>
-                </>
-              ) : (
-                viewModel.valueLabel
-              )}
-            </span>
-          </div>
-        )}
-
-        <dl className={styles.properties} aria-label="Measurement properties">
-          <div className={styles.cell}>
-            <dt>Type</dt>
-            <dd>{viewModel.typeLabel}</dd>
-          </div>
-          {measurement.type !== "count" && (calibration || measurement.type !== "cloud") && (
-            <div className={styles.cell}>
-              <dt>Mode</dt>
-              <dd>{scaleMetadata?.modeLabel ?? "Unavailable"}</dd>
+      <section className={styles.hero} aria-label="Measurement summary" data-measurement-summary>
+        <MeasurementSilhouette
+          variant="panel"
+          measurement={measurement}
+          color={resolvedColor}
+          fillOpacity={resolvedFillOpacity}
+          strokeStyle={resolvedStrokeStyle}
+        />
+        <div className={styles.metrics} data-stats={heroStats.length}>
+          <div className={styles.heroPrimary} data-count={showItems}>
+            {measurement.type !== "count" && (
+              <span className={scaleUnavailable ? styles.heroLabelWarning : styles.heroLabel}>
+                {heroPrimaryLabel}
+              </span>
+            )}
+            {copyStatus && (
+              <span
+                className={styles.copyStatus}
+                data-error={copyStatus === "Copy failed"}
+                role="status"
+              >
+                {copyStatus}
+              </span>
+            )}
+            <div className={styles.heroValueRow}>
+              <span
+                title={heroPrimaryValue}
+                className={[
+                  styles.heroValue,
+                  unmeasuredCloud ? styles.heroValueMuted : "",
+                  scaleUnavailable ? styles.heroValueWarning : "",
+                ]
+                  .filter(Boolean)
+                  .join(" ")}
+              >
+                {heroPrimaryValue}
+              </span>
             </div>
-          )}
-          <div className={styles.cell}>
-            <dt>Page</dt>
-            <dd>{page.pageNumber}</dd>
-          </div>
-          {measurement.type !== "count" && (
-            <div className={[styles.cell, styles.wideCell].join(" ")}>
-              <dt>Scale</dt>
-              <dd title={calibration ? scaleLabel : undefined}>{scaleLabel}</dd>
-            </div>
-          )}
-          {measurement.type === "cloud" && onChangeColor && (
-            <div className={[styles.cell, styles.wideCell, styles.colorCell].join(" ")}>
-              <dt>Color</dt>
-              <dd>
-                <CloudColorPicker
-                  color={measurement.color}
-                  disabled={assignmentDisabled}
-                  onChange={onChangeColor}
-                />
-              </dd>
-            </div>
-          )}
-          {measurement.labelOffset && onResetLabelPosition && (
-            <div className={[styles.cell, styles.wideCell].join(" ")}>
-              <dt>Label</dt>
-              <dd>
-                <Button
-                  variant="ghost"
-                  size="compact"
-                  disabled={assignmentDisabled}
-                  onClick={onResetLabelPosition}
-                >
-                  Reset label position
-                </Button>
-              </dd>
-            </div>
-          )}
-        </dl>
-
-        {isAreaMeasurement(measurement) &&
-          (onStartPolygonCutout || measurement.cutouts?.length) && (
-            <section className={styles.section} aria-label="Area cutouts">
-              <div className={styles.itemsHeader}>
-                <h3>Cutouts</h3>
-                {onStartPolygonCutout && (
+            {showItems && (
+              <div className={styles.sectionActions}>
+                {measurement.points.length > 10 && (
                   <IconButton
+                    quiet
+                    icon={<SearchIcon />}
+                    aria-label="Search items"
+                    tooltip="Search items"
+                    pressed={itemSearchOpen}
+                    onClick={() => {
+                      if (itemSearchOpen) setItemQuery("");
+                      setItemSearchOpen(!itemSearchOpen);
+                      setBatchRenameOpen(false);
+                    }}
+                  />
+                )}
+                <AnchoredMenu
+                  trigger={<MoreActionsIcon />}
+                  triggerProps={{
+                    className: styles.menuIconButton,
+                    "aria-label": "Item actions",
+                  }}
+                  tooltip="Item actions"
+                  label="Count item actions"
+                  placement="bottom-end"
+                  items={[
+                    ...(onRenameCountItems
+                      ? [
+                          {
+                            id: "rename-sequence",
+                            label: "Rename sequence…",
+                            disabled: assignmentDisabled,
+                            onSelect: () => {
+                              setItemQuery("");
+                              setItemSearchOpen(false);
+                              setBatchRenameOpen(true);
+                            },
+                          },
+                        ]
+                      : []),
+                    {
+                      id: "copy-list",
+                      label: "Copy list",
+                      onSelect: () => {
+                        const text = measurement.points
+                          .map((_, index) => `#${index + 1} ${countItemLabel(measurement, index)}`)
+                          .join("\n");
+                        copyText(text);
+                      },
+                    },
+                  ]}
+                />
+                {onAddCountItems && (
+                  <IconButton
+                    quiet
                     icon={<PlusIcon />}
-                    aria-label="Subtract area"
-                    tooltip="Subtract area"
-                    disabled={assignmentDisabled || Boolean(polygonCutoutDisabledReason)}
-                    disabledReason={polygonCutoutDisabledReason}
-                    onClick={() => onStartPolygonCutout()}
+                    aria-label="Add items"
+                    tooltip="Add items"
+                    disabled={assignmentDisabled || Boolean(addCountItemsDisabledReason)}
+                    disabledReason={addCountItemsDisabledReason}
+                    onClick={onAddCountItems}
                   />
                 )}
               </div>
-              {measurement.cutouts?.length ? (
+            )}
+          </div>
+
+          {heroStats.length > 0 && (
+            <dl className={styles.statsStrip}>
+              {heroStats.map((stat) => (
+                <div key={stat.label} className={styles.statItem}>
+                  <dt>{stat.label}</dt>
+                  <dd title={stat.value}>{stat.value}</dd>
+                </div>
+              ))}
+            </dl>
+          )}
+        </div>
+
+        {geometry.cutoutSummary && (
+          <div className={styles.ratioWrap}>
+            <div className={styles.ratioLabels}>
+              <span>
+                Gross{" "}
+                {formatAreaValue(
+                  geometry.cutoutSummary.grossAreaMm2,
+                  displayUnit,
+                  areaDisplay,
+                  measurementDecimalPlaces,
+                )}
+              </span>
+              <span>
+                −
+                {formatAreaValue(
+                  geometry.cutoutSummary.cutoutAreaMm2,
+                  displayUnit,
+                  areaDisplay,
+                  measurementDecimalPlaces,
+                )}{" "}
+                ({geometry.cutoutSummary.cutoutPercent.toFixed(1)}%)
+              </span>
+            </div>
+            <div className={styles.ratioTrack} aria-hidden="true">
+              <span
+                className={styles.ratioNet}
+                style={{ width: `${Math.max(0, 100 - geometry.cutoutSummary.cutoutPercent)}%` }}
+              />
+              <span
+                className={styles.ratioCut}
+                style={{ width: `${geometry.cutoutSummary.cutoutPercent}%` }}
+              />
+            </div>
+          </div>
+        )}
+      </section>
+
+      {/* Middle Flexible Zone — only the active list scrolls */}
+      {hasMiddleList && (
+        <div className={styles.middle} data-empty={emptyCutouts}>
+          {showCutouts && (
+            <section className={styles.cutouts} aria-label="Cutouts">
+              <div className={styles.sectionHeader}>
+                <div className={styles.sectionTitleGroup}>
+                  <h3>Cutouts</h3>
+                  {Boolean(measurement.cutouts?.length) && (
+                    <span className={styles.sectionMeta}>{measurement.cutouts?.length}</span>
+                  )}
+                </div>
+                {cutoutActions}
+              </div>
+              {Boolean(measurement.cutouts?.length) && (
                 <ul className={styles.itemsList} aria-label={`Cutouts in ${measurement.name}`}>
-                  {measurement.cutouts.map((cutout, index) => {
+                  {measurement.cutouts?.map((cutout, index) => {
                     const holeArea = calibration
                       ? formatAreaValue(
                           cutoutResultsMm(cutout, calibration).areaMm2,
@@ -363,11 +802,27 @@ export function MeasurementDetails({
                       : null;
                     const shapeLabel = measurementPathSpecs[cutout.type].label;
                     return (
-                      <li className={styles.itemRow} key={index}>
-                        <span className={styles.itemName}>
-                          Cutout {index + 1} · {shapeLabel}
-                          {holeArea ? ` · −${holeArea}` : ""}
+                      <li
+                        className={styles.itemRow}
+                        key={index}
+                        onPointerEnter={() =>
+                          setHoveredCutout({ measurementId: measurement.id, index })
+                        }
+                        onPointerLeave={() => setHoveredCutout(null)}
+                        onFocus={() => setHoveredCutout({ measurementId: measurement.id, index })}
+                        onBlur={(event) => {
+                          if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+                            setHoveredCutout(null);
+                          }
+                        }}
+                      >
+                        <span className={styles.itemGlyph} aria-hidden="true">
+                          <ToolIcon name={cutout.type} />
                         </span>
+                        <span className={styles.itemName}>
+                          {shapeLabel} {index + 1}
+                        </span>
+                        {holeArea && <span className={styles.itemValue}>−{holeArea}</span>}
                         {onRemovePolygonCutout && (
                           <div className={styles.itemActions}>
                             <IconButton
@@ -386,37 +841,82 @@ export function MeasurementDetails({
                     );
                   })}
                 </ul>
-              ) : (
-                <p className={styles.emptyCutouts}>No cutouts</p>
               )}
             </section>
           )}
 
-        {measurement.type === "count" && onRemoveCountItem && (
-          <section className={styles.section} aria-label="Count items">
-            <div className={styles.itemsHeader}>
-              <h3>Items</h3>
-              {onAddCountItems && (
-                <IconButton
-                  icon={<PlusIcon />}
-                  aria-label="Add items"
-                  tooltip="Add items"
-                  disabled={assignmentDisabled || Boolean(addCountItemsDisabledReason)}
-                  disabledReason={addCountItemsDisabledReason}
-                  onClick={onAddCountItems}
-                />
+          {showItems && onRemoveCountItem && (
+            <>
+              {itemSearchOpen && (
+                <div className={styles.inlineToolbar}>
+                  <Input
+                    type="search"
+                    autoFocus
+                    aria-label="Filter count items"
+                    placeholder="Search items…"
+                    value={itemQuery}
+                    leading={<SearchIcon />}
+                    onClear={() => setItemQuery("")}
+                    onChange={(event) => {
+                      setItemQuery(event.target.value);
+                      setItemPage(0);
+                    }}
+                  />
+                </div>
               )}
-            </div>
-            <ul
-              ref={itemsListRef}
-              className={styles.itemsList}
-              aria-label={`Items in ${measurement.name}`}
-            >
-              {measurement.points
-                .slice(itemsStart, itemsStart + COUNT_ITEMS_PER_PAGE)
-                .map((_, localIndex) => {
-                  const index = itemsStart + localIndex;
-                  return (
+
+              {batchRenameOpen && onRenameCountItems && (
+                <form
+                  className={styles.batchForm}
+                  aria-label="Rename items in sequence"
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    const startNum = Math.max(0, Math.trunc(Number(batchStart || "1")));
+                    const names = measurement.points.map(
+                      (_, index) => `${batchPrefix}${startNum + index}`,
+                    );
+                    onRenameCountItems(names);
+                    setBatchRenameOpen(false);
+                  }}
+                >
+                  <div className={styles.batchInputs}>
+                    <Input
+                      aria-label="Sequence prefix"
+                      placeholder="Prefix (e.g. Door )"
+                      value={batchPrefix}
+                      onChange={(event) => setBatchPrefix(event.target.value)}
+                    />
+                    <Input
+                      type="number"
+                      aria-label="Start number"
+                      min={0}
+                      value={batchStart}
+                      onChange={(event) => setBatchStart(event.target.value)}
+                    />
+                  </div>
+                  <div className={styles.batchActions}>
+                    <Button
+                      size="compact"
+                      variant="ghost"
+                      onClick={() => setBatchRenameOpen(false)}
+                    >
+                      Cancel
+                    </Button>
+                    <Button type="submit" size="compact" variant="primary">
+                      Apply
+                    </Button>
+                  </div>
+                </form>
+              )}
+
+              <ul
+                ref={itemsListRef}
+                className={styles.itemsList}
+                aria-label={`Items in ${measurement.name}`}
+              >
+                {filteredItemIndices
+                  .slice(itemsStart, itemsStart + COUNT_ITEMS_PER_PAGE)
+                  .map((index) => (
                     <li
                       className={styles.itemRow}
                       key={index}
@@ -424,7 +924,6 @@ export function MeasurementDetails({
                       data-selected={selectedItemIndex === index ? "true" : undefined}
                       data-renaming={renamingItem === index ? "true" : undefined}
                       onClick={(event) => {
-                        // A click on the row (not on one of its buttons) picks the item, as its point does.
                         if ((event.target as HTMLElement).closest("button, input")) return;
                         setSelectedCountItem({ measurementId: measurement.id, index });
                       }}
@@ -437,6 +936,7 @@ export function MeasurementDetails({
                         }
                       }}
                     >
+                      <span className={styles.itemIndex}>#{index + 1}</span>
                       {renamingItem === index && onRenameCountItem ? (
                         <CountItemNameEditor
                           index={index}
@@ -472,7 +972,7 @@ export function MeasurementDetails({
                           <AnchoredMenu
                             trigger={<MoveToIcon />}
                             triggerProps={{
-                              className: styles.itemMove,
+                              className: styles.menuIconButton,
                               "aria-label": `Move item ${index + 1} to another count`,
                               disabled: assignmentDisabled || otherCounts.length === 0,
                               title:
@@ -527,79 +1027,182 @@ export function MeasurementDetails({
                         />
                       </div>
                     </li>
+                  ))}
+              </ul>
+              {filteredItemIndices.length > COUNT_ITEMS_PER_PAGE && (
+                <nav className={styles.itemsPagination} aria-label="Count items pagination">
+                  <IconButton
+                    quiet
+                    icon={<ChevronLeftIcon />}
+                    aria-label="Previous items"
+                    tooltip="Previous items"
+                    disabled={visibleItemPage === 0}
+                    onClick={() => changeItemPage(visibleItemPage - 1)}
+                  />
+                  <span role="status">
+                    {itemsStart + 1}–
+                    {Math.min(itemsStart + COUNT_ITEMS_PER_PAGE, filteredItemIndices.length)} of{" "}
+                    {filteredItemIndices.length}
+                  </span>
+                  <IconButton
+                    quiet
+                    icon={<ChevronRightIcon />}
+                    aria-label="Next items"
+                    tooltip="Next items"
+                    disabled={visibleItemPage === lastItemPage}
+                    onClick={() => changeItemPage(visibleItemPage + 1)}
+                  />
+                </nav>
+              )}
+            </>
+          )}
+
+          {showSegments && (
+            <section className={styles.segments} aria-label="Segments">
+              <div className={styles.sectionHeader}>
+                <div className={styles.sectionTitleGroup}>
+                  <h3>Segments</h3>
+                  <span className={styles.sectionMeta}>{segmentCount}</span>
+                </div>
+              </div>
+              {geometry.segments.length > 0 && (
+                <div className={styles.segmentColumns} aria-hidden="true">
+                  <span>#</span>
+                  <span>ΔX</span>
+                  <span>ΔY</span>
+                  <span>Length</span>
+                </div>
+              )}
+              <ul className={styles.itemsList} aria-label="Segments">
+                {Array.from({ length: segmentCount }, (_, index) => {
+                  const segment = geometry.segments[index];
+                  return (
+                    <li
+                      key={index}
+                      className={styles.segmentRow}
+                      onPointerEnter={() =>
+                        setHoveredSegment({ measurementId: measurement.id, index })
+                      }
+                      onPointerLeave={() => setHoveredSegment(null)}
+                    >
+                      <span className={styles.segmentIndex}>{index + 1}</span>
+                      {segment ? (
+                        <>
+                          <span className={styles.segmentDelta}>
+                            <span className={styles.metricLabel}>ΔX </span>
+                            {formatLinearValue(segment.dxMm, displayUnit, measurementDecimalPlaces)}
+                          </span>
+                          <span className={styles.segmentDelta}>
+                            <span className={styles.metricLabel}>ΔY </span>
+                            {formatLinearValue(segment.dyMm, displayUnit, measurementDecimalPlaces)}
+                          </span>
+                          <span className={styles.segmentLength}>
+                            <span className={styles.metricLabel}>Length </span>
+                            {formatLinearValue(
+                              segment.lengthMm,
+                              displayUnit,
+                              measurementDecimalPlaces,
+                            )}
+                          </span>
+                        </>
+                      ) : (
+                        <span className={styles.segmentVertices}>
+                          V{index + 1} → V{((index + 1) % measurement.points.length) + 1}
+                        </span>
+                      )}
+                    </li>
                   );
                 })}
-            </ul>
-            {measurement.points.length > COUNT_ITEMS_PER_PAGE && (
-              <nav className={styles.itemsPagination} aria-label="Count items pagination">
-                <IconButton
-                  icon={<ChevronLeftIcon />}
-                  aria-label="Previous items"
-                  tooltip="Previous items"
-                  disabled={visibleItemPage === 0}
-                  onClick={() => changeItemPage(visibleItemPage - 1)}
-                />
-                <span role="status">
-                  {itemsStart + 1}–
-                  {Math.min(itemsStart + COUNT_ITEMS_PER_PAGE, measurement.points.length)} of{" "}
-                  {measurement.points.length}
-                </span>
-                <IconButton
-                  icon={<ChevronRightIcon />}
-                  aria-label="Next items"
-                  tooltip="Next items"
-                  disabled={visibleItemPage === lastItemPage}
-                  onClick={() => changeItemPage(visibleItemPage + 1)}
-                />
-              </nav>
-            )}
-          </section>
-        )}
+              </ul>
+            </section>
+          )}
+        </div>
+      )}
 
-        <section className={styles.section} aria-label="Measurement note">
+      {/* Bottom Note section — autosave-only, zero dead rows */}
+      <section
+        className={[
+          styles.noteSection,
+          !hasMiddleList || emptyCutouts ? styles.noteSectionExpanded : "",
+        ]
+          .filter(Boolean)
+          .join(" ")}
+        aria-label="Measurement note"
+      >
+        <div className={styles.noteHeader}>
           <h3>Note</h3>
-          <form
-            id="measurement-note-form"
-            className={styles.noteForm}
-            onSubmit={(event) => {
+          <span className={styles.noteStatus} role="status">
+            {noteStatusText}
+          </span>
+        </div>
+        <Textarea
+          id="measurement-note"
+          aria-label="Note"
+          className={styles.noteTextarea}
+          placeholder="Add a note…"
+          value={note}
+          rows={hasMiddleList ? 3 : 5}
+          onChange={(event) => {
+            const nextValue = event.target.value;
+            setNote(nextValue);
+            latestNoteRef.current = {
+              id: measurement.id,
+              note: nextValue,
+              savedNote,
+              onSaveNote,
+            };
+            if (noteTimerRef.current !== null) window.clearTimeout(noteTimerRef.current);
+            noteTimerRef.current = window.setTimeout(() => {
+              noteTimerRef.current = null;
+              flushNoteNow();
+            }, NOTE_AUTOSAVE_DEBOUNCE_MS);
+          }}
+          onBlur={() => flushNoteNow()}
+          onKeyDown={(event) => {
+            if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
               event.preventDefault();
-              onSaveNote(note);
-            }}
-          >
-            <Textarea
-              id="measurement-note"
-              aria-label="Note"
-              value={note}
-              rows={4}
-              onChange={(event) => setNote(event.target.value)}
-            />
-          </form>
-          <div className={styles.noteActions}>
-            <IconButton
-              type="submit"
-              form="measurement-note-form"
-              tone="primary"
-              icon={<SaveIcon />}
-              aria-label="Save note"
-              tooltip="Save note"
-              // The saved note is trimmed, so spaces around it are not a change to save.
-              disabled={note.trim() === savedNote}
-            />
-          </div>
-        </section>
+              flushNoteNow();
+            }
+          }}
+        />
+      </section>
 
-        <section className={styles.section} aria-label="Measurement organization">
-          <h3>Organization</h3>
-          <ClassificationAssignment
-            measurementId={measurement.id}
-            appliedValueIds={measurement.classificationValueIds}
-            catalog={catalog}
-            onAssign={onAssignClassification}
-            disabled={assignmentDisabled}
-            compact
-          />
-        </section>
-      </div>
+      <MeasurementPropertiesDialog
+        open={propertiesOpen}
+        onClose={() => setPropertiesOpen(false)}
+        page={page}
+        measurement={measurement}
+        typeLabel={typeLabel}
+        pageLabelText={pageLabelText}
+        calibration={calibration}
+        scaleLabel={scaleLabel}
+        scaleModeLabel={scaleMetadata?.modeLabel ?? null}
+        unmeasuredCloud={unmeasuredCloud}
+        displayUnit={displayUnit}
+        areaDisplay={areaDisplay}
+        measurementDecimalPlaces={measurementDecimalPlaces}
+        currency={currency}
+        resolvedColor={resolvedColor}
+        colorSource={colorSource}
+        hasCustomColor={hasCustomColor}
+        isClosed={isClosed}
+        resolvedFillOpacity={resolvedFillOpacity}
+        hasCustomOpacity={hasCustomOpacity}
+        resolvedStrokeStyle={resolvedStrokeStyle}
+        hasCustomStrokeStyle={hasCustomStrokeStyle}
+        projectColors={projectColors}
+        geometry={geometry}
+        derivedEntries={derivedEntries}
+        assignmentDisabled={assignmentDisabled}
+        canReassignScale={canReassignScale}
+        onAssignCalibration={onAssignCalibration}
+        onChangeColor={onChangeColor}
+        onChangeFillOpacity={onChangeFillOpacity}
+        onChangeStrokeStyle={onChangeStrokeStyle}
+        onApplyStyleBulk={onApplyStyleBulk}
+        onResetLabelPosition={onResetLabelPosition}
+        onDelete={onDelete}
+      />
     </section>
   );
 }

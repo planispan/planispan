@@ -147,7 +147,17 @@ export function PencilIcon(props: IconProps) {
 export function MoveToIcon(props: IconProps) {
   return (
     <Icon {...props}>
-      <path d="M3 5.5v3a3 3 0 0 0 3 3h10M12 7l4.5 4.5L12 16" />
+      <path d="M3 10h10m-4-4 4 4-4 4M17 4v12" />
+    </Icon>
+  );
+}
+
+export function PropertiesIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M2 6h3m5 0h8M2 14h8m5 0h3" />
+      <circle cx="7.5" cy="6" r="2.5" />
+      <circle cx="12.5" cy="14" r="2.5" />
     </Icon>
   );
 }

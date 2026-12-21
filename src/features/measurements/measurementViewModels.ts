@@ -1,5 +1,6 @@
 import type {
   AreaDisplay,
+  ClassificationDimension,
   Measurement,
   MeasurementDecimalPlaces,
   MeasurementDisplayUnit,
@@ -10,6 +11,7 @@ import { getAppPreferences } from "../../utils/appPreferences";
 import { getActiveCalibration, getMeasuringCalibration } from "../../utils/calibration";
 import { formatMeasurement } from "../../utils/format";
 import { measurementPathSpecs } from "../../utils/geometry";
+import { classificationColorForMeasurement } from "../../utils/measurementStyle";
 
 export interface MeasurementViewModel {
   id: string;
@@ -21,6 +23,10 @@ export interface MeasurementViewModel {
   hasCalibration: boolean;
   visible: boolean;
   pageLabel?: string;
+  /** Optional explicit hex color stored on the measurement (V21+). */
+  color?: string;
+  /** Optional auto-color resolved from the project's color classification dimension. */
+  classificationColor?: string;
 }
 
 interface CachedValueLabel {
@@ -103,9 +109,12 @@ export function createMeasurementViewModel(
   areaDisplay: AreaDisplay = "auto",
   valueLabels?: MeasurementValueLabelCache,
   measureClouds = false,
+  autoColorDimension?: ClassificationDimension | null,
 ): MeasurementViewModel & { selected: boolean } {
   const calibration = getMeasuringCalibration(page, measurement, measureClouds);
   const calibrationMode = calibration?.mode === "xy" ? "X/Y correction" : "Uniform";
+  const classificationColor =
+    classificationColorForMeasurement(measurement, autoColorDimension) ?? undefined;
 
   return {
     id: measurement.id,
@@ -129,6 +138,8 @@ export function createMeasurementViewModel(
     hasCalibration: calibration !== null,
     visible: measurement.visible,
     selected,
+    ...(measurement.color !== undefined ? { color: measurement.color } : {}),
+    ...(classificationColor !== undefined ? { classificationColor } : {}),
   };
 }
 

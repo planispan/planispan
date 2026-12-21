@@ -20,6 +20,11 @@ import {
   isValidPageCalibration,
 } from "../utils/geometry";
 import { isCloudColor } from "../utils/cloudColors";
+import {
+  isHexColor,
+  isMeasurementStrokeStyle,
+  isValidFillOpacity,
+} from "../utils/measurementStyle";
 import { classificationNameKey } from "../utils/classificationNames";
 import { hasValidRates, isCurrencyCode } from "../utils/classificationRates";
 import { isValidCustomPageLabel } from "../utils/pageLabels";
@@ -339,6 +344,8 @@ interface PageValidationOptions {
   allowUncalibratedClouds?: boolean;
   /** V13 counters and revision cloud colors. */
   v13?: boolean;
+  /** V21 universal color, fillOpacity, and strokeStyle on any measurement type. */
+  v21?: boolean;
   /** Cutouts are validated separately by the versions that support them. */
   allowCutouts?: boolean;
   /** Catalog values mapped to dimensions; enables the classification checks of V5 onwards. */
@@ -353,6 +360,7 @@ function assertValidSessionPages(
     allowCounts = false,
     allowUncalibratedClouds = false,
     v13 = false,
+    v21 = false,
     allowCutouts = false,
     values,
     visibility = false,
@@ -426,8 +434,22 @@ function assertValidSessionPages(
       measurementIds.add(id);
       const record = measurement as unknown as Record<string, unknown>;
       const color = record.color;
-      if (v13 && color !== undefined && (record.type !== "cloud" || !isCloudColor(color)))
-        throw new Error(`The saved state for page ${pageNumber} is invalid.`);
+      if (v21) {
+        if (color !== undefined && !isHexColor(color)) {
+          throw new Error(`The saved state for page ${pageNumber} is invalid.`);
+        }
+        if (record.fillOpacity !== undefined && !isValidFillOpacity(record.fillOpacity)) {
+          throw new Error(`The saved state for page ${pageNumber} is invalid.`);
+        }
+        if (record.strokeStyle !== undefined && !isMeasurementStrokeStyle(record.strokeStyle)) {
+          throw new Error(`The saved state for page ${pageNumber} is invalid.`);
+        }
+      } else {
+        if (v13 && color !== undefined && (record.type !== "cloud" || !isCloudColor(color)))
+          throw new Error(`The saved state for page ${pageNumber} is invalid.`);
+        if (record.fillOpacity !== undefined || record.strokeStyle !== undefined)
+          throw new Error(`The saved state for page ${pageNumber} is invalid.`);
+      }
       if (values) {
         if (
           !hasValidClassificationValueIds(record) ||
@@ -480,6 +502,7 @@ function assertValidClassificationCatalog(
   value: unknown,
   requireDimensionArchived = false,
   allowNameConflicts = false,
+  allowValueColors = false,
 ): Map<string, string> {
   if (!isObject(value) || !Array.isArray(value.dimensions))
     throw new Error("The saved classification catalog is invalid.");
@@ -515,7 +538,10 @@ function assertValidClassificationCatalog(
         classificationValue.name !== classificationValue.name.trim() ||
         typeof classificationValue.archived !== "boolean" ||
         ids.has(classificationValue.id) ||
-        (!allowNameConflicts && valueNames.has(classificationNameKey(classificationValue.name)))
+        (!allowNameConflicts && valueNames.has(classificationNameKey(classificationValue.name))) ||
+        (allowValueColors
+          ? classificationValue.color !== undefined && !isHexColor(classificationValue.color)
+          : classificationValue.color !== undefined)
       )
         throw new Error("The saved classification catalog is invalid.");
       ids.add(classificationValue.id);
@@ -630,6 +656,18 @@ function assertValidPageLabelOverrides(value: Record<string, unknown>): void {
 }
 function assertValidLabelDimension(settings: Record<string, unknown>, catalog: unknown): void {
   const id = settings.labelClassificationDimensionId;
+  if (id === null) return;
+  if (
+    typeof id !== "string" ||
+    !(catalog as { dimensions: Array<{ id: unknown }> }).dimensions.some(
+      (dimension) => dimension.id === id,
+    )
+  ) {
+    throw new Error("The saved session is invalid.");
+  }
+}
+function assertValidColorDimension(settings: Record<string, unknown>, catalog: unknown): void {
+  const id = settings.colorClassificationDimensionId;
   if (id === null) return;
   if (
     typeof id !== "string" ||
@@ -915,10 +953,11 @@ export function assertValidSessionV19(
   assertValidRatesSession(value, 19, allowClassificationNameConflicts);
 }
 
-/** Shared by settings edits and V20 loading. Currency is checked separately alongside rates. */
+/** Shared by settings edits and V20/V21 loading. Currency is checked separately alongside rates. */
 export function assertValidProjectSettings(
   settings: Record<string, unknown>,
   catalog: unknown,
+  requireColorDimension = true,
 ): void {
   if (!hasValidVisibility(settings)) throw new Error("The saved session is invalid.");
   // The header only checks the metric units of the oldest schemas; V10 onwards allow more.
@@ -933,9 +972,10 @@ export function assertValidProjectSettings(
     throw new Error("The saved session is invalid.");
   }
   assertValidLabelDimension(settings, catalog);
+  if (requireColorDimension) assertValidColorDimension(settings, catalog);
 }
 
-/** V20 = the current schema, validated in one pass per page and measurement. */
+/** V20 = typed cutouts and rates, before universal measurement styles and auto-color dimension. */
 export function assertValidSessionV20(
   value: Record<string, unknown>,
   allowClassificationNameConflicts = false,
@@ -951,12 +991,45 @@ export function assertValidSessionV20(
     value.classificationCatalog,
     true,
     allowClassificationNameConflicts,
+    false,
   );
-  assertValidProjectSettings(settings, value.classificationCatalog);
+  assertValidProjectSettings(settings, value.classificationCatalog, false);
   assertValidSessionPages(value, {
     allowCounts: true,
     allowUncalibratedClouds: true,
     v13: true,
+    allowCutouts: true,
+    values: valueDimensions,
+    visibility: true,
+  });
+  assertValidPageLabelOverrides(value);
+  assertValidRatesAndCurrency(value, (valueId) => valueDimensions.has(valueId as string), true);
+}
+
+/** V21 = the current schema: universal color, fillOpacity, strokeStyle, classification value colors, and auto-color dimension. */
+export function assertValidSessionV21(
+  value: Record<string, unknown>,
+  allowClassificationNameConflicts = false,
+): void {
+  if (value.schemaVersion !== 21 || !isObject(value.settings)) {
+    throw new Error("The saved session is invalid.");
+  }
+  const settings = value.settings;
+  if (!hasValidSessionHeader(value, true)) {
+    throw new Error("The saved session is invalid.");
+  }
+  const valueDimensions = assertValidClassificationCatalog(
+    value.classificationCatalog,
+    true,
+    allowClassificationNameConflicts,
+    true,
+  );
+  assertValidProjectSettings(settings, value.classificationCatalog, true);
+  assertValidSessionPages(value, {
+    allowCounts: true,
+    allowUncalibratedClouds: true,
+    v13: true,
+    v21: true,
     allowCutouts: true,
     values: valueDimensions,
     visibility: true,

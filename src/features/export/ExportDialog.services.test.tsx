@@ -50,7 +50,7 @@ function lineMeasurement(index: number): Measurement {
 
 function sessionWith(count: number): CurrentSession {
   return {
-    schemaVersion: 20,
+    schemaVersion: 21,
     pdf: { name: "sample.pdf", size: 10, lastModified: 1 },
     pageCount: 1,
     currentPage: 1,
@@ -88,6 +88,7 @@ function sessionWith(count: number): CurrentSession {
       showMeasurements: true,
       showCalibration: true,
       labelClassificationDimensionId: null,
+      colorClassificationDimensionId: null,
       measureClouds: false,
       defaultMeasurementFilters: null,
       currency: null,

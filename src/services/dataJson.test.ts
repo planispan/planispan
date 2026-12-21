@@ -1106,3 +1106,26 @@ it("writes identical data JSON when reusing the displayed takeoff report", () =>
   expect(bytes).toBe(buildDataJson(session, labels, selection));
   expect(JSON.parse(bytes).takeoff).not.toHaveProperty("projectTotals");
 });
+
+it("exports schemaVersion 11 with universal measurement styles and classification colors", () => {
+  const session = fixture();
+  session.settings.colorClassificationDimensionId = "dimension";
+  session.classificationCatalog.dimensions[0]!.values[0]!.color = "#1f6feb";
+  session.pages[1]!.measurements[0]!.color = "#d92d20";
+  session.pages[1]!.measurements[0]!.strokeStyle = "dotted";
+  session.pages[1]!.measurements[2]!.fillOpacity = 0.35;
+
+  const data = JSON.parse(buildDataJson(session));
+  expect(data.schemaVersion).toBe(11);
+  expect(data.colorClassificationDimensionId).toBe("dimension");
+  expect(data.classificationCatalog.dimensions[0].values[0].color).toBe("#1f6feb");
+  expect(data.pages[0].measurements[0]).toMatchObject({
+    id: "line",
+    color: "#d92d20",
+    strokeStyle: "dotted",
+  });
+  expect(data.pages[0].measurements[2]).toMatchObject({
+    id: "polygon",
+    fillOpacity: 0.35,
+  });
+});

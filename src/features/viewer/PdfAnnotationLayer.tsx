@@ -20,6 +20,7 @@ import type {
   ViewTransform,
 } from "../../types/domain";
 import { isCloudMeasured } from "../../utils/calibration";
+import { classificationColorForMeasurement } from "../../utils/measurementStyle";
 import { measurementLabelText } from "./labelContent";
 import { placeLabelWithinBounds } from "../../utils/labelLayout";
 import { shouldRenderMeasurement } from "../measurements/measurementViewModels";
@@ -100,6 +101,8 @@ interface PdfAnnotationLayerProps {
   showLabels: boolean;
   /** Classification dimension whose value is added to on-screen labels. */
   labelDimension?: ClassificationDimension | null;
+  /** Classification dimension whose value colors drive auto-coloring (V21+). */
+  autoColorDimension?: ClassificationDimension | null;
 
   onSelectMeasurement: (id: string, additive?: boolean) => void;
   onCalibrationReferencePointsChange: (points: [Point, Point]) => void;
@@ -158,6 +161,7 @@ export const PdfAnnotationLayer = memo(function PdfAnnotationLayer({
   showMeasurements,
   showLabels,
   labelDimension = null,
+  autoColorDimension = null,
   onSelectMeasurement,
   onCalibrationReferencePointsChange,
   onCalibrationReferenceDragCancellationChange,
@@ -571,6 +575,9 @@ export const PdfAnnotationLayer = memo(function PdfAnnotationLayer({
               onGroupDragPreview={previewGroupDrag}
               showLabel={showLabels}
               classificationLabel={classificationLabelFor(measurement, classificationNames)}
+              autoColor={
+                classificationColorForMeasurement(measurement, autoColorDimension) ?? undefined
+              }
               calibration={calibrationFor(measurement)}
               displayUnit={displayUnit}
               areaDisplay={areaDisplay}

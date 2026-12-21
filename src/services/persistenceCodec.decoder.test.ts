@@ -365,7 +365,7 @@ describe("the oldest saved schemas", () => {
     const session = deserializeSession(JSON.stringify(raw()));
     const page = session.pages[1]!;
 
-    expect(session).toMatchObject({ schemaVersion: 20, pdf: header.pdf, pageCount: 1 });
+    expect(session).toMatchObject({ schemaVersion: 21, pdf: header.pdf, pageCount: 1 });
     expect(page.calibrations).toStrictEqual([
       {
         id: calibrationId,
@@ -735,17 +735,62 @@ describe("the saved currency and classification rates", () => {
     raw.settings.currency = "X";
     raw.classificationRates = [1, "junk"];
     const migrated = deserializeSession(JSON.stringify(raw));
-    expect(migrated.schemaVersion).toBe(20);
+    expect(migrated.schemaVersion).toBe(21);
     expect(migrated.settings.currency).toBeNull();
     expect(migrated.classificationRates).toStrictEqual([]);
   });
 
   it("does not open a newer schema", () => {
     const raw = JSON.parse(serializeSession(ratesSession())) as Json;
-    raw.schemaVersion = 21;
+    raw.schemaVersion = 22;
     expect(() => deserializeSession(JSON.stringify(raw))).toThrow(
       "The saved session uses an unsupported schema.",
     );
+  });
+
+  it("migrates V20 to V21 and validates universal styles and classification value colors", () => {
+    const v20 = JSON.parse(serializeSession(ratesSession())) as Json;
+    v20.schemaVersion = 20;
+    delete v20.settings.colorClassificationDimensionId;
+    const migrated = deserializeSession(JSON.stringify(v20));
+    expect(migrated.schemaVersion).toBe(21);
+    expect(migrated.settings.colorClassificationDimensionId).toBeNull();
+
+    const styled = ratesSession();
+    styled.classificationCatalog.dimensions[0]!.values[0]!.color = "#ff5500";
+    styled.settings.colorClassificationDimensionId = "trade";
+    styled.pages[1]!.measurements[0] = {
+      ...styled.pages[1]!.measurements[0]!,
+      color: "#112233",
+      strokeStyle: "dotted",
+    };
+    const decoded = deserializeSession(serializeSession(styled));
+    expect(decoded.schemaVersion).toBe(21);
+    expect(decoded.settings.colorClassificationDimensionId).toBe("trade");
+    expect(decoded.classificationCatalog.dimensions[0]!.values[0]!.color).toBe("#ff5500");
+    expect(decoded.pages[1]!.measurements[0]).toMatchObject({
+      color: "#112233",
+      strokeStyle: "dotted",
+    });
+
+    // Reject V21 fields on V20 and malformed colors / opacity / stroke styles on V21.
+    const badV20 = JSON.parse(serializeSession(ratesSession())) as Json;
+    badV20.schemaVersion = 20;
+    delete badV20.settings.colorClassificationDimensionId;
+    badV20.pages["1"].measurements[0].strokeStyle = "dashed";
+    expect(() => deserializeSession(JSON.stringify(badV20))).toThrow();
+
+    const badColor = JSON.parse(serializeSession(styled)) as Json;
+    badColor.pages["1"].measurements[0].color = "#11223G";
+    expect(() => deserializeSession(JSON.stringify(badColor))).toThrow();
+
+    const badOpacity = JSON.parse(serializeSession(styled)) as Json;
+    badOpacity.pages["1"].measurements[0].fillOpacity = 1.5;
+    expect(() => deserializeSession(JSON.stringify(badOpacity))).toThrow();
+
+    const badDimension = JSON.parse(serializeSession(styled)) as Json;
+    badDimension.settings.colorClassificationDimensionId = "missing";
+    expect(() => deserializeSession(JSON.stringify(badDimension))).toThrow();
   });
 
   it("round-trips V18 wastePercent and slopeFactor and rejects invalid or V17 adjustments", () => {
@@ -842,7 +887,7 @@ describe("the saved currency and classification rates", () => {
     };
     session.pages[1]!.measurements.push(polygon, ellipse);
     const decoded = deserializeSession(serializeSession(session));
-    expect(decoded.schemaVersion).toBe(20);
+    expect(decoded.schemaVersion).toBe(21);
     const decodedPoly = decoded.pages[1]!.measurements.find((m) => m.id === "poly-cutout");
     expect(
       decodedPoly && decodedPoly.type === "polygon" ? decodedPoly.cutouts : null,
@@ -861,7 +906,7 @@ describe("the saved currency and classification rates", () => {
     const v19Poly = v19.pages["1"].measurements.find((m: { id: string }) => m.id === "poly-cutout");
     v19Poly.cutouts = [polygonCutout.points];
     const migratedV19 = deserializeSession(JSON.stringify(v19));
-    expect(migratedV19.schemaVersion).toBe(20);
+    expect(migratedV19.schemaVersion).toBe(21);
     const migratedPoly = migratedV19.pages[1]!.measurements.find((m) => m.id === "poly-cutout");
     expect(
       migratedPoly && migratedPoly.type === "polygon" ? migratedPoly.cutouts : null,
@@ -954,7 +999,7 @@ describe("the V5 to V10 validation branches", () => {
         raw.schemaVersion = 8;
       }),
     );
-    expect(decoded.schemaVersion).toBe(20);
+    expect(decoded.schemaVersion).toBe(21);
     expect(decoded.settings.measurementDecimalPlaces).toBe(2);
   });
 

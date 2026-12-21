@@ -1,9 +1,11 @@
 import { useEffect, useState } from "react";
 import { setAppPreference, type AppPreferences } from "../../utils/appPreferences";
+import { DEFAULT_CLOUD_COLOR } from "../../utils/cloudColors";
+import { DEFAULT_MEASUREMENT_COLOR } from "../../utils/measurementStyle";
 import type { RecoveredPlanStartupWorkspace } from "../recoveredPlanStartupPreference";
 import type { ThemePreference } from "../themeState";
 import styles from "../SettingsDialog.module.css";
-import { Row, SelectRow, SwitchRow } from "./settingsControls";
+import { ColorRow, Row, SelectRow, SwitchRow } from "./settingsControls";
 
 const THEME_OPTIONS: Array<{ value: ThemePreference; label: string }> = [
   { value: "system", label: "System" },
@@ -75,6 +77,11 @@ const MOTION_OPTIONS = [
 const AFTER_FINISHING_OPTIONS = [
   { value: "keep", label: "Keep tool" },
   { value: "select", label: "Select" },
+] as const;
+
+const NEW_MEASUREMENT_COLOR_OPTIONS = [
+  { value: "default", label: "Default color" },
+  { value: "last-used", label: "Last used color of type" },
 ] as const;
 
 const SENSITIVITY_OPTIONS = [
@@ -383,6 +390,13 @@ export function DrawingSettingsSection({ preferences }: { preferences: AppPrefer
         options={AFTER_FINISHING_OPTIONS}
         onChange={set("afterFinishing")}
       />
+      <SelectRow
+        label="New measurements use"
+        help="Choose whether new measurements start with the default color or reuse the last color assigned to that type."
+        value={preferences.newMeasurementColor}
+        options={NEW_MEASUREMENT_COLOR_OPTIONS}
+        onChange={set("newMeasurementColor")}
+      />
       <SwitchRow
         label="Finish on double-click"
         checked={preferences.finishOnDoubleClick}
@@ -488,6 +502,23 @@ export function CanvasSettingsSection({ preferences }: { preferences: AppPrefere
         value={preferences.pageGrid}
         options={PAGE_GRID_OPTIONS}
         onChange={set("pageGrid")}
+      />
+      <ColorRow
+        label="Default measurement color"
+        value={preferences.defaultMeasurementColor}
+        defaultValue={DEFAULT_MEASUREMENT_COLOR}
+        onChange={set("defaultMeasurementColor")}
+      />
+      <ColorRow
+        label="Default cloud color"
+        value={preferences.defaultCloudColor}
+        defaultValue={DEFAULT_CLOUD_COLOR}
+        onChange={set("defaultCloudColor")}
+      />
+      <SwitchRow
+        label="Show measurement colors in list"
+        checked={preferences.showMeasurementColorsInList}
+        onChange={set("showMeasurementColorsInList")}
       />
     </div>
   );

@@ -1,0 +1,29 @@
+.frame {
+  width: 100%;
+  overflow: hidden;
+  border-radius: var(--radius-control);
+}
+
+.panel {
+  height: clamp(var(--space-48), 21cqh, var(--geometry-details-silhouette-height));
+}
+
+.banner {
+  height: min(24dvh, var(--geometry-properties-preview-height));
+}
+
+@container (max-height: 600px) {
+  .panel {
+    height: max(var(--space-48), 15cqh);
+  }
+}
+
+.svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.pointHit {
+  cursor: pointer;
+}

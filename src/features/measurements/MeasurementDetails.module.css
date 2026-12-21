@@ -1,221 +1,449 @@
 .details {
   min-width: 0;
   height: 100%;
+  container-type: size;
   min-height: 0;
-  display: grid;
-  grid-template-rows: minmax(0, 1fr);
+  display: flex;
+  flex-direction: column;
   overflow: hidden;
   background: var(--color-surface-panel);
 }
 
-.scrollArea {
-  composes: scrollSurface overlayScroll from global;
-  min-width: 0;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-8);
-  overflow-y: auto;
-  padding: var(--space-8) var(--geometry-panel-gutter) var(--space-16);
-}
-
-/* Back button and name share one line, vertically centred; the name takes the rest of the width. */
 .header {
+  flex: none;
   min-width: 0;
   display: flex;
   align-items: center;
-  gap: var(--space-8);
+  gap: var(--space-4);
+  padding: var(--space-4);
+  border-bottom: var(--border-width) solid var(--color-divider);
 }
 
 .name {
   min-width: 0;
-  flex: 1;
+  flex: 1 1 auto;
   margin: 0;
+  padding-inline: var(--space-4);
   overflow: hidden;
   color: var(--color-text-primary);
   font-size: var(--font-size-identity);
-  font-weight: var(--font-weight-medium);
+  font-weight: var(--font-weight-semibold);
   line-height: var(--line-height-identity);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.summary {
-  position: relative;
-  min-width: 0;
-  display: grid;
-  gap: var(--space-4);
-  padding: var(--space-12) calc(var(--space-12) - var(--border-width));
-  border: var(--border-width) solid transparent;
-  border-radius: var(--radius-control);
-  background: var(--color-surface-field);
-}
-
-.result {
-  display: grid;
-  min-width: 0;
-  overflow-wrap: anywhere;
-  gap: var(--space-4);
-  color: var(--color-text-primary);
-  font-size: var(--font-size-quantity);
-  font-variant-numeric: var(--font-variant-numeric-quantities);
-  font-weight: var(--font-weight-medium);
-  line-height: var(--line-height-quantity);
-}
-
-.section {
-  min-width: 0;
-  display: grid;
-  gap: 0;
-  /* Adds to the 8 flex gap: sections sit 16 apart, cards stack at 8. */
-  margin-top: var(--space-8);
-}
-
-.section > h3,
-.itemsHeader h3 {
-  margin: 0 0 var(--space-8);
-  color: var(--color-text-primary);
-  font-size: var(--font-size-heading);
-  font-weight: var(--font-weight-semibold);
-  line-height: var(--line-height-heading);
-}
-
-.section > h3 {
-  padding-inline: var(--space-4);
-}
-
-.properties {
-  min-width: 0;
-  margin: 0;
+.headerActions {
+  flex: none;
   display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-12) var(--space-16);
-  padding: var(--space-12) calc(var(--space-12) - var(--border-width));
-  border: var(--border-width) solid transparent;
-  border-radius: var(--radius-control);
-  background: var(--color-surface-field);
-}
-
-.cell {
-  min-width: 0;
-  flex: 1 1 0;
-  display: grid;
+  align-items: center;
   gap: var(--space-4);
 }
 
-.wideCell {
-  flex-basis: 100%;
+.hero {
+  position: relative;
+  grid-template-columns: minmax(0, 1fr);
+  flex: none;
+  min-width: 0;
+  display: grid;
+  gap: var(--space-8);
+  padding: var(--space-8) var(--space-12) var(--space-12);
+  border-bottom: var(--border-width) solid var(--color-divider);
 }
 
-/* Label on the left, swatches pushed to the right edge of the card. */
-.colorCell {
+.heroPrimary {
+  min-width: 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-12);
 }
 
-.cell > dt {
-  color: var(--color-text-secondary);
-  font-size: var(--font-size-secondary);
-  font-weight: var(--font-weight-medium);
-  line-height: var(--line-height-secondary);
+.heroPrimary[data-count="true"] {
+  flex-wrap: wrap;
+  gap: var(--space-4);
+  margin-right: calc(-1 * var(--space-8));
 }
 
-.cell > dd {
-  min-width: 0;
-  margin: 0;
-  overflow: hidden;
-  color: var(--color-text-primary);
+.heroLabel,
+.heroLabelWarning {
+  color: var(--color-text-secondary);
   font-size: var(--font-size-base);
-  font-variant-numeric: var(--font-variant-numeric-quantities);
   font-weight: var(--font-weight-medium);
   line-height: var(--line-height-base);
+}
+
+.heroLabelWarning {
+  color: var(--color-status-warning);
+}
+
+.copyStatus {
+  position: absolute;
+  top: var(--space-12);
+  right: var(--space-16);
+  padding: var(--space-4) var(--space-8);
+  background: var(--color-surface-panel);
+  border-radius: var(--radius-control);
+  color: var(--color-status-success);
+  font-size: var(--font-size-micro);
+  font-weight: var(--font-weight-medium);
+  line-height: var(--line-height-micro);
+}
+
+.copyStatus[data-error="true"] {
+  color: var(--color-danger-semantic);
+}
+
+.heroValueRow {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+}
+
+.heroValue {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--color-text-primary);
+  font-size: var(--font-size-quantity);
+  font-variant-numeric: var(--font-variant-numeric-quantities);
+  font-weight: var(--font-weight-semibold);
+  line-height: var(--line-height-quantity);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-/* Declared after `.cell > dd` so it wins: the swatches' focus ring and hover scale must not be clipped. */
-.colorCell > dd {
-  overflow: visible;
+.heroValueMuted {
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-base);
+  font-weight: var(--font-weight-medium);
+  line-height: var(--line-height-base);
 }
 
-.itemsHeader {
-  display: flex;
-  min-height: var(--control-height-regular);
-  align-items: center;
-  justify-content: space-between;
-  /* "Add items" is a bordered control: it ends on the same edge as the list, the cards and the note's
-     save button. */
-  padding-inline: var(--space-4) 0;
+.heroValueWarning {
+  color: var(--color-status-warning);
+  font-size: var(--font-size-base);
+  font-weight: var(--font-weight-medium);
+  line-height: var(--line-height-base);
 }
 
-.itemsList {
-  composes: scrollSurface overlayScroll from global;
-  max-height: min(var(--geometry-measurement-list-max-height), 50dvh);
-  overflow: auto;
-  margin: 0;
-  padding: 0;
-  border: var(--border-width) solid transparent;
-  border-radius: var(--radius-control);
-  background: var(--color-surface-field);
-  list-style: none;
+.metrics {
+  display: grid;
+  align-items: start;
+  gap: var(--space-12);
 }
 
-.emptyCutouts {
-  margin: 0;
-  padding: 0 var(--space-4);
+.metrics[data-stats="2"] {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.4fr);
+}
+
+.metrics[data-stats="3"] {
+  grid-template-columns: minmax(0, 1.4fr) repeat(3, minmax(0, 1fr));
+}
+
+.statsStrip {
+  display: contents;
+}
+
+.metrics:not([data-stats="0"]) .heroPrimary,
+.statItem {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  gap: var(--space-4);
+}
+
+.statItem > dt,
+.metrics .heroLabel {
   color: var(--color-text-secondary);
   font-size: var(--font-size-secondary);
+  font-weight: var(--font-weight-regular);
   line-height: var(--line-height-secondary);
 }
 
-:global(:root[data-contrast="more"]) :is(.summary, .properties, .itemsList) {
-  border-color: var(--color-divider);
+.statItem > dd,
+.metrics:not([data-stats="0"]) .heroValue {
+  margin: 0;
+  color: var(--color-text-primary);
+  font-size: var(--font-size-base);
+  font-variant-numeric: var(--font-variant-numeric-quantities);
+  font-weight: var(--font-weight-semibold);
+  line-height: var(--line-height-base);
+  overflow-wrap: anywhere;
 }
 
-.itemRow {
-  min-height: var(--control-height-regular);
+.metrics:not([data-stats="0"]) .heroValue {
+  white-space: normal;
+}
+
+@container (max-width: 22em) {
+  .metrics[data-stats="2"],
+  .metrics[data-stats="3"] {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-4);
+  }
+
+  .metrics:not([data-stats="0"]) .heroPrimary,
+  .statItem {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .heroValueRow,
+  .statItem > dd {
+    justify-content: flex-end;
+    text-align: right;
+  }
+}
+
+.ratioWrap {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.ratioLabels {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-8);
-  /* The name starts where the cards above start their text; the actions keep 4 px all round. */
-  padding: var(--space-4) var(--space-4) var(--space-4) calc(var(--space-12) - var(--border-width));
-  border-bottom: var(--border-width) solid var(--color-divider);
   color: var(--color-text-secondary);
+  font-size: var(--font-size-micro);
+  font-variant-numeric: var(--font-variant-numeric-quantities);
+  font-weight: var(--font-weight-regular);
+  line-height: var(--line-height-micro);
+}
+
+.ratioTrack {
+  width: 100%;
+  height: var(--geometry-studio-bar-height);
+  display: flex;
+  overflow: hidden;
+  border-radius: var(--radius-pill);
+  background: var(--color-surface-field);
+}
+
+.ratioNet {
+  height: 100%;
+  background: var(--color-accent);
+}
+
+.ratioCut {
+  height: 100%;
+  background: var(--color-danger-semantic);
+  opacity: 0.72;
+}
+
+/* Middle flexible region: only the internal list scrolls when overflowing. */
+.middle {
+  composes: scrollSurface overlayScroll from global;
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+}
+
+.sectionHeader {
+  flex: none;
+  min-width: 0;
+  min-height: calc(var(--control-height-compact) + var(--space-8));
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-8);
+  padding: var(--space-4) var(--space-4) var(--space-4) var(--space-12);
+}
+
+.sectionTitleGroup {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  overflow: hidden;
+}
+
+.sectionHeader h3 {
+  margin: 0;
+  color: var(--color-text-primary);
   font-size: var(--font-size-base);
+  font-weight: var(--font-weight-semibold);
   line-height: var(--line-height-base);
 }
 
-.itemRow:last-child {
-  border-bottom: 0;
+.sectionMeta {
+  padding: 0 var(--space-8);
+  border-radius: var(--radius-pill);
+  background: var(--color-surface-field);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-micro);
+  font-variant-numeric: var(--font-variant-numeric-quantities);
+  font-weight: var(--font-weight-regular);
+  line-height: var(--line-height-base);
+  white-space: nowrap;
 }
 
-/* The row whose point the viewer is pointing out (hovered, focused or being renamed). */
-.itemRow[data-active] {
+.sectionActions {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+}
+
+.menuIconButton {
+  composes: focusRing from global;
+  width: var(--target-current);
+  height: var(--target-current);
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: var(--border-width) solid transparent;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+  transition: var(--transition-interactive);
+}
+
+.menuIconButton:hover:not(:disabled) {
   background: var(--color-control-hover-surface);
+  color: var(--color-text-primary);
 }
 
-/* The item the user picked (on the plan or here) or is renaming: the selection surface, as everywhere. */
-.itemRow[data-selected],
-.itemRow[data-renaming] {
+.menuIconButton:active:not(:disabled),
+.menuIconButton[aria-expanded="true"] {
+  background: var(--color-control-active-surface);
+  color: var(--color-text-primary);
+}
+
+.menuIconButton:disabled {
+  cursor: not-allowed;
+  opacity: var(--opacity-disabled);
+}
+
+.menuIconButton svg {
+  width: var(--geometry-icon-size);
+  height: var(--geometry-icon-size);
+  fill: none;
+  stroke: currentColor;
+  stroke-width: var(--icon-stroke-width);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* Inline search / batch rename bars inside Items. */
+.inlineToolbar {
+  flex: none;
+  padding: var(--space-8) var(--space-12);
+  border-bottom: var(--border-width) solid var(--color-divider);
+}
+
+.batchForm {
+  flex: none;
+  display: grid;
+  gap: var(--space-8);
+  padding: var(--space-8) var(--space-12);
+  border-bottom: var(--border-width) solid var(--color-divider);
+  background: var(--color-surface-shell);
+}
+
+.batchInputs {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(calc(2 * var(--space-32)), 30%);
+  gap: var(--space-8);
+}
+
+.batchActions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-8);
+}
+
+/* Scrollable lists (Items, Cutouts, Segments). */
+.itemsList {
+  composes: scrollSurface overlayScroll from global;
+  flex: 1 1 auto;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow-y: auto;
+}
+
+.itemRow {
+  min-width: 0;
+  min-height: calc(var(--control-height-compact) + var(--space-4));
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  padding: var(--space-4) var(--space-4) var(--space-4) var(--space-12);
+  transition: var(--transition-interactive);
+}
+
+.itemRow + .itemRow {
+  border-top: var(--border-width) solid var(--color-divider);
+}
+
+.itemRow:hover,
+.itemRow[data-active="true"] {
+  background: var(--color-surface-shell);
+}
+
+.itemRow[data-selected="true"] {
   background: var(--color-selection-surface);
 }
 
-.itemRow[data-renaming] {
-  padding-inline-start: var(--space-4);
+.itemGlyph {
+  flex: none;
+  width: var(--geometry-icon-size-small);
+  height: var(--geometry-icon-size-small);
+  display: grid;
+  place-items: center;
+  color: var(--color-text-secondary);
+}
+
+.itemGlyph svg {
+  width: 100%;
+  height: 100%;
+}
+
+.itemIndex {
+  flex: none;
+  min-width: var(--space-24);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-micro);
+  font-variant-numeric: var(--font-variant-numeric-quantities);
+  font-weight: var(--font-weight-regular);
+  line-height: var(--line-height-micro);
 }
 
 .itemName {
   min-width: 0;
+  flex: 1 1 auto;
   overflow: hidden;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-secondary);
+  font-weight: var(--font-weight-regular);
+  line-height: var(--line-height-secondary);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.itemName[data-named] {
+.itemName[data-named="true"] {
   color: var(--color-text-primary);
+  font-weight: var(--font-weight-medium);
+}
+
+.itemValue {
+  flex: none;
+  color: var(--color-text-primary);
+  font-size: var(--font-size-secondary);
+  font-variant-numeric: var(--font-variant-numeric-quantities);
+  font-weight: var(--font-weight-medium);
+  line-height: var(--line-height-secondary);
+  white-space: nowrap;
 }
 
 .itemNameForm {
@@ -230,70 +458,172 @@
   gap: var(--space-4);
 }
 
-.itemMove {
-  composes: focusRing disabledSurface from global;
-  width: var(--control-height-compact);
-  height: var(--control-height-compact);
-  display: inline-grid;
-  place-items: center;
-  padding: 0;
-  /* Rests like the quiet icon buttons beside it; hover and press add the border. */
-  border: var(--border-width) solid transparent;
-  border-radius: var(--radius-control);
-  background: transparent;
-  color: var(--color-text-secondary);
-  cursor: pointer;
-  transition: var(--transition-interactive);
-}
-
-.itemRow .itemMove:disabled {
-  border-color: transparent;
-  background: transparent;
-}
-
-.itemMove > svg {
-  width: var(--geometry-icon-size);
-  height: var(--geometry-icon-size);
-  fill: none;
-  stroke: currentColor;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  stroke-width: var(--icon-stroke-width);
-}
-
-.itemMove:hover:not(:disabled) {
-  background: var(--color-control-hover-surface);
-  color: var(--color-text-primary);
-}
-
-.itemMove:active:not(:disabled),
-.itemMove[aria-expanded="true"] {
-  background: var(--color-control-active-surface);
-  color: var(--color-text-primary);
-}
-
-.noteForm {
-  min-width: 0;
-}
-
-.noteActions {
+.cutouts,
+.segments {
   display: flex;
-  justify-content: flex-end;
-  padding-top: var(--space-8);
+  flex-direction: column;
+  min-height: 0;
+}
+
+.cutouts:has(+ .segments) {
+  flex: none;
+  max-height: max(45%, calc(2 * var(--control-height-compact) + var(--space-16) + var(--space-4)));
+}
+
+.cutouts + .segments {
+  border-top: var(--border-width) solid var(--color-divider);
+}
+
+.segments {
+  min-height: calc(2 * var(--control-height-compact) + var(--space-12));
+  flex: 1;
 }
 
 .itemsPagination {
+  flex: none;
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-8);
-  padding-inline: var(--space-4);
-  font-size: var(--font-size-base);
+  padding: var(--space-4);
+  border-top: var(--border-width) solid var(--color-divider);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-micro);
   font-variant-numeric: var(--font-variant-numeric-quantities);
+  line-height: var(--line-height-micro);
+}
+
+.segmentColumns,
+.segmentRow {
+  display: grid;
+  grid-template-columns: var(--space-32) repeat(3, minmax(0, 1fr));
+  align-items: center;
+  text-align: right;
+  gap: var(--space-8);
+  padding: var(--space-4) var(--space-12);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-secondary);
+  font-variant-numeric: var(--font-variant-numeric-quantities);
+  line-height: var(--line-height-secondary);
+}
+
+.segmentColumns {
+  flex: none;
+  background: var(--color-surface-shell);
+  font-size: var(--font-size-micro);
+  font-weight: var(--font-weight-medium);
+  line-height: var(--line-height-micro);
+}
+
+.segmentRow {
+  min-height: var(--control-height-compact);
+  overflow-wrap: anywhere;
+}
+
+.cutouts .itemRow:hover,
+.segmentRow:hover {
+  background: var(--color-control-hover-surface);
+}
+
+.segmentColumns > :first-child,
+.segmentIndex,
+.segmentVertices {
+  text-align: left;
+}
+
+.segmentVertices {
+  grid-column: 2 / -1;
+}
+
+.segmentLength {
+  color: var(--color-text-primary);
+  font-weight: var(--font-weight-medium);
+}
+
+.metricLabel {
+  position: absolute;
+  clip-path: inset(100%);
+}
+
+.middle[data-empty="true"] {
+  flex: none;
+}
+
+/* Bottom pinned Note section: autosave-only, zero dead buttons. */
+.noteSection {
+  flex: none;
+  min-width: 0;
+  display: grid;
+  gap: var(--space-8);
+  padding: var(--space-12);
+  border-top: var(--border-width) solid var(--color-divider);
+  background: var(--color-surface-panel);
+}
+
+.hero + .noteSection {
+  border-top: 0;
+}
+
+.noteHeader {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-8);
+}
+
+.noteHeader h3 {
+  margin: 0;
+  color: var(--color-text-primary);
+  font-size: var(--font-size-base);
+  font-weight: var(--font-weight-semibold);
   line-height: var(--line-height-base);
 }
 
-.itemsHeader h3 {
-  margin: 0;
+.noteStatus {
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-micro);
+  font-weight: var(--font-weight-regular);
+  line-height: var(--line-height-micro);
+  white-space: nowrap;
+}
+
+.noteTextarea {
+  min-height: var(--geometry-measurement-note-min-height);
+  resize: none;
+}
+
+/* Keep the note next to the summary when no list needs the space. */
+.noteSectionExpanded {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+@container (max-height: 680px) {
+  .hero,
+  .noteSection {
+    gap: var(--space-4);
+    padding-block: var(--space-8);
+  }
+
+  .noteSection .noteTextarea {
+    min-height: 0;
+    height: calc(var(--control-height-compact) + var(--space-16));
+  }
+}
+
+@container (max-height: 540px) {
+  .cutouts,
+  .segments {
+    flex: none;
+  }
+
+  .cutouts:has(+ .segments) {
+    max-height: none;
+  }
+
+  .itemsList {
+    flex: none;
+  }
 }

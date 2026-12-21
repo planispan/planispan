@@ -60,7 +60,7 @@ let restoreDialogMethods = () => {};
 
 function sessionFixture(): CurrentSession {
   return {
-    schemaVersion: 20,
+    schemaVersion: 21,
     pdf: { name: "sample.pdf", size: 10, lastModified: 1 },
     pageCount: 1,
     currentPage: 1,
@@ -89,6 +89,7 @@ function sessionFixture(): CurrentSession {
       showMeasurements: true,
       showCalibration: true,
       labelClassificationDimensionId: null,
+      colorClassificationDimensionId: null,
       measureClouds: false,
       defaultMeasurementFilters: null,
       currency: null,
@@ -458,6 +459,9 @@ describe("ExportDialog", () => {
     expect(additional?.textContent).toContain("Reference distance (mm)");
     expect(additional?.textContent).toContain("PDF name");
     expect(additional?.textContent).toContain("Ratio denominator");
+    expect(additional?.textContent).toContain("Color");
+    expect(additional?.textContent).toContain("Fill opacity");
+    expect(additional?.textContent).toContain("Stroke style");
   });
 
   it("switches to Classification assignments and hides measurement presets and columns", () => {

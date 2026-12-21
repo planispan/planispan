@@ -451,7 +451,16 @@ describe("PdfAnnotationLayer behavior", () => {
       expect(shape().stroke).toBe(roles.measurementDefaultStroke);
       renderLayer({ selected: ["m-1"] });
       expect(captured.circles.map(({ x, y }) => ({ x, y }))).toEqual(SQUARE);
-      expect(shape().stroke).toBe(roles.measurementSelectedStroke);
+      expect(shape().stroke).toBe(roles.measurementDefaultStroke);
+      expect(
+        captured.lines.find((line) => line.name === "measurement-selection-casing")?.stroke,
+      ).toBe(roles.measurementDefaultStroke);
+      expect(
+        captured.lines.find((line) => line.name === "measurement-selection-casing")?.opacity,
+      ).toBe(0.22);
+      expect(
+        captured.lines.find((line) => line.name === "measurement-selection-halo"),
+      ).toBeUndefined();
     });
 
     it("re-renders an unselected measurement on zoom but not on pan", () => {
@@ -703,7 +712,7 @@ describe("PdfAnnotationLayer behavior", () => {
         expect(shape().shadowColor).toBeUndefined();
       });
 
-      it("uses the chosen palette color and keeps it, with a halo and handles, when selected", () => {
+      it("uses the chosen palette color and keeps it, with crisp selection casing and handles, when selected", () => {
         renderLayer({ page: cloudPage("#2e9e4f") });
         expect(shape()).toMatchObject({ stroke: "#2e9e4f", fill: "#2e9e4f14" });
 
@@ -711,14 +720,17 @@ describe("PdfAnnotationLayer behavior", () => {
         expect(shape()).toMatchObject({
           stroke: "#2e9e4f",
           fill: "#2e9e4f24",
-          shadowColor: roles.measurementSelectedStroke,
         });
-        expect(shape().strokeWidth as number).toBeCloseTo(3.25 / TRANSFORM.zoom, 10);
-        expect(shape().shadowBlur as number).toBeGreaterThan(0);
+        expect(shape().strokeWidth as number).toBeCloseTo(2.75 / TRANSFORM.zoom, 10);
+        expect(shape().shadowColor).toBeUndefined();
+        expect(shape().shadowBlur).toBeUndefined();
+        expect(
+          captured.lines.find((line) => line.name === "measurement-selection-casing")?.stroke,
+        ).toBe("#2e9e4f");
         expect(captured.circles).toHaveLength(3);
       });
 
-      it("leaves the look of polygons and ellipses unchanged", () => {
+      it("leaves the look of polygons and ellipses unchanged at rest and uses unified casing when selected", () => {
         for (const type of ["polygon", "ellipse"] as const) {
           renderLayer({ page: pageWith(type, SQUARE) });
           expect(shape()).toMatchObject({
@@ -729,9 +741,12 @@ describe("PdfAnnotationLayer behavior", () => {
         }
         renderLayer({ page: pageWith("polygon", SQUARE), selected: ["m-1"] });
         expect(shape()).toMatchObject({
-          stroke: roles.measurementSelectedStroke,
-          fill: roles.measurementSelectedFill,
+          stroke: roles.measurementDefaultStroke,
+          fill: "#258a8818",
         });
+        expect(
+          captured.lines.find((line) => line.name === "measurement-selection-casing")?.stroke,
+        ).toBe(roles.measurementDefaultStroke);
       });
     });
 

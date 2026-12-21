@@ -348,9 +348,10 @@ describe("PdfAnnotationLayer V2 visual semantics", () => {
       },
     ];
     renderLayer({ page, selectedMeasurementId: "count" });
-    expect(captured.circles).toHaveLength(2);
+    const handles = captured.circles.filter((c) => c.name === "measurement-preview-handle");
+    expect(handles).toHaveLength(2);
     expect(captured.texts[0]!.text).toBe("2 items");
-    const marker = captured.circles[1]!;
+    const marker = handles[1]!;
     let pointer = { x: 200, y: 220 };
     const node = {
       getStage: () => ({ getPointerPosition: () => pointer }),
@@ -408,7 +409,7 @@ describe("PdfAnnotationLayer V2 visual semantics", () => {
         selectedMeasurementIds: ["count-1", "count-2"],
         onWholeMeasurementDragCancellationChange: register,
       });
-      const marker = captured.circles[1]!;
+      const marker = captured.circles.filter((c) => c.name === "measurement-preview-handle")[1]!;
       expect(marker.draggable).toBe(true);
       let pointer = { x: 60, y: 80 };
       const target = {
@@ -540,7 +541,9 @@ describe("PdfAnnotationLayer V2 visual semantics", () => {
       showLabels: false,
       selectedMeasurementIds: [base.id, "offscreen"],
     });
-    expect(captured.lines).toHaveLength(2);
+    expect(captured.lines.filter((line) => line.name === "measurement-preview-line")).toHaveLength(
+      2,
+    );
     captured.lines.length = 0;
     renderLayer({
       page,
@@ -548,7 +551,9 @@ describe("PdfAnnotationLayer V2 visual semantics", () => {
       showLabels: false,
       activeMeasurementEditId: "offscreen",
     });
-    expect(captured.lines).toHaveLength(2);
+    expect(captured.lines.filter((line) => line.name === "measurement-preview-line")).toHaveLength(
+      2,
+    );
   });
 
   it("mounts the complete scene for pan caching and restores viewport culling afterwards", () => {
@@ -710,17 +715,26 @@ describe("PdfAnnotationLayer V2 visual semantics", () => {
     const page = uniformPage();
     page.measurements.push({ ...page.measurements[0]!, id: "polygon-2" });
     renderLayer({ page, selectedMeasurementIds: ["polygon-1", "polygon-2"] });
-    expect(captured.lines).toHaveLength(2);
-    for (const line of captured.lines) {
-      expect(line.stroke).toBe(roles.measurementSelectedStroke);
+    const shapes = captured.lines.filter((line) => line.name === "measurement-preview-line");
+    const casings = captured.lines.filter((line) => line.name === "measurement-selection-casing");
+    expect(shapes).toHaveLength(2);
+    expect(casings).toHaveLength(2);
+    for (const line of shapes) {
+      expect(line.stroke).toBe(roles.measurementDefaultStroke);
       expect(line.draggable).toBe(true);
+    }
+    for (const casing of casings) {
+      expect(casing.stroke).toBe(roles.measurementDefaultStroke);
+      expect(casing.opacity).toBe(0.22);
     }
     expect(captured.circles).toHaveLength(0);
   });
 
   it("blocks movement for a selection spanning pages", () => {
     renderLayer({ selectedMeasurementIds: ["polygon-1", "foreign"] });
-    expect(captured.lines[0]!.draggable).toBe(false);
+    expect(captured.lines.find((line) => line.name === "measurement-preview-line")!.draggable).toBe(
+      false,
+    );
     expect(captured.circles).toHaveLength(0);
   });
 
@@ -742,7 +756,7 @@ describe("PdfAnnotationLayer V2 visual semantics", () => {
         selectedMeasurementIds: ["polygon-1", "second"],
         onWholeMeasurementDragCancellationChange: register,
       });
-      const line = captured.lines[0]!;
+      const line = captured.lines.find((item) => item.name === "measurement-preview-line")!;
       let pointer = { x: 100, y: 100 };
       const target = {
         getStage: () => ({ getPointerPosition: () => pointer }),
@@ -823,7 +837,7 @@ describe("PdfAnnotationLayer V2 visual semantics", () => {
         }),
       };
       const event = { target, evt: { button: 0 }, cancelBubble: false };
-      const line = captured.lines[0]!;
+      const line = captured.lines.find((item) => item.name === "measurement-preview-line")!;
       // The Konva mock does not attach refs; attach the node as the real renderer does.
       (line.ref as (node: typeof target) => void)(target);
       const end = line.onDragEnd as (event: unknown) => void;
@@ -862,7 +876,7 @@ describe("PdfAnnotationLayer V2 visual semantics", () => {
         ],
       });
       renderLayer({ page, selectedMeasurementIds: ["polygon-1", "second"] });
-      const line = captured.lines[0]!;
+      const line = captured.lines.find((item) => item.name === "measurement-preview-line")!;
       let pointer = { x: 100, y: 100 };
       const target = {
         getStage: () => ({ getPointerPosition: () => pointer }),
@@ -1197,12 +1211,19 @@ describe("PdfAnnotationLayer V2 visual semantics", () => {
     expect(captured.texts).toHaveLength(0);
   });
 
-  it("makes selection structurally stronger with blue fill and 6 px optical / 32 px hit handles", () => {
+  it("makes selection structurally stronger with crisp casing, real color stroke, and 6 px optical / 32 px hit handles", () => {
     renderLayer({ selectedMeasurementId: "polygon-1" });
 
-    expect(captured.lines[0]).toMatchObject({
-      stroke: roles.measurementSelectedStroke,
-      fill: roles.measurementSelectedFill,
+    expect(
+      captured.lines.find((line) => line.name === "measurement-selection-casing"),
+    ).toMatchObject({
+      stroke: roles.measurementDefaultStroke,
+      opacity: 0.22,
+      listening: false,
+    });
+    expect(captured.lines.find((line) => line.name === "measurement-preview-line")).toMatchObject({
+      stroke: roles.measurementDefaultStroke,
+      fill: "#258a8818",
       strokeWidth: 1,
       hitStrokeWidth: 6,
     });
@@ -1211,7 +1232,7 @@ describe("PdfAnnotationLayer V2 visual semantics", () => {
       expect(handle).toMatchObject({
         radius: 1.5,
         fill: roles.handleFill,
-        stroke: roles.handleStroke,
+        stroke: roles.measurementDefaultStroke,
         strokeWidth: 1,
         hitStrokeWidth: 13,
         draggable: true,
@@ -1220,7 +1241,7 @@ describe("PdfAnnotationLayer V2 visual semantics", () => {
     expect(captured.tags[0]).toMatchObject({
       fill: roles.labelBackground,
       opacity: 1,
-      stroke: roles.measurementSelectedStroke,
+      stroke: roles.measurementDefaultStroke,
       strokeWidth: 0.5,
     });
   });

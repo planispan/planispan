@@ -1,6 +1,8 @@
 import { memo, type RefCallback } from "react";
 import { IconButton } from "../../components/ui";
+import { useAppPreferences } from "../../utils/appPreferences";
 import { measurementPathSpecs, measurementTypeRequiresScale } from "../../utils/geometry";
+import { isHexColor, resolveMeasurementColor } from "../../utils/measurementStyle";
 import { HOVER_ROW_ATTRIBUTE } from "../../app/scrollHover";
 import { ToolIcon } from "../viewer/ToolIcon";
 import type { MeasurementViewModel } from "./measurementViewModels";
@@ -37,6 +39,18 @@ export const MeasurementRow = memo(function MeasurementRow({
   rowRef,
   virtualKey,
 }: MeasurementRowProps) {
+  const { showMeasurementColorsInList, defaultMeasurementColor, defaultCloudColor } =
+    useAppPreferences();
+  const dotColor = showMeasurementColorsInList
+    ? isHexColor(viewModel.color)
+      ? viewModel.color
+      : isHexColor(viewModel.classificationColor)
+        ? viewModel.classificationColor
+        : resolveMeasurementColor(
+            { type: viewModel.type, color: undefined, classificationValueIds: [] },
+            { defaultMeasurementColor, defaultCloudColor },
+          )
+    : null;
   const detailsId = `measurement-details-${viewModel.id}`;
   const quantityLines = measurementPathSpecs[viewModel.type].closed
     ? viewModel.valueLabel.split(" · ")
@@ -84,7 +98,17 @@ export const MeasurementRow = memo(function MeasurementRow({
           <ToolIcon name={viewModel.type} />
         </span>
         <span className={styles.summary} id={detailsId}>
-          <span className={styles.name}>{viewModel.name}</span>
+          <span className={styles.nameLine}>
+            {dotColor && (
+              <span
+                className={styles.colorDot}
+                style={{ backgroundColor: dotColor }}
+                aria-hidden="true"
+                data-measurement-color-dot={dotColor}
+              />
+            )}
+            <span className={styles.name}>{viewModel.name}</span>
+          </span>
           <span
             className={[styles.value, quantityLines.length > 1 ? styles.valueStack : ""]
               .filter(Boolean)

@@ -1,11 +1,11 @@
 import type { CurrentSession, PageState } from "../types/domain";
 import { isActiveRevision, openSessionsTransaction, STATE_KEY } from "./persistence";
-import { assertValidSessionV20 } from "./persistenceValidation";
+import { assertValidSessionV21 } from "./persistenceValidation";
 
 const UNDO_HISTORY_KEY = "undo-history-v1";
 const UNDO_HISTORY_REVISION_KEY = "undo-history-revision-v1";
 const UNDO_HISTORY_FORMAT = 1;
-const UNDO_HISTORY_SCHEMA_VERSION: CurrentSession["schemaVersion"] = 20;
+const UNDO_HISTORY_SCHEMA_VERSION: CurrentSession["schemaVersion"] = 21;
 const ENTRY_PREFIX = `${UNDO_HISTORY_KEY}:`;
 const PAGE_PREFIX = `${ENTRY_PREFIX}page:`;
 const MAX_STORED_ENTRIES = 10_000;
@@ -271,7 +271,7 @@ function isRestorableHistoryEntry(entry: unknown, base: CurrentSession): entry i
     return false;
   }
   try {
-    assertValidSessionV20(entry as unknown as Record<string, unknown>);
+    assertValidSessionV21(entry as unknown as Record<string, unknown>);
     return true;
   } catch {
     return false;

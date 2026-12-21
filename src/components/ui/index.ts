@@ -7,9 +7,7 @@ export { ConfirmationDialog } from "./ConfirmationDialog";
 export type { ConfirmationDialogProps, ConfirmationIntent } from "./ConfirmationDialog";
 export { Dialog } from "./Dialog";
 export type { DialogProps, DialogSize } from "./Dialog";
-export { Disclosure } from "./Disclosure";
 export type { DisclosureProps } from "./Disclosure";
-export { HelpTip } from "./HelpTip";
 export type { HelpTipProps } from "./HelpTip";
 export { IconButton } from "./IconButton";
 export type { IconButtonProps } from "./IconButton";
@@ -28,6 +26,7 @@ export {
   MoveToIcon,
   PencilIcon,
   PlusIcon,
+  PropertiesIcon,
   RatioIcon,
   RefreshIcon,
   RestoreIcon,
@@ -38,7 +37,6 @@ export {
   TrashIcon,
 } from "./icons";
 export type { EyeState } from "./icons";
-export { InlineField } from "./InlineField";
 export type { InlineFieldProps } from "./InlineField";
 export { Input } from "./Input";
 export type { InputProps } from "./Input";
@@ -52,5 +50,4 @@ export { AnchoredMenu } from "./AnchoredMenu";
 export type { AnchoredMenuItem, AnchoredMenuItemRole, AnchoredMenuProps } from "./AnchoredMenu";
 export { Tooltip } from "./Tooltip";
 export type { TooltipPosition, TooltipProps } from "./Tooltip";
-export { Textarea } from "./Textarea";
 export type { TextareaProps } from "./Textarea";

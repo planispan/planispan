@@ -1,6 +1,7 @@
 import type { PDFDocumentProxy } from "pdfjs-dist";
 import type { PDFFont, PDFPage } from "pdf-lib";
 import type {
+  ClassificationDimension,
   CurrentSession,
   LogicalPageBounds,
   Measurement,
@@ -8,7 +9,14 @@ import type {
   Point,
   SessionSettings,
 } from "../../types/domain";
-import { CLOUD_FILL_OPACITY, resolveCloudColor, withHexAlpha } from "../../utils/cloudColors";
+import { withHexAlpha } from "../../utils/cloudColors";
+import {
+  findAutoColorDimension,
+  resolveMeasurementColor,
+  resolveMeasurementFillOpacity,
+  resolveMeasurementStrokeStyle,
+  strokeDashPattern,
+} from "../../utils/measurementStyle";
 import { countItemName } from "../../utils/countItems";
 import { getMeasuringCalibration } from "../../utils/calibration";
 import { normalizeRotation } from "../../utils/coordinates";
@@ -346,20 +354,22 @@ function drawMeasurementGeometry(
   viewport: PdfViewportLike,
   measurement: Measurement,
   pdfLib: typeof import("pdf-lib"),
+  autoColorDimension: ClassificationDimension | null,
 ) {
   const points = measurement.points.map((point) => pdfPoint(viewport, point));
+  const unitScale = logicalUnitScale(viewport);
 
-  // Revision clouds use their own color, a thicker stroke and a faint matching fill.
-  const cloudColor = measurement.type === "cloud" ? resolveCloudColor(measurement.color) : null;
-  const strokeColor = parseHexColor(cloudColor ?? exportVisualRoles.measurementDefaultStroke);
-  const fillColor = parseHexColor(
-    cloudColor
-      ? withHexAlpha(cloudColor, CLOUD_FILL_OPACITY)
-      : exportVisualRoles.measurementDefaultFill,
-  );
-  const outlineWidthPx = cloudColor
-    ? CANVAS_VISUAL_METRICS.cloudStrokeScreenPx
-    : MEASUREMENT_STROKE_PDF_PT;
+  // Respect each measurement's custom or auto-classification color, fill opacity, and stroke style.
+  const effectiveHex = resolveMeasurementColor(measurement, { autoColorDimension });
+  const effectiveOpacity = resolveMeasurementFillOpacity(measurement);
+  const strokeDash = strokeDashPattern(resolveMeasurementStrokeStyle(measurement));
+  const dashArray = strokeDash ? strokeDash.map((value) => value * unitScale) : undefined;
+  const strokeColor = parseHexColor(effectiveHex);
+  const fillColor = parseHexColor(withHexAlpha(effectiveHex, effectiveOpacity));
+  const outlineWidthPx =
+    measurement.type === "cloud"
+      ? CANVAS_VISUAL_METRICS.cloudStrokeScreenPx
+      : MEASUREMENT_STROKE_PDF_PT;
   const stroke = pdfLib.rgb(strokeColor.red, strokeColor.green, strokeColor.blue);
 
   if (measurement.type === "count") {
@@ -367,9 +377,10 @@ function drawMeasurementGeometry(
       page.drawCircle({
         x: point.x,
         y: point.y,
-        size: CANVAS_VISUAL_METRICS.countMarkerRadiusScreenPx * logicalUnitScale(viewport),
+        size: CANVAS_VISUAL_METRICS.countMarkerRadiusScreenPx * unitScale,
         borderColor: stroke,
-        borderWidth: MEASUREMENT_STROKE_PDF_PT * logicalUnitScale(viewport),
+        borderWidth: MEASUREMENT_STROKE_PDF_PT * unitScale,
+        ...(dashArray ? { borderDashArray: dashArray } : {}),
         color: pdfLib.rgb(1, 1, 1),
       });
     }
@@ -405,9 +416,10 @@ function drawMeasurementGeometry(
       color: pdfLib.rgb(fillColor.red, fillColor.green, fillColor.blue),
       opacity: fillColor.alpha,
       borderColor: stroke,
-      borderWidth: outlineWidthPx * logicalUnitScale(viewport),
+      borderWidth: outlineWidthPx * unitScale,
       borderOpacity: strokeColor.alpha,
       borderLineCap: pdfLib.LineCapStyle.Round,
+      ...(dashArray ? { borderDashArray: dashArray } : {}),
     });
     return;
   }
@@ -433,10 +445,11 @@ function drawMeasurementGeometry(
       page.drawLine({
         start: ring[index]!,
         end: ring[(index + 1) % ring.length]!,
-        thickness: MEASUREMENT_STROKE_PDF_PT * logicalUnitScale(viewport),
+        thickness: MEASUREMENT_STROKE_PDF_PT * unitScale,
         color: stroke,
         opacity: strokeColor.alpha,
         lineCap: pdfLib.LineCapStyle.Round,
+        ...(dashArray ? { dashArray } : {}),
       });
     }
   };
@@ -449,9 +462,10 @@ function drawMeasurementGeometry(
           x: 0,
           y: 0,
           borderColor: stroke,
-          borderWidth: MEASUREMENT_STROKE_PDF_PT * logicalUnitScale(viewport),
+          borderWidth: MEASUREMENT_STROKE_PDF_PT * unitScale,
           borderOpacity: strokeColor.alpha,
           borderLineCap: pdfLib.LineCapStyle.Round,
+          ...(dashArray ? { borderDashArray: dashArray } : {}),
         });
       } else {
         drawClosedSegments(cutout.ring);
@@ -462,10 +476,11 @@ function drawMeasurementGeometry(
       page.drawLine({
         start: points[index]!,
         end: points[index + 1]!,
-        thickness: MEASUREMENT_STROKE_PDF_PT * logicalUnitScale(viewport),
+        thickness: MEASUREMENT_STROKE_PDF_PT * unitScale,
         color: stroke,
         opacity: strokeColor.alpha,
         lineCap: pdfLib.LineCapStyle.Round,
+        ...(dashArray ? { dashArray } : {}),
       });
     }
   }
@@ -531,6 +546,10 @@ export async function createAnnotatedPdf(
   }
 
   const font = await output.embedFont(pdfLib.StandardFonts.Helvetica);
+  const autoColorDimension = findAutoColorDimension(
+    session.classificationCatalog,
+    session.settings.colorClassificationDimensionId,
+  );
 
   for (let pageNumber = 1; pageNumber <= session.pageCount; pageNumber += 1) {
     const pageState = session.pages[pageNumber];
@@ -554,7 +573,7 @@ export async function createAnnotatedPdf(
     shareGraphicsStates(outputPage);
 
     for (const plan of plans) {
-      drawMeasurementGeometry(outputPage, viewport, plan.measurement, pdfLib);
+      drawMeasurementGeometry(outputPage, viewport, plan.measurement, pdfLib, autoColorDimension);
     }
     // Passing a font to each drawText makes pdf-lib scan and grow the resource dictionary
     // for every label. Set it once on pages that actually have labels.

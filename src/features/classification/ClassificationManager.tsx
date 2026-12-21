@@ -3,13 +3,13 @@ import {
   AnchoredMenu,
   Badge,
   CloseIcon,
-  Disclosure,
   IconButton,
-  InlineField,
   PlusIcon,
   SaveIcon,
   Tooltip,
 } from "../../components/ui";
+import { Disclosure } from "../../components/ui/Disclosure";
+import { InlineField } from "../../components/ui/InlineField";
 import type {
   ClassificationCatalog,
   ClassificationDimension,

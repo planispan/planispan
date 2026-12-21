@@ -4,12 +4,14 @@ import { createRoot, type Root } from "react-dom/client";
 import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
 import { ClassificationTemplateLibrary } from "./ClassificationTemplateLibrary";
 import {
-  CLASSIFICATION_TEMPLATES_STORAGE_KEY,
   type ClassificationTemplate,
   type TemplateConflictPolicy,
+} from "./classificationTemplates";
+import {
+  CLASSIFICATION_TEMPLATES_STORAGE_KEY,
   readClassificationTemplates,
   writeClassificationTemplates,
-} from "./classificationTemplates";
+} from "./classificationTemplateStorage";
 import type { ClassificationCatalog, ClassificationValueRates } from "../../types/domain";
 import { stubDialogMethods } from "../../test/domTestUtils";
 

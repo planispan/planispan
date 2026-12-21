@@ -34,6 +34,7 @@ import { usePdfPageLabels } from "./usePdfPageLabels";
 import { useFileDropZone } from "./useFileDropZone";
 import { useAppPreferenceSetters } from "./useAppPreferenceSetters";
 import { setSelectedCountItem } from "../features/measurements/countItemFocus";
+import { rememberLastColorForType } from "../utils/lastUsedColors";
 import { useMeasurementShortcuts } from "./useMeasurementShortcuts";
 import { useAppShortcuts } from "./useAppShortcuts";
 import { useCalibrationActions } from "./useCalibrationActions";
@@ -225,6 +226,7 @@ function PlanispanApp() {
     addCalibration,
     recalibrateCalibration,
     renameCalibration,
+    assignMeasurementCalibration,
     deleteCalibration,
     updateCalibration,
     pasteMeasurements,
@@ -232,9 +234,12 @@ function PlanispanApp() {
     moveCountItem,
     removeCountItem,
     renameCountItem,
+    renameCountItems,
     renameMeasurement,
     setMeasurementNote,
     setMeasurementColor,
+    setMeasurementFillOpacity,
+    setMeasurementStrokeStyle,
     setMeasurementLabelOffset,
     setMeasurementVisibility,
     deleteMeasurement,
@@ -248,6 +253,7 @@ function PlanispanApp() {
     restoreClassificationDimension,
     addClassificationValue,
     renameClassificationValue,
+    setClassificationValueColor,
     deleteClassificationValue,
     archiveClassificationValue,
     restoreClassificationValue,
@@ -943,7 +949,6 @@ function PlanispanApp() {
     setScaleRatio,
     requestRecalibration,
     requestScaleDelete,
-    assignClassification,
     beginCalibrationReferenceEdit,
     updateCalibrationReferenceEdit,
     cancelCalibrationReferenceEdit,
@@ -1238,6 +1243,7 @@ function PlanispanApp() {
         onCreateValue: (dimensionId: string, name: string) =>
           addClassificationValue(dimensionId, crypto.randomUUID(), name),
         onRenameValue: renameClassificationValue,
+        onSetValueColor: setClassificationValueColor,
         onDeleteValue: (dimensionId: string, valueId: string) => {
           const value = session.classificationCatalog.dimensions
             .find((item) => item.id === dimensionId)
@@ -1297,6 +1303,7 @@ function PlanispanApp() {
                 showMeasurements: session.settings.showMeasurements,
                 showCalibration: session.settings.showCalibration,
                 labelClassificationDimensionId: session.settings.labelClassificationDimensionId,
+                colorClassificationDimensionId: session.settings.colorClassificationDimensionId,
                 measureClouds: session.settings.measureClouds,
                 defaultMeasurementFilters: session.settings.defaultMeasurementFilters,
                 currency: session.settings.currency,
@@ -1554,12 +1561,20 @@ function PlanispanApp() {
                         <MeasurementDetails
                           key={selectedMeasurement.id}
                           page={previewPage}
+                          pages={session.pages}
+                          pageLabelOverrides={session.pageLabelOverrides}
+                          sourcePageLabels={sourcePageLabels}
                           measurement={selectedMeasurement}
                           displayUnit={session.settings.displayUnit}
                           areaDisplay={session.settings.areaDisplay}
                           measureClouds={session.settings.measureClouds}
                           measurementDecimalPlaces={session.settings.measurementDecimalPlaces}
                           catalog={session.classificationCatalog}
+                          rates={session.classificationRates}
+                          currency={session.settings.currency}
+                          colorClassificationDimensionId={
+                            session.settings.colorClassificationDimensionId
+                          }
                           returnModule={workspaceModule}
                           assignmentDisabled={Boolean(
                             calibrationFlow || calibrationCandidate || calibrationReferenceEdit,
@@ -1568,16 +1583,73 @@ function PlanispanApp() {
                             closeMeasurementDetails();
                             focusMeasurementRow(selectedMeasurement.id);
                           }}
+                          onToggleVisibility={() =>
+                            setMeasurementVisibility(
+                              currentPage.pageNumber,
+                              selectedMeasurement.id,
+                              !selectedMeasurement.visible,
+                            )
+                          }
                           onSaveNote={(note) =>
                             setMeasurementNote(currentPage.pageNumber, selectedMeasurement.id, note)
                           }
-                          onChangeColor={(color) =>
+                          onAssignCalibration={(calibrationId) =>
+                            assignMeasurementCalibration({
+                              pageNumber: currentPage.pageNumber,
+                              measurementId: selectedMeasurement.id,
+                              calibrationId,
+                            })
+                          }
+                          onChangeColor={(color) => {
+                            rememberLastColorForType(selectedMeasurement.type, color);
                             setMeasurementColor(
                               currentPage.pageNumber,
                               selectedMeasurement.id,
                               color,
+                            );
+                          }}
+                          onChangeFillOpacity={(fillOpacity) =>
+                            setMeasurementFillOpacity(
+                              currentPage.pageNumber,
+                              selectedMeasurement.id,
+                              fillOpacity,
                             )
                           }
+                          onChangeStrokeStyle={(strokeStyle) =>
+                            setMeasurementStrokeStyle(
+                              currentPage.pageNumber,
+                              selectedMeasurement.id,
+                              strokeStyle,
+                            )
+                          }
+                          onApplyStyleBulk={(scope, style) => {
+                            const targetIds =
+                              scope === "page"
+                                ? currentPage.measurements.map((candidate) => candidate.id)
+                                : scope === "type"
+                                  ? Object.values(session.pages).flatMap((candidatePage) =>
+                                      candidatePage.measurements
+                                        .filter(
+                                          (candidate) =>
+                                            candidate.type === selectedMeasurement.type,
+                                        )
+                                        .map((candidate) => candidate.id),
+                                    )
+                                  : Object.values(session.pages).flatMap((candidatePage) =>
+                                      candidatePage.measurements
+                                        .filter((candidate) =>
+                                          selectedMeasurement.classificationValueIds.every((id) =>
+                                            candidate.classificationValueIds.includes(id),
+                                          ),
+                                        )
+                                        .map((candidate) => candidate.id),
+                                    );
+                            if (targetIds.length === 0) return;
+                            editMeasurements({
+                              measurementIds: targetIds,
+                              operation: { type: "style", ...style },
+                            });
+                          }}
                           onResetLabelPosition={() =>
                             setMeasurementLabelOffset(
                               currentPage.pageNumber,
@@ -1585,7 +1657,6 @@ function PlanispanApp() {
                               null,
                             )
                           }
-                          onAssignClassification={assignClassification}
                           onAddCountItems={beginAddingCountItems}
                           addCountItemsDisabledReason={addCountItemsDisabledReason}
                           onStartPolygonCutout={beginAreaCutout}
@@ -1603,6 +1674,9 @@ function PlanispanApp() {
                           onMoveCountItem={moveCountItemTo}
                           onRemoveCountItem={removeCountItemAt}
                           onRenameCountItem={renameCountItemAt}
+                          onRenameCountItems={(names) =>
+                            renameCountItems(currentPage.pageNumber, selectedMeasurement.id, names)
+                          }
                           onDelete={() =>
                             requestMeasurementDelete({
                               pageNumber: currentPage.pageNumber,

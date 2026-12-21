@@ -1,5 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type RefObject } from "react";
-import { Button, Dialog, HelpTip, Input, Select, type SelectOption } from "../../components/ui";
+import { Button, Dialog, Input, Select, type SelectOption } from "../../components/ui";
+import { HelpTip } from "../../components/ui/HelpTip";
 import { SearchSelect } from "../../components/ui/SearchSelect";
 import type {
   ClassificationValueDerivation,

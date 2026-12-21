@@ -1,7 +1,7 @@
 import { sha256Blob, sha256Bytes } from "./sha256";
 import { preparePdfSnapshot } from "./persistence";
 import type { CurrentSession } from "../types/domain";
-import { PROJECT_FILE_EXTENSION } from "./projectFileExtensions";
+export { projectFileName } from "./projectFileExtensions";
 import { MAX_PDF_SIZE_BYTES } from "./pdfValidation";
 import {
   deserializeSessionForRecovery,
@@ -26,11 +26,6 @@ export interface RecoveredProjectFile {
   repairNeeded: SessionRepairNeeded;
   /** The session exactly as written in the file, for recovery persistence until it is repaired. */
   serializedSession: string;
-}
-
-export function projectFileName(pdfName: string): string {
-  const baseName = pdfName.replace(/\.pdf$/i, "").replace(/[\\/]/g, "_");
-  return `${baseName || "project"}${PROJECT_FILE_EXTENSION}`;
 }
 
 export async function createProjectFile(session: CurrentSession, pdfBlob: Blob): Promise<Blob> {

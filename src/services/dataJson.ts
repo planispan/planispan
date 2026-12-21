@@ -108,7 +108,12 @@ export function buildDataJson(
         values: dimension.values.map((value) => {
           addUniqueId(catalogIds, value.id, "classification");
           valueDimensions.set(value.id, dimension.id);
-          return { id: value.id, name: value.name, archived: value.archived };
+          return {
+            id: value.id,
+            name: value.name,
+            archived: value.archived,
+            ...(value.color !== undefined ? { color: value.color } : {}),
+          };
         }),
       };
     }),
@@ -181,9 +186,9 @@ export function buildDataJson(
         name: measurement.name,
         note: measurement.note ?? null,
         type: measurement.type,
-        ...(measurement.type === "cloud" && measurement.color !== undefined
-          ? { color: measurement.color }
-          : {}),
+        ...(measurement.color !== undefined ? { color: measurement.color } : {}),
+        ...(measurement.fillOpacity !== undefined ? { fillOpacity: measurement.fillOpacity } : {}),
+        ...(measurement.strokeStyle !== undefined ? { strokeStyle: measurement.strokeStyle } : {}),
         visible: measurement.visible,
         calibrationId: measurement.calibrationId,
         points: measurement.points.map(pointData),
@@ -217,6 +222,19 @@ export function buildDataJson(
     };
   });
 
+  const hasMeasurementStyles =
+    session.settings.colorClassificationDimensionId !== null ||
+    session.classificationCatalog.dimensions.some((dimension) =>
+      dimension.values.some((value) => value.color !== undefined),
+    ) ||
+    Object.values(session.pages).some((page) =>
+      page.measurements.some(
+        (measurement) =>
+          (measurement.type !== "cloud" && measurement.color !== undefined) ||
+          measurement.fillOpacity !== undefined ||
+          measurement.strokeStyle !== undefined,
+      ),
+    );
   const hasCutouts =
     hasTypedAreaCutouts ||
     Object.values(session.pages).some((page) =>
@@ -274,33 +292,35 @@ export function buildDataJson(
 
   return JSON.stringify(
     {
-      schemaVersion: hasTypedAreaCutouts
-        ? 10
-        : hasCutouts
-          ? 9
-          : hasRateAdjustments
-            ? 8
-            : hasCountItemNames
-              ? 7
-              : hasRates
-                ? 6
-                : Object.values(session.pages).some((page) =>
-                      page.measurements.some((measurement) => measurement.type === "cloud"),
-                    )
-                  ? 5
+      schemaVersion: hasMeasurementStyles
+        ? 11
+        : hasTypedAreaCutouts
+          ? 10
+          : hasCutouts
+            ? 9
+            : hasRateAdjustments
+              ? 8
+              : hasCountItemNames
+                ? 7
+                : hasRates
+                  ? 6
                   : Object.values(session.pages).some((page) =>
-                        page.measurements.some((measurement) =>
-                          QUICK_SHAPE_TYPES.has(measurement.type),
-                        ),
+                        page.measurements.some((measurement) => measurement.type === "cloud"),
                       )
-                    ? 4
+                    ? 5
                     : Object.values(session.pages).some((page) =>
-                          page.measurements.some((measurement) => measurement.type === "count"),
+                          page.measurements.some((measurement) =>
+                            QUICK_SHAPE_TYPES.has(measurement.type),
+                          ),
                         )
-                      ? 3
-                      : takeoffSelection
-                        ? 2
-                        : 1,
+                      ? 4
+                      : Object.values(session.pages).some((page) =>
+                            page.measurements.some((measurement) => measurement.type === "count"),
+                          )
+                        ? 3
+                        : takeoffSelection
+                          ? 2
+                          : 1,
       pdf: {
         name: session.pdf.name,
         size: finiteNumber(session.pdf.size),
@@ -317,6 +337,9 @@ export function buildDataJson(
       },
       pages,
       classificationCatalog,
+      ...(session.settings.colorClassificationDimensionId !== null
+        ? { colorClassificationDimensionId: session.settings.colorClassificationDimensionId }
+        : {}),
       ...(hasRates ? { currency: session.settings.currency, classificationRates } : {}),
       ...(takeoff
         ? {

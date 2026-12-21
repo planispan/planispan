@@ -851,3 +851,39 @@ dialog.dialog {
     order: 4;
   }
 }
+
+.valueColorButton {
+  composes: focusRing from global;
+  width: var(--geometry-swatch-size);
+  height: var(--geometry-swatch-size);
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  padding: 0;
+  border: var(--border-width) solid transparent;
+  border-radius: var(--radius-control);
+  background: transparent;
+  cursor: pointer;
+  transition: var(--transition-interactive);
+}
+
+.valueColorButton:hover:not(:disabled) {
+  background: var(--color-control-hover-surface);
+}
+
+.valueColorButton:disabled {
+  cursor: not-allowed;
+  opacity: var(--opacity-disabled);
+}
+
+.valueColorDot {
+  width: var(--geometry-color-dot-size);
+  height: var(--geometry-color-dot-size);
+  border-radius: var(--radius-pill);
+  box-shadow: inset 0 0 0 var(--border-width) var(--color-swatch-edge);
+}
+
+.valueColorDot[data-empty="true"] {
+  background: transparent;
+  box-shadow: inset 0 0 0 var(--border-width) var(--color-field-border);
+}

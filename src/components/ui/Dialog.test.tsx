@@ -162,6 +162,17 @@ describe("Dialog", () => {
 });
 
 describe("Modal", () => {
+  it("does not advertise a closed dialog as a blocking modal", () => {
+    act(() => {
+      root.render(
+        <Dialog open={false} title="Properties" onClose={vi.fn()}>
+          Draft
+        </Dialog>,
+      );
+    });
+    expect(container.querySelector("dialog")!.hasAttribute("aria-modal")).toBe(false);
+  });
+
   it("opens as a named modal dialog and routes native cancellation to its owner", () => {
     const onCancel = vi.fn();
     act(() =>

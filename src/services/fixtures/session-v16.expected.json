@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 20,
+  "schemaVersion": 21,
   "pdf": {
     "name": "Planta baja – obra ñ.pdf",
     "size": 46,
@@ -365,7 +365,8 @@
       "classification": "electrical",
       "visibility": "true"
     },
-    "currency": null
+    "currency": null,
+    "colorClassificationDimensionId": null
   },
   "classificationCatalog": {
     "dimensions": [

@@ -1,3 +1,4 @@
+import { ColorPicker } from "../components/ui/ColorPicker";
 import { useMemo, useRef, useState, type KeyboardEvent } from "react";
 import {
   AnchoredMenu,
@@ -7,14 +8,16 @@ import {
   CloseIcon,
   Dialog,
   IconButton,
-  InlineField,
   Input,
   PlusIcon,
+  Popover,
+  RestoreIcon,
   SaveIcon,
   SearchIcon,
   Select,
   type AnchoredMenuItem,
 } from "../components/ui";
+import { InlineField } from "../components/ui/InlineField";
 import { ClassificationTemplateLibrary } from "../features/classification/ClassificationTemplateLibrary";
 import { ClassificationValueRatesDialog } from "../features/classification/ClassificationValueRatesDialog";
 import type {
@@ -42,6 +45,7 @@ import type {
   PageState,
 } from "../types/domain";
 import { useNumberFormatKey } from "../utils/appPreferences";
+import { collectProjectColors, DEFAULT_MEASUREMENT_COLOR } from "../utils/measurementStyle";
 import { classificationNameKey, classificationSearchKey } from "../utils/classificationNames";
 import { formatCost, formatUnitPrice } from "../utils/currencies";
 import {
@@ -82,6 +86,7 @@ export interface TakeoffClassificationsDialogProps {
   onRestoreDimension: (dimensionId: string) => void;
   onCreateValue: (dimensionId: string, name: string) => void;
   onRenameValue: (dimensionId: string, valueId: string, name: string) => void;
+  onSetValueColor?: (dimensionId: string, valueId: string, color: string | null) => void;
   onDeleteValue: (dimensionId: string, valueId: string) => void;
   onArchiveValue: (dimensionId: string, valueId: string) => void;
   onRestoreValue: (dimensionId: string, valueId: string) => void;
@@ -183,6 +188,7 @@ export default function TakeoffClassificationsDialog({
   onRestoreDimension,
   onCreateValue,
   onRenameValue,
+  onSetValueColor,
   onDeleteValue,
   onArchiveValue,
   onRestoreValue,
@@ -1149,6 +1155,71 @@ export default function TakeoffClassificationsDialog({
                                         />
                                       ) : (
                                         <span className={styles.dimHeaderTitle}>
+                                          {onSetValueColor &&
+                                            !selectedDimension.archived &&
+                                            !value.archived && (
+                                              <Popover
+                                                role="dialog"
+                                                aria-label={`Color for ${value.name}`}
+                                                placement="bottom-start"
+                                                initialFocus="container"
+                                                triggerProps={{
+                                                  className: styles.valueColorButton,
+                                                  "aria-label": value.color
+                                                    ? `Color for ${value.name}: ${value.color}`
+                                                    : `Set color for ${value.name}`,
+                                                  disabled,
+                                                }}
+                                                trigger={
+                                                  <span
+                                                    className={styles.valueColorDot}
+                                                    data-empty={value.color ? undefined : "true"}
+                                                    style={
+                                                      value.color
+                                                        ? { backgroundColor: value.color }
+                                                        : undefined
+                                                    }
+                                                    aria-hidden="true"
+                                                  />
+                                                }
+                                              >
+                                                <ColorPicker
+                                                  label={`Color for ${value.name}`}
+                                                  value={value.color ?? DEFAULT_MEASUREMENT_COLOR}
+                                                  previousValue={
+                                                    value.color ?? DEFAULT_MEASUREMENT_COLOR
+                                                  }
+                                                  projectColors={collectProjectColors(
+                                                    pages,
+                                                    catalog,
+                                                  )}
+                                                  onCommit={(hex) =>
+                                                    onSetValueColor(
+                                                      selectedDimension.id,
+                                                      value.id,
+                                                      hex,
+                                                    )
+                                                  }
+                                                  footer={
+                                                    <Button
+                                                      size="compact"
+                                                      variant="ghost"
+                                                      disabled={!value.color}
+                                                      onClick={() =>
+                                                        onSetValueColor(
+                                                          selectedDimension.id,
+                                                          value.id,
+                                                          null,
+                                                        )
+                                                      }
+                                                    >
+                                                      <RestoreIcon />
+                                                      Clear color
+                                                    </Button>
+                                                  }
+                                                />
+                                              </Popover>
+                                            )}
                                           <span>{value.name}</span>
                                           {value.archived && <Badge>Archived</Badge>}
                                         </span>

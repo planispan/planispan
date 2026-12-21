@@ -2,14 +2,13 @@
 import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
 import type { ClassificationCatalog, ClassificationValueRates } from "../../types/domain";
 import { createEmptySession, sessionReducer } from "../../app/sessionState";
+import { applyTemplateDimensions, validTemplateDimensions } from "./classificationTemplates";
 import {
-  applyTemplateDimensions,
   CLASSIFICATION_TEMPLATES_STORAGE_KEY,
   readClassificationTemplates,
   templateDimensions,
-  validTemplateDimensions,
   writeClassificationTemplates,
-} from "./classificationTemplates";
+} from "./classificationTemplateStorage";
 
 const catalog: ClassificationCatalog = {
   dimensions: [

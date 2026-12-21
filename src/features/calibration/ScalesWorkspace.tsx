@@ -6,14 +6,14 @@ import {
   ChevronDownIcon,
   CloseIcon,
   CopyIcon,
-  Disclosure,
   IconButton,
-  InlineField,
   PlusIcon,
   SaveIcon,
   ScaleCheckIcon,
   type AnchoredMenuItem,
 } from "../../components/ui";
+import { Disclosure } from "../../components/ui/Disclosure";
+import { InlineField } from "../../components/ui/InlineField";
 import type {
   CalibrationReferenceKey,
   MeasurementDisplayUnit,

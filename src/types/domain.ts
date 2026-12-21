@@ -224,6 +224,8 @@ export interface ClassificationValue {
   id: string;
   name: string;
   archived: boolean;
+  /** Optional lowercase `#rrggbb` color used when auto-color by classification is active (V21+). */
+  color?: string;
 }
 
 export interface ClassificationDimensionV6 {
@@ -275,6 +277,8 @@ export interface SessionV5 {
   classificationCatalog: ClassificationCatalogV6;
 }
 
+export type MeasurementStrokeStyle = "solid" | "dashed" | "dotted";
+
 interface PathMeasurementBase extends Omit<MeasurementBase, "calibrationId"> {
   points: Point[];
   classificationValueIds: string[];
@@ -282,6 +286,12 @@ interface PathMeasurementBase extends Omit<MeasurementBase, "calibrationId"> {
   note?: string;
   /** Where the user dragged the label, relative to its default position (page units); absent = default. */
   labelOffset?: Point;
+  /** Optional lowercase `#rrggbb` override for any measurement, cloud, or count (V21+; clouds from V13). */
+  color?: string;
+  /** Optional fill opacity (0-1) for closed shapes (V21+). */
+  fillOpacity?: number;
+  /** Optional stroke style for shapes, lines, and count rings (V21+). */
+  strokeStyle?: MeasurementStrokeStyle;
 }
 
 export interface LinearPathMeasurement extends PathMeasurementBase {
@@ -300,8 +310,6 @@ export interface CloudMeasurement extends PathMeasurementBase {
   type: "cloud";
   /** Null only on a revision cloud drawn without a scale. */
   calibrationId: string | null;
-  /** Palette color (`#rrggbb`). */
-  color?: string;
 }
 
 /** Path shape used by historical sessions and current measurements. */
@@ -410,9 +418,14 @@ export interface SessionV16 extends Omit<SessionV15, "schemaVersion" | "settings
   settings: SessionSettingsV16;
 }
 
-export interface SessionSettings extends SessionSettingsV16 {
+export interface SessionSettingsV20 extends SessionSettingsV16 {
   /** ISO 4217 code of the single currency of the project's prices; null when none is set. */
   currency: string | null;
+}
+
+export interface SessionSettings extends SessionSettingsV20 {
+  /** Classification dimension whose value colors drive auto-coloring; null disables it (V21+). */
+  colorClassificationDimensionId: string | null;
 }
 
 /** Measure a derived quantity comes from: length and perimeter give area, area gives volume. */
@@ -450,7 +463,7 @@ export interface ClassificationValueRates extends ClassificationValueRatesV17 {
 
 export interface SessionV17 extends Omit<SessionV16, "schemaVersion" | "settings"> {
   schemaVersion: 17;
-  settings: SessionSettings;
+  settings: SessionSettingsV20;
   /** In catalogue order (dimension, then value). */
   classificationRates: ClassificationValueRatesV17[];
 }
@@ -469,7 +482,12 @@ export interface SessionV20 extends Omit<SessionV19, "schemaVersion"> {
   schemaVersion: 20;
 }
 
-export type CurrentSession = SessionV20;
+export interface SessionV21 extends Omit<SessionV20, "schemaVersion" | "settings"> {
+  schemaVersion: 21;
+  settings: SessionSettings;
+}
+
+export type CurrentSession = SessionV21;
 
 export type Tool = "select" | "hand" | "calibrate" | MeasurementType;
 

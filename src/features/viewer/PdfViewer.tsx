@@ -137,11 +137,12 @@ import {
 } from "./canvasVisualRoles";
 import { safeViewerLayout, useViewerBottomExclusion } from "./viewerLayout";
 import { pointsToFlat } from "./geometry";
-import { CLOUD_FILL_OPACITY, DEFAULT_CLOUD_COLOR, withHexAlpha } from "../../utils/cloudColors";
+import { CLOUD_FILL_OPACITY, withHexAlpha } from "../../utils/cloudColors";
+import { getLastColorForType } from "../../utils/lastUsedColors";
+import { findAutoColorDimension } from "../../utils/measurementStyle";
 import { getActiveCalibration } from "../../utils/calibration";
 import { revealElements } from "../../utils/reveal";
 import { DraftPointMarkers } from "./DraftPointMarkers";
-import { BoxDraftGuides } from "./BoxDraftGuides";
 import { useSymbolCount } from "../symbolCount/symbolCountStore";
 import { usePlanCompare } from "../planCompare/planCompareStore";
 import type { DetailRaster } from "./pdfDetailRaster";
@@ -172,6 +173,11 @@ const PageGridLines = lazy(
     import("./PageGridLines").then((module) => ({ default: module.PageGridLines })),
   ),
 );
+
+const loadBoxGuides = retryableImport(() =>
+  import("./BoxDraftGuides").then((module) => ({ default: module.BoxDraftGuides })),
+);
+const BoxDraftGuides = lazy(loadBoxGuides);
 
 const LiveLengthLabel = lazy(
   retryableImport(() =>
@@ -301,6 +307,7 @@ export function PdfViewer({
     rasterCache,
     snapToPdfGeometry,
     debugOverlay,
+    defaultCloudColor,
   } = useAppPreferences();
   const toolShortcutHint = useToolShortcutHint();
   const fillScale = FILL_OPACITY_SCALE[fillOpacity];
@@ -332,6 +339,11 @@ export function PdfViewer({
     clearDraft,
     completeDraft,
   } = useWorkspaceState();
+  useEffect(() => {
+    if (activeTool === "rectangle" || activeTool === "ellipse") {
+      void loadBoxGuides().catch(() => undefined);
+    }
+  }, [activeTool]);
   const viewerRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<Konva.Stage>(null);
   const candidateStageRef = useRef<Konva.Stage>(null);
@@ -556,11 +568,17 @@ export function PdfViewer({
         return true;
       }
       const id = crypto.randomUUID();
+      const prefs = getAppPreferences();
+      const lastColor =
+        prefs.newMeasurementColor === "last-used"
+          ? getLastColorForType(measurementType)
+          : undefined;
       const accepted = addMeasurement({
         pageNumber: page.pageNumber,
         id,
         measurementType,
         points,
+        ...(lastColor ? { color: lastColor } : {}),
       });
       if (!accepted) {
         if (completedDraftCommandRef.current === sourceDraft)
@@ -2395,6 +2413,10 @@ export function PdfViewer({
       : (session?.classificationCatalog.dimensions.find(
           (dimension) => dimension.id === labelClassificationDimensionId,
         ) ?? null);
+  const autoColorDimension = findAutoColorDimension(
+    session?.classificationCatalog,
+    session?.settings.colorClassificationDimensionId,
+  );
 
   const candidateVisualKey = useMemo(
     () => ({
@@ -2871,6 +2893,7 @@ export function PdfViewer({
                   showMeasurements={showMeasurements}
                   showLabels={showLabels}
                   labelDimension={labelDimension}
+                  autoColorDimension={autoColorDimension}
                   onSelectMeasurement={selectMeasurement}
                   onCalibrationReferencePointsChange={onCalibrationReferencePointsChange}
                   onCalibrationReferenceDragCancellationChange={
@@ -2936,10 +2959,10 @@ export function PdfViewer({
                       measurementType="cloud"
                       sceneFunc={drawMeasurementOutlineScene}
                       fill={withHexAlpha(
-                        DEFAULT_CLOUD_COLOR,
+                        defaultCloudColor,
                         scaledAlpha(CLOUD_FILL_OPACITY, fillScale),
                       )}
-                      stroke={DEFAULT_CLOUD_COLOR}
+                      stroke={defaultCloudColor}
                       strokeWidth={CANVAS_VISUAL_METRICS.draftStrokeScreenPx / viewTransform.zoom}
                       dash={CANVAS_VISUAL_METRICS.draftPreviewDashScreenPx.map(
                         (value) => value / viewTransform.zoom,
@@ -2970,15 +2993,17 @@ export function PdfViewer({
                   {boxDraftPreview &&
                     (boxDraftPreview.type === "rectangle" ||
                       boxDraftPreview.type === "ellipse") && (
-                      <BoxDraftGuides
-                        ring={boxDraftPreview.ring}
-                        type={boxDraftPreview.type}
-                        zoom={viewTransform.zoom}
-                        roles={canvasVisualRoles}
-                        calibration={getActiveCalibration(page)}
-                        displayUnit={displayUnit}
-                        decimalPlaces={measurementDecimalPlaces}
-                      />
+                      <Suspense fallback={null}>
+                        <BoxDraftGuides
+                          ring={boxDraftPreview.ring}
+                          type={boxDraftPreview.type}
+                          zoom={viewTransform.zoom}
+                          roles={canvasVisualRoles}
+                          calibration={getActiveCalibration(page)}
+                          displayUnit={displayUnit}
+                          decimalPlaces={measurementDecimalPlaces}
+                        />
+                      </Suspense>
                     )}
                   {workspaceDraft &&
                     workspaceDraft.points.length >= 2 &&

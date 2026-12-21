@@ -5,6 +5,8 @@ import {
   type DefaultMeasurementFilters,
 } from "../features/measurements/defaultMeasurementFilters";
 import type { MeasurementDisplayUnit } from "../types/domain";
+import { DEFAULT_CLOUD_COLOR } from "./cloudColors";
+import { DEFAULT_MEASUREMENT_COLOR, isHexColor } from "./measurementStyle";
 import {
   EMPTY_SHORTCUT_BINDINGS,
   PRESET_IDS,
@@ -46,6 +48,7 @@ export type RenderQuality = "balanced" | "sharp" | "fast";
 export type RasterCache = "small" | "normal" | "large";
 export type HitTolerance = "tight" | "normal" | "wide";
 export type TooltipDelay = "instant" | "fast" | "normal" | "slow";
+export type NewMeasurementColor = "default" | "last-used";
 export type DuplicateOffset = "small" | "normal" | "large";
 export type KeyboardStep = "fine" | "normal" | "coarse";
 /** How alike a region must be to the boxed symbol for "Find similar" to count it. */
@@ -84,6 +87,10 @@ export interface AppPreferences {
   finishOnDoubleClick: boolean;
   labelContent: LabelContent;
   pageGrid: PageGrid;
+  defaultMeasurementColor: string;
+  defaultCloudColor: string;
+  showMeasurementColorsInList: boolean;
+  newMeasurementColor: NewMeasurementColor;
   autosaveDelayMs: AutosaveDelayMs;
   confirmBeforeClosing: boolean;
   projectsShown: ProjectsShown;
@@ -142,6 +149,10 @@ export const DEFAULT_APP_PREFERENCES: AppPreferences = {
   finishOnDoubleClick: false,
   labelContent: "value",
   pageGrid: "off",
+  defaultMeasurementColor: DEFAULT_MEASUREMENT_COLOR,
+  defaultCloudColor: DEFAULT_CLOUD_COLOR,
+  showMeasurementColorsInList: false,
+  newMeasurementColor: "default",
   autosaveDelayMs: 300,
   confirmBeforeClosing: false,
   projectsShown: "all",
@@ -203,6 +214,10 @@ const VALIDATORS: { [K in keyof AppPreferences]: (value: unknown) => value is Ap
     finishOnDoubleClick: isBoolean,
     labelContent: oneOf("value", "name-value"),
     pageGrid: oneOf("off", "fine", "coarse"),
+    defaultMeasurementColor: isHexColor,
+    defaultCloudColor: isHexColor,
+    showMeasurementColorsInList: isBoolean,
+    newMeasurementColor: oneOf<NewMeasurementColor>("default", "last-used"),
     autosaveDelayMs: oneOf(300, 1000, 3000, 10000),
     confirmBeforeClosing: isBoolean,
     projectsShown: oneOf("10", "25", "all"),
