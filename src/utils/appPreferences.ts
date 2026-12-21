@@ -250,8 +250,8 @@ export const LABEL_BACKGROUND_OPACITY: Record<LabelBackground, number> = {
 export const TOOLTIP_DELAY_MS: Record<TooltipDelay, number> = {
   instant: 0,
   fast: 150,
-  normal: 300,
-  slow: 600,
+  normal: 700,
+  slow: 1000,
 };
 /** Zoom factor per +/- step (normal matches the previous fixed 1.25). */
 export const ZOOM_STEP_FACTOR: Record<ZoomStep, number> = { fine: 1.1, normal: 1.25, coarse: 1.5 };
