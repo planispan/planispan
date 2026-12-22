@@ -4,6 +4,20 @@ All notable changes to Plan Measure are documented in this file.
 
 This changelog starts with v2.3.0. Earlier releases are documented in GitHub Releases.
 
+## [2.18.1](https://github.com/planispan/planispan/compare/v2.18.0...v2.18.1) (2026-12-22)
+
+
+### Fixed
+
+* **viewer:** draw Count markers with their stroke style ([42bbe08](https://github.com/planispan/planispan/commit/42bbe08d61f2303a58dc6c4c25998da5e61f374b))
+* **viewer:** keep the rings and labels of Count items in place while dragging them ([42bbe08](https://github.com/planispan/planispan/commit/42bbe08d61f2303a58dc6c4c25998da5e61f374b))
+* **viewer:** keep the selection halo on a measurement while dragging its points ([42bbe08](https://github.com/planispan/planispan/commit/42bbe08d61f2303a58dc6c4c25998da5e61f374b))
+* **viewer:** keep the theme colors in Compare when the theme changes while it loads ([42bbe08](https://github.com/planispan/planispan/commit/42bbe08d61f2303a58dc6c4c25998da5e61f374b))
+* **viewer:** move cutouts with their area when moving it with the keyboard ([42bbe08](https://github.com/planispan/planispan/commit/42bbe08d61f2303a58dc6c4c25998da5e61f374b))
+* **viewer:** show Undo on the plan after dropping a point back in its place ([42bbe08](https://github.com/planispan/planispan/commit/42bbe08d61f2303a58dc6c4c25998da5e61f374b))
+* **viewer:** stop Find similar from searching the previous page while the next one renders ([42bbe08](https://github.com/planispan/planispan/commit/42bbe08d61f2303a58dc6c4c25998da5e61f374b))
+* **viewer:** use the adjacent point for Ortho in keyboard edits, and none for Count items ([42bbe08](https://github.com/planispan/planispan/commit/42bbe08d61f2303a58dc6c4c25998da5e61f374b))
+
 ## [2.18.0](https://github.com/planispan/planispan/compare/v2.17.1...v2.18.0) (2026-12-22)
 
 
