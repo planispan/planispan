@@ -11,6 +11,10 @@ const OP_LINE_TO = 14;
 const OP_CLOSE_PATH = 18;
 const OP_RECTANGLE = 19;
 const OP_END_PATH = 28;
+const OP_PAINT_FORM_XOBJECT_BEGIN = 74;
+const OP_PAINT_FORM_XOBJECT_END = 75;
+const OP_BEGIN_ANNOTATION = 80;
+const OP_END_ANNOTATION = 81;
 const OP_CONSTRUCT_PATH = 91;
 
 const DRAW_MOVE_TO = 0;
@@ -48,6 +52,13 @@ function multiplyMatrix(a: Matrix6, b: Matrix6): Matrix6 {
     a[0] * b[4] + a[2] * b[5] + a[4],
     a[1] * b[4] + a[3] * b[5] + a[5],
   ];
+}
+
+/** Applies an operator matrix argument; PDF.js passes plain or typed arrays, or null. */
+function concatMatrix(ctm: Matrix6, matrix: unknown): Matrix6 {
+  if (!matrix) return ctm;
+  const [a, b, c, d, e, f] = Array.from(matrix as ArrayLike<number>) as Matrix6;
+  return multiplyMatrix(ctm, [a, b, c, d, e, f]);
 }
 
 function applyMatrix(m: Matrix6, x: number, y: number): Point {
@@ -103,7 +114,9 @@ export function extractVectorSnapGeometry(
     viewportTransform[5] ?? 0,
   ];
   let ctm: Matrix6 = [...baseMatrix];
-  const stack: Matrix6[] = [];
+  let stack: Matrix6[] = [];
+  // Graphics state outside each open form XObject; inner save/restore cannot reach it.
+  const formStates: { ctm: Matrix6; stack: Matrix6[] }[] = [];
 
   const segmentCoords: number[] = [];
   const vertexCoords: number[] = [];
@@ -225,6 +238,21 @@ export function extractVectorSnapGeometry(
     } else if (fn === OP_RESTORE) {
       const prev = stack.pop();
       if (prev) ctm = prev;
+    } else if (fn === OP_PAINT_FORM_XOBJECT_BEGIN) {
+      formStates.push({ ctm, stack });
+      stack = [];
+      ctm = concatMatrix(ctm, args?.[0]);
+    } else if (fn === OP_PAINT_FORM_XOBJECT_END) {
+      const outer = formStates.pop();
+      if (outer) ({ ctm, stack } = outer);
+    } else if (fn === OP_BEGIN_ANNOTATION) {
+      // Like the PDF.js canvas: annotations start from the viewport, not the page's final state.
+      stack = [];
+      // args: [id, rect, transform, matrix, hasOwnCanvas]
+      ctm = concatMatrix(concatMatrix(baseMatrix, args?.[2]), args?.[3]);
+    } else if (fn === OP_END_ANNOTATION) {
+      stack = [];
+      ctm = baseMatrix;
     } else if (fn === OP_TRANSFORM && Array.isArray(args) && args.length >= 6) {
       ctm = multiplyMatrix(ctm, [
         Number(args[0]),
@@ -414,6 +442,10 @@ function runExtractionInWorker(
         fn === OP_SAVE ||
         fn === OP_RESTORE ||
         fn === OP_TRANSFORM ||
+        fn === OP_PAINT_FORM_XOBJECT_BEGIN ||
+        fn === OP_PAINT_FORM_XOBJECT_END ||
+        fn === OP_BEGIN_ANNOTATION ||
+        fn === OP_END_ANNOTATION ||
         fn === OP_CONSTRUCT_PATH ||
         fn === OP_MOVE_TO ||
         fn === OP_LINE_TO ||
