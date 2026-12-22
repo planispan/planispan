@@ -26,6 +26,7 @@ import type {
   PageState,
   PathMeasurement,
 } from "../../types/domain";
+import { resetAppPreferences, setAppPreference } from "../../utils/appPreferences";
 import {
   annotatedPdfFileName,
   createAnnotatedPdf,
@@ -642,6 +643,34 @@ describe("annotated PDF export", () => {
       ([, options]) => options?.borderWidth === undefined,
     );
     expect(polygonFill?.[1]?.opacity).toBe(16 / 255);
+  });
+
+  it("uses the default measurement and cloud colors from Settings, like the plan", async () => {
+    setAppPreference("defaultMeasurementColor", "#0000ff");
+    setAppPreference("defaultCloudColor", "#00ff00");
+    try {
+      const source = await sourcePdf();
+      const session = sessionFixture();
+      const base = session.pages[1]!.measurements[0]! as LinearPathMeasurement;
+      const points = [
+        { x: 20, y: 100 },
+        { x: 120, y: 100 },
+        { x: 70, y: 180 },
+      ];
+      session.pages[1]!.measurements = [
+        { ...base, id: "cloud", type: "cloud", color: undefined, points },
+        { ...base, id: "polygon", type: "polygon", color: undefined, points },
+      ];
+      const drawSvgPath = vi.spyOn(PDFPage.prototype, "drawSvgPath");
+
+      await createAnnotatedPdf(session, sourceDocument(source));
+
+      const fills = drawSvgPath.mock.calls.flatMap(([, options]) => options?.color ?? []);
+      expect(fills).toContainEqual(expect.objectContaining({ red: 0, green: 1, blue: 0 }));
+      expect(fills).toContainEqual(expect.objectContaining({ red: 0, green: 0, blue: 1 }));
+    } finally {
+      resetAppPreferences();
+    }
   });
 
   it("rejects a source PDF whose page count no longer matches the session", async () => {
