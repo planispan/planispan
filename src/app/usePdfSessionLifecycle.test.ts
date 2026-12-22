@@ -774,6 +774,64 @@ describe("workspace initialization", () => {
     expect(lifecycle!.saveStatusStore.getSnapshot().state).toBe("saved");
   });
 
+  it("does not write a project that was only opened, so another tab can keep saving it", async () => {
+    const save = vi.spyOn(persistenceService, "saveSessionMetadata");
+    // Imports keep the field order of the file; decoding the saved copy may return another one.
+    const { settings, ...rest } = createEmptySession(
+      { name: "Reordered.pdf", size: 5, lastModified: 1 },
+      1,
+    );
+    const reordered = { settings, ...rest };
+    await replaceSavedSession(
+      reordered,
+      new Blob(["pdf-r"], { type: "application/pdf" }),
+      null,
+      "project-r",
+    );
+    const saved = (await loadSavedSession())!;
+    await renderLifecycleHarness();
+    await act(async () => lifecycle!.continueRecovery());
+    await flushTimers(1000);
+    expect(save).not.toHaveBeenCalled();
+    expect((await loadSavedSession())!.revision).toBe(saved.revision);
+    expect(lifecycle!.saveStatusStore.getSnapshot().state).toBe("saved");
+
+    act(() =>
+      setHarnessSession!({
+        ...harnessSession!,
+        settings: { ...harnessSession!.settings, displayUnit: "mm" },
+      }),
+    );
+    await flushTimers(1000);
+    expect((await loadSavedSession())!.session.settings.displayUnit).toBe("mm");
+  });
+
+  it("writes the opened project again when undone during the save of an edit", async () => {
+    await seedTwoProjects();
+    await renderLifecycleHarness();
+    await act(async () => lifecycle!.continueRecovery());
+    const opened = harnessSession!;
+    let release!: () => void;
+    const released = new Promise<void>((resolve) => (release = resolve));
+    const save = persistenceService.saveSessionMetadata;
+    vi.spyOn(persistenceService, "saveSessionMetadata").mockImplementationOnce(async (...args) => {
+      await released;
+      return save(...args);
+    });
+    act(() =>
+      setHarnessSession!({ ...opened, settings: { ...opened.settings, displayUnit: "mm" } }),
+    );
+    await flushTimers(400);
+    act(() => setHarnessSession!(opened));
+    await flushTimers(400);
+    await act(async () => release());
+    await flushTimers(400);
+    expect((await loadSavedSession())!.session.settings.displayUnit).toBe(
+      opened.settings.displayUnit,
+    );
+    expect(lifecycle!.saveStatusStore.getSnapshot().state).toBe("saved");
+  });
+
   it("reads a recovery PDF once and keeps its backup after the viewer takes the buffer", async () => {
     await seedTwoProjects();
     await renderLifecycleHarness();
