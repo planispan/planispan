@@ -118,6 +118,16 @@ async function runEngine(name) {
       results.dialogLap = lap;
       await page.keyboard.press("Escape");
       await page.locator("dialog[open]").waitFor({ state: "detached" });
+      // Focus may return just after the dialog is removed; it must still get there.
+      await page
+        .waitForFunction(
+          () => document.activeElement?.textContent.trim().startsWith("What"),
+          null,
+          {
+            timeout: 2000,
+          },
+        )
+        .catch(() => {});
       const back = await focused(page);
       assert(
         back.startsWith("button:What"),
