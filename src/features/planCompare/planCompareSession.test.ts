@@ -354,6 +354,21 @@ describe("plan compare session", () => {
     expect(renderGray.mock.calls.length).toBe(renders);
   });
 
+  it("returns to the first palette after it changed while the pages were loading", async () => {
+    const { session, diff, callbacks, image } = setup();
+    const dark = { ...palette, paper: [0, 0, 0] as const };
+    session.setPalette(palette);
+    session.setCurrentPage(currentPage(2));
+    const opening = session.open(pdfFile());
+    await opening;
+    session.setPalette(dark);
+    await flush();
+    callbacks().onResult(image());
+    expect(diff).toHaveBeenLastCalledWith(0, 0, dark);
+    session.setPalette(palette);
+    expect(diff).toHaveBeenLastCalledWith(0, 0, palette);
+  });
+
   it("reports a file that is not a PDF", async () => {
     const { session, loadPdf } = setup();
     await session.open(new File(["x"], "notes.txt", { type: "text/plain" }));

@@ -3,6 +3,7 @@ import { clampPointToPage } from "../../utils/coordinates";
 import {
   constrainOrthogonal,
   distance,
+  isAreaMeasurement,
   isPointStrictlyInsidePolygon,
   measurementPathSpecs,
 } from "../../utils/geometry";
@@ -18,6 +19,7 @@ import {
   nearestPointOnSegment,
   resolveSnapCandidate,
   resolveSnapWithOrtho,
+  vertexDragAnchor,
   type SnapTarget,
 } from "./snapping";
 
@@ -119,18 +121,22 @@ export function keyboardEditPreview({
   if (!first) return [];
   if (rawPoint.x === origin.x && rawPoint.y === origin.y) return [...measurements];
   const isBox = measurementPathSpecs[first.type].authoring === "box";
-  const anchor =
-    vertex >= 0 ? first.points[(vertex + first.points.length - 1) % first.points.length]! : origin;
+  // Null where Ortho does not apply, as when dragging with the pointer.
+  const anchor = isBox
+    ? null
+    : vertex >= 0
+      ? vertexDragAnchor(first.type, first.points, vertex)
+      : origin;
   const availableTargets = targets.filter(
     (target) => !measurements.some(({ id }) => id === target.measurementId),
   );
   const match = snap
-    ? orthogonal && !isBox
+    ? orthogonal && anchor
       ? resolveSnapWithOrtho(anchor, rawPoint, zoom, availableTargets, bounds)
       : resolveSnapCandidate(rawPoint, zoom, availableTargets, bounds)
     : null;
   const point = clampPointToPage(
-    match?.point ?? (orthogonal && !isBox ? constrainOrthogonal(anchor, rawPoint) : rawPoint),
+    match?.point ?? (orthogonal && anchor ? constrainOrthogonal(anchor, rawPoint) : rawPoint),
     bounds,
   );
   if (vertex >= 0) {
@@ -154,5 +160,13 @@ export function keyboardEditPreview({
   return measurements.map((measurement) => ({
     ...measurement,
     points: translateMeasurementPoints(measurement.points, delta),
+    ...(isAreaMeasurement(measurement) && measurement.cutouts?.length
+      ? {
+          cutouts: measurement.cutouts.map((cutout) => ({
+            type: cutout.type,
+            points: translateMeasurementPoints(cutout.points, delta),
+          })),
+        }
+      : {}),
   }));
 }

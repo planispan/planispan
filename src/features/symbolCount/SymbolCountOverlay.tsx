@@ -94,9 +94,11 @@ export function SymbolCountOverlay({
   const abortRef = useRef<AbortController | null>(null);
   const cancelDragRef = useRef<(() => void) | null>(null);
   const [drag, setDrag] = useState<ScreenRect | null>(null);
-  const live = useRef({ pdfPage, bounds, transform, onAddPoints });
+  // While the next page renders, the viewer still shows the previous one.
+  const pageShown = data.pageNumber === page.pageNumber;
+  const live = useRef({ pdfPage, bounds, transform, onAddPoints, pageShown });
   useLayoutEffect(() => {
-    live.current = { pdfPage, bounds, transform, onAddPoints };
+    live.current = { pdfPage, bounds, transform, onAddPoints, pageShown };
   });
   useLayoutEffect(() => symbolCountSession.setExisting(existingPoints), [existingPoints]);
   // The search belongs to the Count tool and to the page it started on.
@@ -178,6 +180,11 @@ export function SymbolCountOverlay({
       if (event.button !== 0 || !event.isPrimary || cancelDragRef.current) return;
       if (event.target instanceof Element && event.target.closest("[data-keyboard-controls]"))
         return;
+      if (!live.current.pageShown) {
+        event.preventDefault();
+        event.stopPropagation();
+        return;
+      }
       const origin = root.getBoundingClientRect();
       const start = { x: event.clientX - origin.left, y: event.clientY - origin.top };
       event.preventDefault();

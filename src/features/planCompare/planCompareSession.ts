@@ -140,6 +140,7 @@ export function createPlanCompareSession(dependencies: Partial<PlanCompareDepend
 
   function requestDiff() {
     if (!diff || !palette) return;
+    lastPalette = palette;
     diff.diff(Math.round(state.offset.x * scale), Math.round(state.offset.y * scale), palette);
   }
 
@@ -309,10 +310,7 @@ export function createPlanCompareSession(dependencies: Partial<PlanCompareDepend
       const paletteChanged = !samePalette(lastPalette ?? palette, next);
       palette = next;
       if (diff) {
-        if (paletteChanged) {
-          lastPalette = next;
-          requestDiff();
-        }
+        if (paletteChanged) requestDiff();
         return;
       }
       if (!controller) void start();

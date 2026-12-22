@@ -23,6 +23,11 @@ type Handler = (event: unknown) => void;
 const captured = vi.hoisted(() => ({
   isolatedPreview: false,
   previewPoints: [] as number[],
+  previewCasingPoints: [] as number[],
+  previewCountNodes: {} as Record<
+    string,
+    { getAttr: (name: string) => unknown; position: (point: Point) => void }[]
+  >,
   previewLabelText: null as string | null,
   previewLabelPosition: null as Point | null,
   previewGroupPosition: null as Point | null,
@@ -61,7 +66,9 @@ vi.mock("react-konva", () => ({
               return captured.previewGroupPosition ?? { x: 0, y: 0 };
             },
             find: (selector: string) =>
-              selector === ".measurement-preview-side-handle" ? captured.previewSideHandles : [],
+              selector === ".measurement-preview-side-handle"
+                ? captured.previewSideHandles
+                : (captured.previewCountNodes[selector] ?? []),
             findOne: (selector: string) => {
               if (selector === ".measurement-preview-line") {
                 return {
@@ -69,6 +76,13 @@ vi.mock("react-konva", () => ({
                   fill: vi.fn(),
                   points: (points: number[]) => {
                     captured.previewPoints = points;
+                  },
+                };
+              }
+              if (selector === ".measurement-selection-casing") {
+                return {
+                  points: (points: number[]) => {
+                    captured.previewCasingPoints = points;
                   },
                 };
               }
@@ -835,6 +849,133 @@ describe("PdfAnnotationLayer behavior", () => {
         }
       },
     );
+
+    it("moves the selection halo with the line while a vertex is dragged", () => {
+      captured.isolatedPreview = true;
+      let frame: FrameRequestCallback | undefined;
+      const raf = vi.spyOn(window, "requestAnimationFrame").mockImplementation((callback) => {
+        frame = callback;
+        return 1;
+      });
+      try {
+        renderLayer({
+          page: pageWith("line", [
+            { x: 50, y: 50 },
+            { x: 150, y: 50 },
+          ]),
+          selected: ["m-1"],
+        });
+        const handle = cornerHandles()[1]!;
+        const { node, moveTo } = dragNode();
+        const event = mouseEvent(node);
+        moveTo({ x: 300, y: 100 });
+        fire(handle, "onMouseDown", event);
+        moveTo({ x: 360, y: 300 });
+        fire(handle, "onDragStart", event);
+        expect(captured.previewCasingPoints).toEqual([50, 50, 180, 150]);
+        moveTo({ x: 400, y: 320 });
+        fire(handle, "onDragMove", event);
+        act(() => frame!(0));
+        expect(captured.previewCasingPoints).toEqual([50, 50, 200, 160]);
+        expect(captured.previewCasingPoints).toEqual(captured.previewPoints);
+        fire(handle, "onDragEnd", event);
+      } finally {
+        raf.mockRestore();
+      }
+    });
+
+    it("moves the rings of a Count item with its marker while it is dragged", () => {
+      captured.isolatedPreview = true;
+      const ring = (index: number) => ({
+        getAttr: (name: string) => (name === "countItemIndex" ? index : undefined),
+        position: vi.fn(),
+      });
+      const casings = [ring(0), ring(1)];
+      const focusRing = ring(1);
+      captured.previewCountNodes = {
+        ".count-selection-casing": casings,
+        ".count-item-focus-ring": [focusRing],
+      };
+      try {
+        const page = pageWith("line", [
+          { x: 50, y: 50 },
+          { x: 150, y: 50 },
+        ]);
+        page.measurements = [
+          { ...page.measurements[0]!, type: "count" } as PageState["measurements"][number],
+        ];
+        renderLayer({ page, selected: ["m-1"] });
+        const handle = captured.circles
+          .filter((circle) => circle.name === "measurement-preview-handle")
+          .at(-1)!;
+        const { node, moveTo } = dragNode();
+        const event = mouseEvent(node);
+        moveTo({ x: 300, y: 100 });
+        fire(handle, "onMouseDown", event);
+        moveTo({ x: 360, y: 300 });
+        fire(handle, "onDragStart", event);
+        expect(casings[0]!.position).toHaveBeenLastCalledWith({ x: 50, y: 50 });
+        expect(casings[1]!.position).toHaveBeenLastCalledWith({ x: 180, y: 150 });
+        expect(focusRing.position).toHaveBeenLastCalledWith({ x: 180, y: 150 });
+        fire(handle, "onDragEnd", event);
+      } finally {
+        captured.previewCountNodes = {};
+      }
+    });
+
+    it("follows an Undo after a vertex is dropped back on its own position", () => {
+      renderLayer({ page: pageWith("polygon", SQUARE), selected: ["m-1"] });
+      dragVertex(2, toScreen(SQUARE[2]!)).end();
+      const previous = SQUARE.map((point, index) => (index === 2 ? { x: 130, y: 110 } : point));
+      renderLayer({ page: pageWith("polygon", previous), selected: ["m-1"] });
+      expect(shape().points).toEqual([50, 50, 150, 50, 130, 110, 50, 120]);
+    });
+
+    it("draws Count markers with the stroke style of the measurement", () => {
+      const page = pageWith("line", SQUARE.slice(0, 2));
+      const count = {
+        ...page.measurements[0]!,
+        type: "count",
+      } as PageState["measurements"][number];
+      renderLayer({ page: { ...page, measurements: [count] } });
+      expect(cornerHandles()[0]!.dash).toBeUndefined();
+      renderLayer({ page: { ...page, measurements: [{ ...count, strokeStyle: "dashed" }] } });
+      expect(cornerHandles()[0]!.dash).toEqual(expect.arrayContaining([expect.any(Number)]));
+    });
+
+    it("flips a Count item label at the page edge while its marker is dragged", () => {
+      captured.isolatedPreview = true;
+      const attrs: Record<string, number> = {
+        countItemIndex: 1,
+        labelGap: 10,
+        labelWidth: 40,
+        labelDy: -6,
+      };
+      const label = { getAttr: (name: string) => attrs[name], position: vi.fn() };
+      captured.previewCountNodes = { ".count-item-label": [label] };
+      try {
+        const page = pageWith("line", [
+          { x: 50, y: 50 },
+          { x: 150, y: 50 },
+        ]);
+        page.measurements = [
+          { ...page.measurements[0]!, type: "count" } as PageState["measurements"][number],
+        ];
+        renderLayer({ page, selected: ["m-1"] });
+        const { node, moveTo } = dragNode();
+        const event = mouseEvent(node);
+        const handle = cornerHandles()[1]!;
+        moveTo({ x: 300, y: 100 });
+        fire(handle, "onMouseDown", event);
+        moveTo({ x: 1180, y: 100 });
+        fire(handle, "onDragStart", event);
+        // Page x 590 of 600: 10 + 40 does not fit on the right.
+        expect(label.position).toHaveBeenLastCalledWith({ x: 540, y: 44 });
+        fire(handle, "onDragEnd", event);
+      } finally {
+        captured.previewCountNodes = {};
+      }
+    });
 
     it("keeps the isolated rectangle preview aligned while a side is dragged", () => {
       captured.isolatedPreview = true;

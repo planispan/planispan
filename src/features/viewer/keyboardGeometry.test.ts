@@ -49,6 +49,60 @@ function preview(
   });
 }
 
+describe("keyboard edits of cutouts and Ortho", () => {
+  it("moves the cutouts of an area with it", () => {
+    const area = {
+      ...measurement(
+        "area",
+        [
+          { x: 20, y: 20 },
+          { x: 60, y: 20 },
+          { x: 60, y: 60 },
+          { x: 20, y: 60 },
+        ],
+        "polygon",
+      ),
+      cutouts: [
+        {
+          type: "polygon",
+          points: [
+            { x: 30, y: 30 },
+            { x: 40, y: 30 },
+            { x: 40, y: 40 },
+          ],
+        },
+      ],
+    } as Measurement;
+    expect(preview([area])[0]).toMatchObject({
+      cutouts: [
+        {
+          type: "polygon",
+          points: [
+            { x: 35, y: 35 },
+            { x: 45, y: 35 },
+            { x: 45, y: 45 },
+          ],
+        },
+      ],
+    });
+  });
+
+  it("anchors Ortho on the next vertex for the first one of a polyline, and not at all on Count", () => {
+    const points = [
+      { x: 20, y: 20 },
+      { x: 50, y: 40 },
+      { x: 90, y: 70 },
+    ];
+    const edit = { vertex: 0, rawPoint: { x: 21, y: 39 }, orthogonal: true };
+    expect(preview([measurement("path", points, "polyline")], edit)[0]!.points[0]).toEqual({
+      x: 21,
+      y: 40,
+    });
+    const count = { ...measurement("count", points), type: "count" } as unknown as Measurement;
+    expect(preview([count], edit)[0]!.points[0]).toEqual({ x: 21, y: 39 });
+  });
+});
+
 describe("keyboard cursor", () => {
   it.each([0.5, 1, 2, 4])("moves by one or fifty screen pixels at zoom %s", (zoom) => {
     const origin = { x: 200, y: 200 };
