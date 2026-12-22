@@ -1079,4 +1079,45 @@ describe("MeasurementDetails", () => {
       expect(scaleCell()?.querySelector("dd")?.textContent).toContain("Original scale");
     });
   });
+
+  it("opens a measurement that needs repair so its enclosing cutout can be removed", () => {
+    const corners = (min: number, max: number) => [
+      { x: min, y: min },
+      { x: max, y: min },
+      { x: max, y: max },
+      { x: min, y: max },
+    ];
+    const enclosed: Measurement = {
+      ...firstMeasurement,
+      id: "slab",
+      type: "polygon",
+      name: "Slab",
+      points: corners(35, 65),
+      cutouts: [{ type: "ellipse", points: corners(0, 100) }],
+    };
+    const onRemovePolygonCutout = vi.fn();
+    renderDetails(
+      createProps({
+        measurement: enclosed,
+        rates: [
+          {
+            valueId: "electrical",
+            derivation: null,
+            price: { basis: "perimeter", amount: 5, unit: "m" },
+          },
+        ],
+        onRemovePolygonCutout,
+      }),
+    );
+
+    const summary = container!.querySelector('[aria-label="Measurement summary"]')!;
+    expect(summary.textContent).toContain("Repair required");
+    expect(summary.textContent).not.toContain("m²");
+    act(() => buttonByLabel("Remove cutout 1").click());
+    expect(onRemovePolygonCutout).toHaveBeenCalledExactlyOnceWith(0);
+
+    openProperties("Slab");
+    expect(document.querySelector("dialog[open]")?.textContent).toContain("Vertices");
+    expect(document.querySelector("dialog[open]")?.textContent).not.toContain("Est. cost");
+  });
 });
