@@ -51,7 +51,7 @@ For polygons and rectangles, **Segments** lists the outer sides, including the c
 
 ### Editing and selecting
 
-- **Snap** aligns points with visible measurement geometry and, on vector PDFs, with plan line endpoints, midpoints, intersections, and edges (**Settings > Drawing → Snap to plan geometry**). **Ortho** keeps segments horizontal or vertical. Both also work when dragging vertices and scale references.
+- **Snap** aligns points with visible measurement geometry and, on vector PDFs, with plan line endpoints, midpoints, intersections, and edges (**Settings > Drawing → Snap to plan geometry**). On very dense plans, the longest lines take priority. **Ortho** keeps segments horizontal or vertical. Both also work when dragging vertices and scale references.
 - **Select** moves measurements or drags single vertices. Rename a selected measurement from the context bar. Drag its label away from the plan text. The annotated PDF keeps the position.
 - **Details** shows a preview and saves notes automatically. Rename a count item with the pencil on its row to label its point.
 - **Details → Properties** lets you change color, stroke style and fill opacity where applicable. Use **Reset label position** to restore automatic placement.
