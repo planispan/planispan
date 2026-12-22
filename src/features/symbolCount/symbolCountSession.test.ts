@@ -11,7 +11,6 @@ import {
   createSymbolCountSession,
   hitMatch,
   matchStatus,
-  type SymbolSearchStart,
   stopSymbolCount,
 } from "./symbolCountSession";
 import { getSymbolCount, startSymbolCount } from "./symbolCountStore";
@@ -31,12 +30,11 @@ function setup() {
     return { search, terminate };
   };
   const session = createSymbolCountSession(create);
-  const start = (existing: SymbolSearchStart["existing"] = []) =>
+  const start = () =>
     session.startSearch({
       image: { data: new Uint8Array(4), width: 2, height: 2 },
       scale: 2,
       box: { x: 0, y: 0, width: 2, height: 2 },
-      existing,
     });
   return { session, search, terminate, start, callbacks: () => callbacks };
 }
@@ -92,7 +90,8 @@ describe("symbol count session", () => {
 
   it("skips symbols already counted", () => {
     const { session, start, callbacks } = setup();
-    start([{ x: 11, y: 10 }]);
+    session.setExisting([{ x: 11, y: 10 }]);
+    start();
     callbacks().onResult({ matches: [match(20, 20, 1), match(100, 20, 0.9)] });
     expect(matchStatus(session.getState(), 0)).toBe("duplicate");
     expect(acceptedPoints(session.getState())).toEqual([{ x: 50, y: 10 }]);
@@ -130,7 +129,6 @@ describe("symbol count session", () => {
       image: { data: new Uint8Array(1), width: 1, height: 1 },
       scale: 1,
       box: { x: 0, y: 0, width: 1, height: 1 },
-      existing: [],
     });
     expect(session.getState().phase).toBe("error");
     expect(session.getState().message).toBeTruthy();
@@ -254,7 +252,6 @@ describe("symbol count session", () => {
       image: { data: new Uint8Array(4), width: 2, height: 2 },
       scale: 1,
       box: { x: 0, y: 0, width: 2, height: 2 },
-      existing: [],
     });
 
     expect(session.getState()).toMatchObject({
@@ -274,9 +271,29 @@ describe("symbol count session", () => {
     expect(search).toHaveBeenCalledTimes(1);
   });
 
+  it("recomputes duplicates as the target changes, keeping manual exclusions", () => {
+    const { session, search, start, callbacks } = setup();
+    start();
+    callbacks().onResult({ matches: [match(20, 20, 1), match(100, 20, 0.9)] });
+    session.toggleExcluded(1);
+
+    session.setExisting([
+      { x: 10, y: 10 },
+      { x: 50, y: 10 },
+    ]);
+    expect(matchStatus(session.getState(), 0)).toBe("duplicate");
+    expect(matchStatus(session.getState(), 1)).toBe("duplicate");
+
+    session.setExisting([]);
+    expect(matchStatus(session.getState(), 0)).toBe("accepted");
+    expect(matchStatus(session.getState(), 1)).toBe("excluded");
+    expect(search).toHaveBeenCalledTimes(1);
+  });
+
   it("ignores below-threshold and duplicate matches in hitMatch", () => {
     const { session, start, callbacks } = setup();
-    start([{ x: 10, y: 10 }]);
+    session.setExisting([{ x: 10, y: 10 }]);
+    start();
     callbacks().onResult({
       matches: [
         match(20, 20, 1), // duplicate of existing (10, 10) at scale=2

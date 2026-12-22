@@ -22,6 +22,7 @@ import styles from "./SymbolCountOverlay.module.css";
 const MIN_DRAG_SCREEN_PX = 4;
 /** Markers smaller than this on screen are drawn and hit at this size. */
 const MIN_MARKER_SCREEN_PX = 12;
+const NO_POINTS: readonly Point[] = [];
 
 export const SYMBOL_COUNT_PAGE_PROBLEM = "The page could not be searched.";
 
@@ -75,7 +76,7 @@ export function SymbolCountOverlay({
             measurement.visible,
         )
       : undefined;
-  const existingPoints = target?.points ?? [];
+  const existingPoints = target?.points ?? NO_POINTS;
   const onAddPoints = (points: Point[]) => {
     if (target) {
       return updateMeasurement({
@@ -93,10 +94,11 @@ export function SymbolCountOverlay({
   const abortRef = useRef<AbortController | null>(null);
   const cancelDragRef = useRef<(() => void) | null>(null);
   const [drag, setDrag] = useState<ScreenRect | null>(null);
-  const live = useRef({ pdfPage, bounds, transform, existingPoints, onAddPoints });
+  const live = useRef({ pdfPage, bounds, transform, onAddPoints });
   useLayoutEffect(() => {
-    live.current = { pdfPage, bounds, transform, existingPoints, onAddPoints };
+    live.current = { pdfPage, bounds, transform, onAddPoints };
   });
+  useLayoutEffect(() => symbolCountSession.setExisting(existingPoints), [existingPoints]);
   // The search belongs to the Count tool and to the page it started on.
   const startPageRef = useRef(page.pageNumber);
   useEffect(() => {
@@ -132,12 +134,7 @@ export function SymbolCountOverlay({
     if (!picking || !root || !host) return;
 
     async function search(rect: ScreenRect) {
-      const {
-        pdfPage: page,
-        bounds: pageBounds,
-        transform: view,
-        existingPoints: existing,
-      } = live.current;
+      const { pdfPage: page, bounds: pageBounds, transform: view } = live.current;
       const first = screenToPage({ x: rect.x, y: rect.y }, view);
       const second = screenToPage({ x: rect.x + rect.width, y: rect.y + rect.height }, view);
       const left = Math.min(Math.max(first.x, 0), pageBounds.width);
@@ -171,7 +168,6 @@ export function SymbolCountOverlay({
             width: Math.max(1, Math.min(Math.ceil(right * scale), image.width) - x),
             height: Math.max(1, Math.min(Math.ceil(bottom * scale), image.height) - y),
           },
-          existing,
         });
       } catch {
         if (!controller.signal.aborted) symbolCountSession.fail(SYMBOL_COUNT_PAGE_PROBLEM);
