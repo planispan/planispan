@@ -4,6 +4,59 @@ All notable changes to Plan Measure are documented in this file.
 
 This changelog starts with v2.3.0. Earlier releases are documented in GitHub Releases.
 
+## [2.18.0](https://github.com/planispan/planispan/compare/v2.17.1...v2.18.0) (2026-12-22)
+
+
+### Added
+
+* **classifications:** automatically color measurements by classification ([e1d2811](https://github.com/planispan/planispan/commit/e1d28113a439ffeb5fc31ab1a127eb2dad6a6d25))
+* **count:** search and rename count items in sequence ([e1d2811](https://github.com/planispan/planispan/commit/e1d28113a439ffeb5fc31ab1a127eb2dad6a6d25))
+* **export:** include measurement styles in annotated PDFs, technical data and JSON exports ([e1d2811](https://github.com/planispan/planispan/commit/e1d28113a439ffeb5fc31ab1a127eb2dad6a6d25))
+* **measurements:** customize measurement colors, fill opacity and stroke styles in Properties ([e1d2811](https://github.com/planispan/planispan/commit/e1d28113a439ffeb5fc31ab1a127eb2dad6a6d25))
+* **measurements:** redesign Details with interactive previews, separate cutouts and segments, and automatically saved notes ([e1d2811](https://github.com/planispan/planispan/commit/e1d28113a439ffeb5fc31ab1a127eb2dad6a6d25))
+
+
+### Fixed
+
+* **classifications:** cancel only the rename with Escape ([#777](https://github.com/planispan/planispan/issues/777)) ([967e744](https://github.com/planispan/planispan/commit/967e744324e6e8c56a002f1e121ffc9421f399df))
+* **classifications:** keep prices when a field holds an unreadable number ([#776](https://github.com/planispan/planispan/issues/776)) ([f83c057](https://github.com/planispan/planispan/commit/f83c057144afc86a3d77751ff56b3ada47abe37a))
+* **classifications:** warn when a template removes unit prices ([#781](https://github.com/planispan/planispan/issues/781)) ([a051b74](https://github.com/planispan/planispan/commit/a051b746a289188d114bd2759e7f3dd3934966f0))
+* **compare:** keep Fit to width when changing pages ([#767](https://github.com/planispan/planispan/issues/767)) ([0496ff5](https://github.com/planispan/planispan/commit/0496ff5eaf2b851ced1925445acbe4dee66aeb76))
+* **count:** avoid duplicate items when the selected count changes during Find similar ([#766](https://github.com/planispan/planispan/issues/766)) ([3450895](https://github.com/planispan/planispan/commit/3450895ded0b22da4e0154371e5e4c5bbae2fe28))
+* **desktop:** explain files that cannot be opened or saved ([#780](https://github.com/planispan/planispan/issues/780)) ([d561cb9](https://github.com/planispan/planispan/commit/d561cb909cfe08b1b61640797963b023443f480f))
+* **desktop:** open help and feedback links in the browser ([#782](https://github.com/planispan/planispan/issues/782)) ([d9897bb](https://github.com/planispan/planispan/commit/d9897bbb2bb0157488f08ac3927b31c751bd7198))
+* **desktop:** save before quitting from the Dock or logging out on macOS ([#783](https://github.com/planispan/planispan/issues/783)) ([1e2936f](https://github.com/planispan/planispan/commit/1e2936f2cd37bd25371dd49b28c59c56abd8eb35))
+* **desktop:** save exports through a native dialog and accept dropped files ([#755](https://github.com/planispan/planispan/issues/755)) ([408e19f](https://github.com/planispan/planispan/commit/408e19f258d6f41191db706b83d4f61efe8cafd0))
+* **desktop:** save pending changes before closing the window ([#762](https://github.com/planispan/planispan/issues/762)) ([fbaa95c](https://github.com/planispan/planispan/commit/fbaa95c222a9585caff4be83addeabf9ec94ab5d))
+* **export:** use the default colors from Settings in annotated PDFs ([#770](https://github.com/planispan/planispan/issues/770)) ([09163f4](https://github.com/planispan/planispan/commit/09163f4fd35eb088c7d670c78ef2c6fc31f62362))
+* **export:** write cutouts in one shape in styled JSON exports ([#757](https://github.com/planispan/planispan/issues/757)) ([83d093a](https://github.com/planispan/planispan/commit/83d093aa9d28194b63040eb3ddf1515b76461044))
+* **measurements:** keep spaces and line breaks while typing a note ([#771](https://github.com/planispan/planispan/issues/771)) ([0930cfe](https://github.com/planispan/planispan/commit/0930cfed5aadfb33f861df5aaefb6090d5a2df97))
+* **measurements:** open the details of measurements that need repair ([#772](https://github.com/planispan/planispan/issues/772)) ([0983888](https://github.com/planispan/planispan/commit/09838884cb29bc0510b32f2cfd1bfcb24074bed3))
+* **measurements:** restore focus after cancelling a delete from Properties ([#773](https://github.com/planispan/planispan/issues/773)) ([e29eed0](https://github.com/planispan/planispan/commit/e29eed0fd97fc3ea18521ef7d605715ad21aa7d4))
+* **measurements:** save color edits once and keep typed colors ([#774](https://github.com/planispan/planispan/issues/774)) ([7eb6471](https://github.com/planispan/planispan/commit/7eb6471fa1ed304ec9c3cde3f73c4d71faab93ec))
+* **measurements:** show exact unit prices and currency decimals in Properties ([#752](https://github.com/planispan/planispan/issues/752)) ([b823795](https://github.com/planispan/planispan/commit/b82379512960370696b9e6c5e50c77a5fd4496a4))
+* **measurements:** use the chosen decimal separator in angles and cutout percentages ([#759](https://github.com/planispan/planispan/issues/759)) ([e64ac92](https://github.com/planispan/planispan/commit/e64ac925201572a8a496d45a20173804d4dc1361))
+* **pages:** find pages by their shown title ([#778](https://github.com/planispan/planispan/issues/778)) ([a7d88ea](https://github.com/planispan/planispan/commit/a7d88eaec566379e46838fa7997ed20e357b3f2c))
+* **pages:** highlight the focused page like a hovered one ([#760](https://github.com/planispan/planispan/issues/760)) ([c7c3678](https://github.com/planispan/planispan/commit/c7c3678b8704aa62722da1991de58d6108002c93))
+* **projects:** keep autosave working after opening the project in another tab ([#761](https://github.com/planispan/planispan/issues/761)) ([52bfee0](https://github.com/planispan/planispan/commit/52bfee0eb316b89ca3ea0c54c4aa3eacd4114df0))
+* **projects:** keep the saved project safe when a file opens during startup ([#765](https://github.com/planispan/planispan/issues/765)) ([884a901](https://github.com/planispan/planispan/commit/884a901ab698101933aa1a762baa5bf8d0eeb890))
+* **projects:** list unreadable saved projects so they can be discarded ([#763](https://github.com/planispan/planispan/issues/763)) ([09c55b8](https://github.com/planispan/planispan/commit/09c55b80584ea08a7130431a8e2a558797bd83dc))
+* **projects:** warn before closing with changes autosave cannot keep ([#754](https://github.com/planispan/planispan/issues/754)) ([514525f](https://github.com/planispan/planispan/commit/514525f674a8dc0745932deff185c64c32db4d02))
+* **pwa:** keep offline files of an update that is still installing ([#775](https://github.com/planispan/planispan/issues/775)) ([37eac32](https://github.com/planispan/planispan/commit/37eac32ea4ad6a152e22100dd2574f3ec523ce40))
+* **takeoff:** leave the slope factor out of prices per counted item ([#751](https://github.com/planispan/planispan/issues/751)) ([c340dfd](https://github.com/planispan/planispan/commit/c340dfdbb506530902cd87c069dbacb4a12ab795))
+* **takeoff:** price each classification breakdown by its own dimension ([#756](https://github.com/planispan/planispan/issues/756)) ([e6643f2](https://github.com/planispan/planispan/commit/e6643f2992d0636bc245c6554df2dbf9d3976722))
+* **viewer:** ignore hidden PDF layers when snapping ([#764](https://github.com/planispan/planispan/issues/764)) ([0e60e6d](https://github.com/planispan/planispan/commit/0e60e6dc7d5468c88d58095e72f577291af093b9))
+* **viewer:** improve selection highlighting while preserving measurement colors ([e1d2811](https://github.com/planispan/planispan/commit/e1d28113a439ffeb5fc31ab1a127eb2dad6a6d25))
+* **viewer:** keep Compare and Find similar open when Escape is pressed in a text field ([#769](https://github.com/planispan/planispan/issues/769)) ([8539c93](https://github.com/planispan/planispan/commit/8539c930caee27b8075c66ed5cc7b70443218120))
+* **viewer:** keep snapping to the main lines of dense and large plans ([#779](https://github.com/planispan/planispan/issues/779)) ([f9ad9dd](https://github.com/planispan/planispan/commit/f9ad9dd5b093a275751f98db31c1e0aeb316218e))
+* **viewer:** release the plan when a label drag is interrupted ([#768](https://github.com/planispan/planispan/issues/768)) ([21a29ea](https://github.com/planispan/planispan/commit/21a29eaeaf830d8ba99e33176f1a50e5800fadbd))
+* **viewer:** snap to the drawn position of PDF blocks and annotations ([#753](https://github.com/planispan/planispan/issues/753)) ([04c04ae](https://github.com/planispan/planispan/commit/04c04ae207d7eacea2afc953fdbbd73f945f31e5))
+
+
+### Documentation
+
+* refresh the roadmap, Settings shortcut and color guidance ([#758](https://github.com/planispan/planispan/issues/758)) ([9033ce1](https://github.com/planispan/planispan/commit/9033ce16fcc34b3515b30d18547292675407a3d2))
+
 ## [2.17.1](https://github.com/planispan/planispan/compare/v2.17.0...v2.17.1) (2026-12-21)
 
 
