@@ -161,6 +161,24 @@ export async function prepareProjectWrite(
   };
 }
 
+/** Desktop only: asks where to save an export and writes it there. False means cancelled. */
+export async function saveExportFile(blob: Blob, suggestedName: string): Promise<boolean> {
+  const tauri = tauriInternals();
+  if (!tauri) throw new Error("Native export is only available in the desktop app.");
+  try {
+    const picked = await tauri.invoke<TauriPickedFile | null>("pick_export_path", {
+      suggestedName,
+    });
+    if (!picked) return false;
+    // The handle is used once and dropped: an export never becomes the linked project file.
+    await writeProject(createTauriFileHandle(tauri, picked), blob);
+    return true;
+  } catch (error) {
+    // Rust commands reject with plain strings; the export error UI reads Error messages.
+    throw error instanceof Error ? error : new Error(String(error));
+  }
+}
+
 /** Connects PWA `launchQueue` or Tauri desktop OS file launches (current and legacy projects, plus PDFs). */
 export function installLaunchQueueConsumer(
   onProjectFile: (file: File, handle: PlatformProjectFileHandle) => void,
