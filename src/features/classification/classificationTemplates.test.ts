@@ -589,6 +589,7 @@ describe("template rates", () => {
       "replace",
     );
     expect(replaced.rates).toEqual([{ ...existing, derivation: wallDerivation }]);
+    expect(replaced.lostPrices).toEqual([]);
     // Same factor: the ignored template price is not a conflict.
     const same = applyTemplateDimensions(
       projectCatalog,
@@ -639,6 +640,7 @@ describe("template rates", () => {
     const kept = applyTemplateDimensions(projectCatalog, [existing], "EUR", areaTemplate);
     expect(kept.conflicts).toEqual([{ dimension: "Trade", value: "Wall" }]);
     expect(kept.rates).toEqual([existing]);
+    expect(kept.lostPrices).toEqual([{ dimension: "Trade", value: "Wall" }]);
     const replaced = applyTemplateDimensions(
       projectCatalog,
       [existing],

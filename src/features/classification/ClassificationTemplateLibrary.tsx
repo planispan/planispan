@@ -77,6 +77,7 @@ export function ClassificationTemplateLibrary({
   const [conflict, setConflict] = useState<{
     template: ClassificationTemplate;
     conflicts: TemplateConflict[];
+    lostPrices: TemplateConflict[];
     pricesSkipped: boolean;
   } | null>(null);
   const descriptionId = useId();
@@ -159,6 +160,7 @@ export function ClassificationTemplateLibrary({
       setConflict({
         template,
         conflicts: preview.conflicts,
+        lostPrices: preview.lostPrices,
         pricesSkipped: preview.pricesSkipped,
       });
     else apply(template, "keep", preview?.pricesSkipped);
@@ -486,6 +488,8 @@ export function ClassificationTemplateLibrary({
             {conflictList(conflict.conflicts)} already have different quantity or price settings.
             Keep existing applies the template without changing them. Replace overwrites them with
             the template settings.
+            {conflict.lostPrices.length > 0 &&
+              ` Replace removes the unit price of ${conflictList(conflict.lostPrices)}.`}
             {conflict.pricesSkipped && ` ${SKIPPED_PRICES_NOTE}`}
           </p>
         </Dialog>
