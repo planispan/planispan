@@ -18,7 +18,12 @@ import type {
   PageCalibration,
   PageState,
 } from "../../types/domain";
-import { formatAreaValue, formatLinearValue, formatVolumeValue } from "../../utils/format";
+import {
+  formatAreaValue,
+  formatLinearValue,
+  formatVolumeValue,
+  localizeNumberString,
+} from "../../utils/format";
 import { formatCost, formatUnitPrice } from "../../utils/currencies";
 import {
   formatFillOpacityPercent,
@@ -144,7 +149,7 @@ export function MeasurementPropertiesDialog({
         label: "ΔY",
         value: formatLinearValue(geometry.line.dyMm, displayUnit, measurementDecimalPlaces),
       },
-      { label: "Angle", value: `${geometry.line.angleDeg.toFixed(1)}°` },
+      { label: "Angle", value: `${localizeNumberString(geometry.line.angleDeg.toFixed(1))}°` },
     );
   }
   if ((measurement.type === "rectangle" || measurement.type === "ellipse") && geometry.boundsMm) {
