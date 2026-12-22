@@ -84,6 +84,8 @@ describe("Popover boundaries", () => {
           `.overlayScrollThumb[data-axis="${axis}"]`,
         )!;
         Object.defineProperties(thumb, { offsetWidth: { value: 25 }, offsetHeight: { value: 25 } });
+        // A synthetic event has no active pointer, so a real `setPointerCapture` would throw.
+        thumb.setPointerCapture = () => undefined;
         for (const type of ["pointerdown", "pointermove", "pointerup"]) {
           const delta = type === "pointerdown" ? 0 : 25;
           act(() =>

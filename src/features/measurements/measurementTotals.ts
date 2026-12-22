@@ -149,7 +149,6 @@ function priceCost(
   rates: ClassificationValueRates,
   results: readonly CalculatedMeasurement[],
   derived: TotalQuantity,
-  multiplier: number,
 ): TotalQuantity {
   const { price } = rates;
   if (!price) return absent();
@@ -157,7 +156,8 @@ function priceCost(
   const { basis } = price;
   const base = basis === "derived" ? derived : sumQuantity(results.map((result) => result[basis]));
   if (base.kind !== "value") return base;
-  const adjusted = basis === "derived" ? base.value : base.value * multiplier;
+  const adjusted =
+    basis === "derived" ? base.value : base.value * ratesAdjustmentMultiplier(rates, basis);
   if (!Number.isFinite(adjusted)) return { kind: "unavailable" };
   const cost = price.amount * toPriceUnit(adjusted, price.unit);
   return Number.isFinite(cost) ? { kind: "value", value: cost } : { kind: "unavailable" };
@@ -184,7 +184,7 @@ function deriveQuantities(
             : { kind: "unavailable" };
       (source === "area" ? volumes : areas).push(derived);
     }
-    costs.push(priceCost(rates, results, derived, multiplier));
+    costs.push(priceCost(rates, results, derived));
   }
   return {
     derivedArea: combineQuantities(areas),

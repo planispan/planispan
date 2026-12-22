@@ -259,7 +259,8 @@ export function SettingsDialog({
   }
 
   function exportSettingsFile() {
-    downloadExportFile(
+    setImportStatus("");
+    const saving = downloadExportFile(
       exportAppPreferencesJson({
         appearance: preference,
         keyboardAuthoring: keyboardAuthoringEnabled,
@@ -272,6 +273,7 @@ export function SettingsDialog({
       "planispan-settings.json",
       "application/json;charset=utf-8",
     );
+    void saving?.catch(() => setImportStatus("The settings could not be exported."));
   }
 
   /** Restores the settings stored outside `AppPreferences`; missing or invalid fields stay as they are. */

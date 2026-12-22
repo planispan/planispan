@@ -166,6 +166,14 @@ describe("waste and slope adjustments", () => {
       10,
     );
   });
+
+  it("leaves the slope out of a count basis and keeps it for every other one", () => {
+    const rates = { wastePercent: 10, slopeFactor: 1.15 };
+    expect(ratesAdjustmentMultiplier(rates, "count")).toBeCloseTo(1.1, 10);
+    for (const basis of ["length", "perimeter", "area", "derived"] as const) {
+      expect(ratesAdjustmentMultiplier(rates, basis)).toBeCloseTo(1.265, 10);
+    }
+  });
 });
 
 describe("canonicalRates", () => {

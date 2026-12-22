@@ -185,7 +185,7 @@ export async function downloadTakeoff(
   selection: TakeoffSelection,
   pageLabels: readonly string[] | null = null,
   preparedTables?: TakeoffTables,
-): Promise<void> {
+): Promise<boolean | void> {
   const { project, breakdowns } =
     preparedTables ?? buildTakeoffTables(session, selection, pageLabels);
   const filename = exportFileName(session.pdf.name, "takeoff", format);
@@ -199,7 +199,7 @@ export async function downloadTakeoff(
           ...(project.rows.length ? [["Project totals", project] as const] : []),
           ...breakdowns,
         ]);
-  downloadExportFile(
+  return downloadExportFile(
     contents,
     filename,
     format === "csv"
@@ -217,7 +217,7 @@ export async function downloadCsvWithTakeoff(
   settings?: CsvExportSettings,
   dataset: "measurements" | "classification-assignments" | "count-items" = "measurements",
   preparedTables?: TakeoffTables,
-): Promise<void> {
+): Promise<boolean | void> {
   const { project, breakdowns } =
     preparedTables ?? buildTakeoffTables(session, selection, pageLabels);
   const primaryName =
@@ -246,5 +246,5 @@ export async function downloadCsvWithTakeoff(
   ]);
   const { zipSync, strToU8 } = await import("fflate");
   const files = Object.fromEntries([...contents].map(([name, csv]) => [name, strToU8(csv)]));
-  downloadExportFile(zipSync(files), filename, "application/zip");
+  return downloadExportFile(zipSync(files), filename, "application/zip");
 }
