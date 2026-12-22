@@ -19,11 +19,10 @@ Direction, not a promise: no dates, and priorities may change. The [issue tracke
 
 ## Later (P3)
 
-| Issue                                                     | Work                                                |
-| --------------------------------------------------------- | --------------------------------------------------- |
-| [#231](https://github.com/planispan/planispan/issues/231) | UI translations (i18n), Spanish first               |
-| [#216](https://github.com/planispan/planispan/issues/216) | Visual walkthrough page (GitHub Pages)              |
-| [#524](https://github.com/planispan/planispan/issues/524) | Hover-style background on the focused page in Pages |
+| Issue                                                     | Work                                   |
+| --------------------------------------------------------- | -------------------------------------- |
+| [#231](https://github.com/planispan/planispan/issues/231) | UI translations (i18n), Spanish first  |
+| [#216](https://github.com/planispan/planispan/issues/216) | Visual walkthrough page (GitHub Pages) |
 
 ## Principles
 
