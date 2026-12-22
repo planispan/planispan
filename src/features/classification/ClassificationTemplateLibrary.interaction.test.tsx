@@ -243,6 +243,18 @@ describe("template library interactions", () => {
     expect(readClassificationTemplates().templates).toEqual([other]);
   });
 
+  it("cancels only the edit when Escape is pressed while renaming a template", () => {
+    render();
+    save("Residential");
+    click("Rename template Residential");
+    const selector = 'input[aria-label="Rename template Residential"]';
+    const escape = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
+    act(() => container.querySelector(selector)!.dispatchEvent(escape));
+    // Unprevented, the browser would go on to cancel the whole native dialog.
+    expect(escape.defaultPrevented).toBe(true);
+    expect(container.querySelector(selector)).toBeNull();
+  });
+
   it("renames a saved template inline and rejects duplicate names", () => {
     render();
     save("Residential");

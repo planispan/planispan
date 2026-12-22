@@ -960,6 +960,7 @@ export default function TakeoffClassificationsDialog({
                         }}
                         onKeyDown={(event) => {
                           if (event.key === "Escape") {
+                            event.preventDefault();
                             event.stopPropagation();
                             setRenamingDimensionId(null);
                             setRenameError(null);
@@ -1137,6 +1138,7 @@ export default function TakeoffClassificationsDialog({
                                           }}
                                           onKeyDown={(event) => {
                                             if (event.key === "Escape") {
+                                              event.preventDefault();
                                               event.stopPropagation();
                                               setRenamingValueId(null);
                                               setRenameError(null);
