@@ -4,7 +4,9 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import HelpGuideDialog from "./HelpGuideDialog";
+import { subscribeSettingsDialogRequests } from "./settingsDialogRequest";
 import { ThemeProvider } from "./themeState";
+import { chooseSelectOption } from "../components/ui/selectTestUtils";
 import { stubDialogMethods, stubMatchMedia } from "../test/domTestUtils";
 
 let root: Root | null = null;
@@ -162,6 +164,108 @@ describe("HelpGuideDialog playback", () => {
       delete (document as { exitFullscreen?: () => Promise<void> }).exitFullscreen;
       delete (HTMLElement.prototype as { requestFullscreen?: () => Promise<void> })
         .requestFullscreen;
+    }
+  });
+});
+
+describe("HelpGuideDialog topics, recovery and actions", () => {
+  const selectedTab = () => document.querySelector('[role="tab"][aria-selected="true"]')!;
+
+  function press(key: string) {
+    act(() => {
+      selectedTab().dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+    });
+    expect(document.activeElement).toBe(selectedTab());
+    return selectedTab().textContent;
+  }
+
+  async function click(button: HTMLButtonElement) {
+    await act(async () => {
+      button.click();
+      await Promise.resolve();
+    });
+  }
+
+  const status = () => document.querySelector('[role="status"]')?.textContent;
+
+  it("moves between topics with the keyboard and resets the lesson for each", () => {
+    render();
+    expect(press("ArrowLeft")).toBe("Export");
+    expect(video().getAttribute("aria-label")).toBe("Share a takeoff");
+    expect(press("ArrowRight")).toBe("Scale");
+    expect(press("End")).toBe("Export");
+    expect(press("Home")).toBe("Scale");
+    act(() => document.querySelectorAll<HTMLButtonElement>("dialog ol button")[1]!.click());
+    expect(press("ArrowRight")).toBe("Measure");
+    expect(document.querySelector("dialog")?.textContent).toContain("0:00 / 0:11");
+  });
+
+  it("switches topic from the compact selector", () => {
+    render();
+    chooseSelectOption(buttonByLabel("Guide topic"), "Rates");
+    expect(video().getAttribute("aria-label")).toBe("Price a floor finish");
+    expect(selectedTab().textContent).toBe("Rates");
+  });
+
+  it("pauses a playing video instead of starting it again", async () => {
+    render();
+    Object.defineProperty(video(), "paused", { configurable: true, value: false });
+    act(() => video().dispatchEvent(new Event("play")));
+    await click(buttonByText("Pause"));
+    expect(video().pause).toHaveBeenCalledOnce();
+    expect(play).not.toHaveBeenCalled();
+    act(() => video().dispatchEvent(new Event("pause")));
+    expect(buttonByText("Play")).toBeTruthy();
+  });
+
+  it("reports a failed playback, but not an interrupted one, and reloads on retry", async () => {
+    render();
+    play.mockRejectedValueOnce(new DOMException("interrupted", "AbortError"));
+    await click(buttonByText("Play"));
+    expect(status()).toBeUndefined();
+
+    play.mockRejectedValueOnce(new DOMException("offline", "NotSupportedError"));
+    await click(buttonByText("Play"));
+    expect(status()).toContain("Video unavailable.");
+
+    load.mockClear();
+    await click(buttonByText("Play"));
+    expect(load).toHaveBeenCalledOnce();
+    expect(status()).toBeUndefined();
+  });
+
+  it("offers Replay when the video ends", () => {
+    render();
+    setMediaDuration(13);
+    act(() => video().dispatchEvent(new Event("ended")));
+    expect(buttonByText("Replay")).toBeTruthy();
+    expect(document.querySelector("dialog")?.textContent).toContain("0:13 / 0:13");
+  });
+
+  it("closes itself before asking for the shortcut settings, and closes on Escape", () => {
+    const calls: unknown[] = [];
+    const onClose = vi.fn(() => calls.push("close"));
+    const unsubscribe = subscribeSettingsDialogRequests((section) => calls.push(section));
+    try {
+      act(() =>
+        root!.render(
+          <ThemeProvider>
+            <HelpGuideDialog onClose={onClose} />
+          </ThemeProvider>,
+        ),
+      );
+      act(() => buttonByText("Keyboard shortcuts").click());
+      expect(calls).toEqual(["close", "shortcuts"]);
+
+      onClose.mockClear();
+      act(() => {
+        document
+          .querySelector("dialog")!
+          .dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+      });
+      expect(onClose).toHaveBeenCalledOnce();
+    } finally {
+      unsubscribe();
     }
   });
 });

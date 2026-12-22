@@ -3,8 +3,9 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { chooseSelectOption } from "../components/ui/selectTestUtils";
 import { stubDialogMethods } from "../test/domTestUtils";
-import type { ClassificationCatalog, PageState } from "../types/domain";
+import type { ClassificationCatalog, Measurement, PageState } from "../types/domain";
 import TakeoffClassificationsDialog, {
   type TakeoffClassificationsDialogProps,
 } from "./TakeoffClassificationsDialog";
@@ -326,5 +327,247 @@ describe("TakeoffClassificationsDialog", () => {
     expect(props.onRestoreDimension).toHaveBeenCalledExactlyOnceWith("house");
     expect(props.onDeleteValue).not.toHaveBeenCalled();
     expect(props.onDeleteDimension).not.toHaveBeenCalled();
+  });
+});
+
+describe("TakeoffClassificationsDialog takeoff totals and studio actions", () => {
+  // 100 page units are 10 m. m-1 is a 4 x 3 m rectangle, m-2 a 5 m line, m-3 a 2 m line.
+  const base = pages[1]!;
+  const extraLine: Measurement = {
+    id: "m-3",
+    type: "line",
+    name: "Skirting",
+    calibrationId: "cal-1",
+    visible: true,
+    classificationValueIds: ["living"],
+    points: [
+      { x: 0, y: 10 },
+      { x: 20, y: 10 },
+    ],
+  };
+  const threePages = {
+    1: { ...base, measurements: [...base.measurements, extraLine] },
+  };
+
+  function render(overrides: Partial<TakeoffClassificationsDialogProps> = {}) {
+    const props = createProps({ pages: threePages, ...overrides });
+    act(() => root.render(<TakeoffClassificationsDialog {...props} />));
+    return props;
+  }
+
+  function tableRows() {
+    return [...container.querySelectorAll("table tr")]
+      .slice(1)
+      .map((row) => [...row.querySelectorAll("td")].map((cell) => cell.textContent));
+  }
+
+  function chooseGrouping(label: string) {
+    chooseSelectOption(
+      container.querySelector<HTMLButtonElement>('button[aria-label="Group takeoff by"]')!,
+      label,
+    );
+  }
+
+  function barRows() {
+    return [...container.querySelectorAll('[aria-label="Takeoff distribution"] li')].map((row) =>
+      [...row.querySelectorAll("span")].map((cell) => cell.textContent),
+    );
+  }
+
+  function button(label: string) {
+    const found = [...document.querySelectorAll("button")].find(
+      (item) => item.getAttribute("aria-label") === label || item.textContent?.trim() === label,
+    );
+    if (!found) throw new Error(`Missing button: ${label}`);
+    return found;
+  }
+
+  function search(text: string) {
+    const input = container.querySelector<HTMLInputElement>(
+      'input[aria-label="Filter dimensions"]',
+    )!;
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+    act(() => {
+      setter.call(input, text);
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+  }
+
+  function dimensionNames() {
+    return [...container.querySelectorAll('[aria-label="Classification dimensions"] button')].map(
+      (item) => item.firstElementChild!.textContent,
+    );
+  }
+
+  it("totals each classification value, page and type from the same measurements", () => {
+    render();
+    const total = ["Total", "—", "7.00 m", "14.00 m", "12.00 m²", "1200.00 EUR"];
+    expect(tableRows()).toEqual([
+      ["Living", "—", "2.00 m", "14.00 m", "12.00 m²", "1200.00 EUR"],
+      ["Kitchen", "—", "5.00 m", "—", "—", "—"],
+      total,
+    ]);
+
+    chooseGrouping("Page");
+    expect(tableRows()).toEqual([
+      ["A-101", "—", "7.00 m", "14.00 m", "12.00 m²", "1200.00 EUR"],
+      total,
+    ]);
+
+    chooseGrouping("Type");
+    expect(tableRows()).toEqual(
+      expect.arrayContaining([
+        ["Line", "—", "7.00 m", "—", "—", "—"],
+        ["Rectangle", "—", "—", "14.00 m", "12.00 m²", "1200.00 EUR"],
+        total,
+      ]),
+    );
+  });
+
+  it("ranks the distribution by the chosen metric with each group's share", () => {
+    render();
+    expect(barRows()).toEqual([["Living", "1200.00 EUR", "100%"]]);
+
+    act(() => button("Length").click());
+    // 5 of 7 m and 2 of 7 m, largest first although Living is listed first.
+    expect(barRows()).toEqual([
+      ["Kitchen", "5.00 m", "71%"],
+      ["Living", "2.00 m", "29%"],
+    ]);
+    expect(button("Length").getAttribute("aria-pressed")).toBe("true");
+    expect(button("Cost").getAttribute("aria-pressed")).toBe("false");
+  });
+
+  it("reports measurements without a scale as excluded and leaves them out of totals", () => {
+    const orphan = { ...extraLine, id: "m-4", calibrationId: "missing" };
+    render({ pages: { 1: { ...base, measurements: [...base.measurements, orphan] } } });
+
+    expect(container.querySelector('[role="status"]')?.textContent).toBe(
+      "1 measurement was excluded because it cannot be calculated.",
+    );
+    expect(container.textContent).toContain("1 excluded");
+    expect(tableRows().at(-1)![2]).toBe("5.00 m");
+  });
+
+  it("shows only the empty message when the project has no measurements", () => {
+    render({ pages: { 1: { ...base, measurements: [] } } });
+    expect(container.textContent).toContain("No measurements in this project yet.");
+    expect(container.querySelector("table")).toBeNull();
+  });
+
+  it("does not let sources be opened while navigation is blocked", () => {
+    const props = render({ navigationBlocked: true });
+    const toggle = button("Living");
+    act(() => toggle.click());
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    const source = button("Living roomA-101");
+    expect(source.disabled).toBe(true);
+    act(() => source.click());
+    expect(props.onClose).not.toHaveBeenCalled();
+    expect(props.onOpenMeasurement).not.toHaveBeenCalled();
+    act(() => toggle.click());
+    expect(container.textContent).not.toContain("Living room");
+  });
+
+  it("filters dimensions by dimension or value name, ignoring case and accents", () => {
+    const finishes = {
+      id: "trade",
+      name: "Trade",
+      archived: false,
+      values: [{ id: "paint", name: "Pâint", archived: false }],
+    };
+    render({
+      initialTab: "classifications",
+      catalog: { dimensions: [...catalog.dimensions, finishes] },
+    });
+    expect(dimensionNames()).toEqual(["House", "Trade"]);
+    search(" PAINT ");
+    expect(dimensionNames()).toEqual(["Trade"]);
+    search("hou");
+    expect(dimensionNames()).toEqual(["House"]);
+    search("zzz");
+    expect(dimensionNames()).toEqual([]);
+    search("");
+    expect(dimensionNames()).toEqual(["House", "Trade"]);
+  });
+
+  it("deletes the selected dimension and value by their ids", () => {
+    const props = render({ initialTab: "classifications" });
+    clickAction("Delete", "Kitchen");
+    expect(props.onDeleteValue).toHaveBeenCalledExactlyOnceWith("house", "kitchen");
+    clickAction("Delete");
+    expect(props.onDeleteDimension).toHaveBeenCalledExactlyOnceWith("house");
+  });
+
+  it("blocks every catalog edit while disabled", () => {
+    render({ initialTab: "classifications", disabled: true });
+    for (const label of ["Rename", "Archive", "Delete", "Add dimension", "Add value"]) {
+      expect(button(label).disabled).toBe(true);
+    }
+    expect(button("Actions for Living").disabled).toBe(true);
+    expect(() => button("Edit rates")).toThrow();
+  });
+
+  it("describes each value's rates and opens the rates of the chosen value", () => {
+    render({
+      initialTab: "classifications",
+      rates: [
+        {
+          valueId: "living",
+          derivation: { source: "area", factorMm: 200 },
+          price: { amount: 3, unit: "m³", basis: "derived" },
+          wastePercent: 10,
+          slopeFactor: 1.2,
+        },
+      ],
+    });
+    const cells = tableRows().map((row) => row.slice(1, 4));
+    expect(cells).toEqual([
+      ["Volume × 0.20 m", "+10% waste · ×1.2 slope", "3.00 EUR/m³"],
+      ["—", "—", "—"],
+    ]);
+
+    act(() => button("Set rates").click());
+    const titles = [...document.querySelectorAll("dialog")].map((dialog) => dialog.textContent);
+    expect(titles).toHaveLength(2);
+    expect(titles[1]).toContain("Kitchen");
+    expect(titles[1]).not.toContain("Living");
+  });
+
+  it("sets a value color from the project colors and clears it", () => {
+    const colored = structuredClone(catalog);
+    colored.dimensions[0]!.values[0]!.color = "#123456";
+    const onSetValueColor = vi.fn();
+    render({ initialTab: "classifications", catalog: colored, onSetValueColor });
+
+    act(() => button("Set color for Kitchen").click());
+    expect(button("Clear color").disabled).toBe(true);
+    act(() => button("Use #123456").click());
+    expect(onSetValueColor).toHaveBeenCalledExactlyOnceWith("house", "kitchen", "#123456");
+
+    onSetValueColor.mockClear();
+    act(() => button("Set color for Kitchen").click());
+    act(() => button("Color for Living: #123456").click());
+    act(() => button("Clear color").click());
+    expect(onSetValueColor).toHaveBeenCalledExactlyOnceWith("house", "living", null);
+  });
+
+  it("moves between workspace tabs with arrows, Home and End", () => {
+    render();
+    const selected = () => container.querySelector('[role="tab"][aria-selected="true"]')!;
+    const press = (key: string) =>
+      act(() => {
+        selected().dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+      });
+    const visit = (key: string) => {
+      press(key);
+      expect(document.activeElement).toBe(selected());
+      return selected().id.replace("studio-tab-", "");
+    };
+    expect(visit("ArrowLeft")).toBe("templates");
+    expect(visit("ArrowRight")).toBe("takeoff");
+    expect(visit("ArrowRight")).toBe("classifications");
+    expect(visit("End")).toBe("templates");
+    expect(visit("Home")).toBe("takeoff");
   });
 });
