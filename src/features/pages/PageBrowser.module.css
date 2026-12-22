@@ -149,6 +149,9 @@
   border-color: var(--color-accent);
   background: var(--color-selection-surface);
 }
+.list:focus-visible .row[data-active="true"]:not([aria-current="page"]) {
+  background: var(--color-control-hover-surface);
+}
 .list:focus-visible .row[data-active="true"] {
   outline: var(--focus-outline);
   outline-offset: calc(-1 * var(--focus-width));
