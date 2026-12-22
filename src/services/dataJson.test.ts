@@ -1129,3 +1129,25 @@ it("exports schemaVersion 11 with universal measurement styles and classificatio
     fillOpacity: 0.35,
   });
 });
+
+it("writes typed cutouts in every schemaVersion 11 file", () => {
+  const session = fixture();
+  const polygon = session.pages[1]!.measurements[2]!;
+  if (polygon.type !== "polygon") throw new Error("The fixture has a polygon in third place.");
+  const [a, b, c] = polygon.points;
+  const center = { x: (a!.x + b!.x + c!.x) / 3, y: (a!.y + b!.y + c!.y) / 3 };
+  const ring = polygon.points.map((point) => ({
+    x: center.x + (point.x - center.x) / 4,
+    y: center.y + (point.y - center.y) / 4,
+  }));
+  polygon.cutouts = [{ type: "polygon", points: ring }];
+
+  const plain = JSON.parse(buildDataJson(session));
+  expect(plain.schemaVersion).toBe(9);
+  expect(plain.pages[0].measurements[2].cutouts).toEqual([ring]);
+
+  polygon.color = "#d92d20";
+  const styled = JSON.parse(buildDataJson(session));
+  expect(styled.schemaVersion).toBe(11);
+  expect(styled.pages[0].measurements[2].cutouts).toEqual([{ type: "polygon", points: ring }]);
+});

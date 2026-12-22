@@ -1,6 +1,6 @@
 # JSON data export
 
-**Export → Format → JSON data** downloads `<PDF name>-data.json` as UTF-8 JSON. This is a public data contract for analysis and integrations, with its own schema: version `1` by default, or version `2` when any Takeoff summary is selected, version `3` when Count markers are present, version `4` when any rectangle or ellipse is present, version `5` when any revision cloud is present, version `6` when any classification value has a derived quantity or price, version `7` when any Count item has a name, version `8` when any classification rate has a waste percentage or slope factor, or version `9` when any polygon has cutouts. Recoverable `.planispan` project files use a separate format; this JSON does not embed the PDF or restore the application workspace. The other formats are described under [Exports](user-guide.md#exports) in the user guide.
+**Export → Format → JSON data** downloads `<PDF name>-data.json` as UTF-8 JSON. This is a public data contract for analysis and integrations, with its own schema: version `1` by default, or version `2` when any Takeoff summary is selected, version `3` when Count markers are present, version `4` when any rectangle or ellipse is present, version `5` when any revision cloud is present, version `6` when any classification value has a derived quantity or price, version `7` when any Count item has a name, version `8` when any classification rate has a waste percentage or slope factor, version `9` when any polygon has cutouts, version `10` when a rectangle or ellipse has cutouts or any cutout is a rectangle or ellipse, or version `11` when any measurement or classification value has a custom style. Recoverable `.planispan` project files use a separate format; this JSON does not embed the PDF or restore the application workspace. The other formats are described under [Exports](user-guide.md#exports) in the user guide.
 
 All pages, calibrations, measurements (including hidden measurements), and classification dimensions and values (including archived entries) are included. CSV column preferences and display units do not affect JSON. Numbers retain JavaScript's full numeric precision without display rounding. Strings, including notes, Unicode and formula-like text, are preserved exactly.
 
@@ -97,3 +97,17 @@ Version `8` preserves the preceding fields and applies only when at least one `c
 ## Schema version 9: polygon cutouts
 
 Version `9` preserves the preceding fields and applies only when at least one `"polygon"` measurement has interior cutouts; without cutouts the output is identical to versions `1`–`8`. Each polygon with cutouts includes `cutouts`: an array of non-overlapping simple closed rings (`Point[][]`) strictly inside the outer `points` ring. `areaMm2` reports the net area (outer area minus cutout areas) and `perimeterMm` reports the total boundary perimeter (outer perimeter plus cutout perimeters); Takeoff totals use these same net area and total perimeter values.
+
+## Schema version 10: typed cutouts
+
+Version `10` preserves the preceding fields and applies when a `"rectangle"` or `"ellipse"` has cutouts, or when any cutout is itself a rectangle or an ellipse. Every measurement with cutouts in the file then lists them as `{type, points}` objects instead of plain rings: `type` is `"polygon"`, `"rectangle"` or `"ellipse"`, and `points` follows the same rules as a measurement of that type (an ellipse stores the corners of its bounding box). `areaMm2` and `perimeterMm` keep the meaning described for version `9`.
+
+## Schema version 11: styles
+
+Version `11` preserves the preceding fields and applies when a measurement has its own style, a classification value has a color, or the project colors measurements by classification. Cutouts always use the `{type, points}` objects of version `10`. These fields are present only when set:
+
+- `color` on any measurement: `#rrggbb`. When absent, the measurement uses the color of its classification value (see below) or the default color.
+- `fillOpacity` on a measurement: a number from `0` to `1`.
+- `strokeStyle` on a measurement: `"solid"`, `"dashed"` or `"dotted"`.
+- `color` on a classification value: `#rrggbb`.
+- `colorClassificationDimensionId`: the ID of the classification dimension that colors the measurements.
