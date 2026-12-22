@@ -1,5 +1,6 @@
 import { ColorPicker } from "../../components/ui/ColorPicker";
 import { useState } from "react";
+import { flushSync } from "react-dom";
 import {
   Button,
   ChevronDownIcon,
@@ -222,7 +223,8 @@ export function MeasurementPropertiesDialog({
             size="compact"
             disabled={assignmentDisabled}
             onClick={() => {
-              onClose();
+              // Close first, so focus is back on the opener when the confirmation records it.
+              flushSync(onClose);
               onDelete();
             }}
           >
