@@ -10,12 +10,11 @@ Direction, not a promise: no dates, and priorities may change. The [issue tracke
 
 ## Next (P2)
 
-| Issue                                                     | Work                                   | Notes                                                  |
-| --------------------------------------------------------- | -------------------------------------- | ------------------------------------------------------ |
-| [#251](https://github.com/planispan/planispan/issues/251) | Pages exceeds pause and memory budgets | Investigate root cause                                 |
-| [#235](https://github.com/planispan/planispan/issues/235) | Text, callout and arrow markups        | Schema migration                                       |
-| [#236](https://github.com/planispan/planispan/issues/236) | Highlight and stamp markups            | After #235                                             |
-| [#234](https://github.com/planispan/planispan/issues/234) | Small-screen and touch layout          | Layout only; touch drawing later; phone layout in part |
+| Issue                                                     | Work                            | Notes                                                  |
+| --------------------------------------------------------- | ------------------------------- | ------------------------------------------------------ |
+| [#235](https://github.com/planispan/planispan/issues/235) | Text, callout and arrow markups | Schema migration                                       |
+| [#236](https://github.com/planispan/planispan/issues/236) | Highlight and stamp markups     | After #235                                             |
+| [#234](https://github.com/planispan/planispan/issues/234) | Small-screen and touch layout   | Layout only; touch drawing later; phone layout in part |
 
 ## Later (P3)
 
