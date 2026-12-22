@@ -96,6 +96,8 @@ export function applyTemplateDimensions(
   rates: ClassificationValueRates[];
   currency: string | null;
   conflicts: TemplateConflict[];
+  /** Conflicts whose existing price "replace" removes. */
+  lostPrices: TemplateConflict[];
   pricesSkipped: boolean;
 } {
   const { dimensions } = template;
@@ -165,6 +167,7 @@ export function applyTemplateDimensions(
   const pricesApply = adopt || template.currency === currency;
   const byId = new Map(ratesByValueId(rates));
   const conflicts: TemplateConflict[] = [];
+  const lostPrices: TemplateConflict[] = [];
   let pricesSkipped = false;
   let ratesChanged = false;
   for (const { id, dimension, value, rates: source } of incoming) {
@@ -195,6 +198,7 @@ export function applyTemplateDimensions(
       );
       if (JSON.stringify(current) === JSON.stringify(entry)) continue;
       conflicts.push({ dimension, value });
+      if (current.price && !entry.price) lostPrices.push({ dimension, value });
       if (policy === "keep") continue;
     }
     byId.set(id, entry);
@@ -208,6 +212,7 @@ export function applyTemplateDimensions(
     currency:
       adopt && [...byId.values()].some((entry) => entry.price) ? template.currency : currency,
     conflicts,
+    lostPrices,
     pricesSkipped,
   };
 }
