@@ -702,6 +702,41 @@ describe("MeasurementDetails", () => {
     }
   });
 
+  it.each(["fire ", "fire\n"])(
+    "keeps the typed %j draft when its own autosave returns",
+    (draft) => {
+      vi.useFakeTimers();
+      try {
+        let measurement: Measurement = firstMeasurement;
+        const onSaveNote = vi.fn((note: string) => {
+          measurement = { ...measurement, note: note.trim() };
+          renderDetails(createProps({ measurement, onSaveNote }));
+        });
+        renderDetails(createProps({ measurement, onSaveNote }));
+        const textarea = container!.querySelector<HTMLTextAreaElement>("textarea")!;
+        const setter = Object.getOwnPropertyDescriptor(
+          HTMLTextAreaElement.prototype,
+          "value",
+        )!.set!;
+
+        act(() => {
+          setter.call(textarea, draft);
+          textarea.dispatchEvent(new Event("input", { bubbles: true }));
+        });
+        act(() => vi.advanceTimersByTime(350));
+
+        expect(textarea.value).toBe(draft);
+        expect(container!.querySelector('[role="status"]')?.textContent).toBe("Saved");
+        act(() => vi.advanceTimersByTime(1000));
+        act(() => root!.unmount());
+        root = null;
+        expect(onSaveNote).toHaveBeenCalledExactlyOnceWith(draft);
+      } finally {
+        vi.useRealTimers();
+      }
+    },
+  );
+
   it("flushes note edits on blur and avoids redundant saves when only outer spaces change", () => {
     const props = createProps({ measurement: { ...firstMeasurement, note: "Existing note" } });
     renderDetails(props);
