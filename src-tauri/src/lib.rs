@@ -1,7 +1,7 @@
 use serde::Serialize;
 use std::collections::{HashMap, HashSet};
 use std::fs::{self, File, OpenOptions};
-use std::io::Write;
+use std::io::{ErrorKind, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, MutexGuard};
@@ -13,6 +13,9 @@ use tauri_plugin_dialog::{DialogExt, FilePath, MessageDialogButtons};
 
 /// Match projectFile.ts: PDF, session JSON and the 16-byte project header.
 const MAX_FILE_BYTES: usize = (256 + 100) * 1024 * 1024 + 16;
+
+/// The frontend matches this text to unlink a project file whose folder is gone.
+const MISSING_FOLDER_ERROR: &str = "The folder of this file no longer exists.";
 
 static TEMP_FILE_COUNTER: AtomicU64 = AtomicU64::new(0);
 
@@ -152,8 +155,10 @@ fn normalize_path(path: &Path) -> Result<PathBuf, String> {
     let file_name = path
         .file_name()
         .ok_or_else(|| "File path has no file name.".to_string())?;
-    let canonical_parent =
-        fs::canonicalize(parent).map_err(|err| format!("Invalid directory path: {err}"))?;
+    let canonical_parent = fs::canonicalize(parent).map_err(|err| match err.kind() {
+        ErrorKind::NotFound => MISSING_FOLDER_ERROR.to_string(),
+        _ => format!("Invalid directory path: {err}"),
+    })?;
     Ok(canonical_parent.join(file_name))
 }
 
@@ -238,11 +243,8 @@ fn request_bytes<'a>(request: &'a Request<'_>) -> Result<&'a [u8], String> {
 
 fn temp_path_for(path: &Path) -> PathBuf {
     let counter = TEMP_FILE_COUNTER.fetch_add(1, Ordering::Relaxed);
-    let name = path
-        .file_name()
-        .and_then(|name| name.to_str())
-        .unwrap_or("project");
-    path.with_file_name(format!(".{name}.{}.{counter}.tmp", std::process::id()))
+    // Without the destination name: a long one would push this past the 255-byte limit.
+    path.with_file_name(format!(".planispan-{}-{counter}.tmp", std::process::id()))
 }
 
 fn write_file_atomically(path: &Path, bytes: &[u8]) -> Result<(), String> {
@@ -855,6 +857,38 @@ mod tests {
         ));
         let _ = fs::create_dir_all(&dir);
         dir
+    }
+
+    #[test]
+    fn saves_files_whose_name_is_at_the_length_limit() {
+        let dir = test_dir("long-name");
+        // Mostly single-byte: APFS counts characters rather than bytes.
+        let name = format!("\u{e9}{}.planispan", "a".repeat(243));
+        assert_eq!(name.len(), 255);
+        let target = dir.join(name);
+
+        write_file_atomically(&target, b"small").unwrap();
+        assert_eq!(fs::read(&target).unwrap(), b"small");
+
+        let state = DesktopFileState::default();
+        begin_chunked_write(&state, &target).unwrap();
+        append_chunk(&state, &target, b"chunked").unwrap();
+        finish_chunked_write(&state, &target).unwrap();
+        assert_eq!(fs::read(&target).unwrap(), b"chunked");
+        assert_eq!(fs::read_dir(&dir).unwrap().count(), 1);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn reports_a_missing_folder_with_the_text_the_frontend_matches() {
+        let dir = test_dir("missing-folder");
+        let target = dir.join("gone").join("house.planispan");
+        let state = DesktopFileState::default();
+        assert_eq!(
+            ensure_allowed(&state, target.to_str().unwrap()),
+            Err(MISSING_FOLDER_ERROR.to_string())
+        );
+        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]

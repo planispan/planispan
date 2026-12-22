@@ -111,6 +111,9 @@ interface PdfSessionLifecycleOptions {
   setError: (message: string | null) => void;
 }
 
+/** Must match MISSING_FOLDER_ERROR in src-tauri/src/lib.rs. */
+const MISSING_FOLDER_ERROR = "The folder of this file no longer exists.";
+
 type AutosaveStatus = "inactive" | "available" | "repair-required" | "unavailable";
 
 const HISTORICAL_REPAIR_WARNING =
@@ -1070,6 +1073,7 @@ export function usePdfSessionLifecycle({
   const openLaunchedFile = useEffectEvent((file: File, handle?: PlatformProjectFileHandle) => {
     void (handle ? importProject(file, handle) : chooseFile(file));
   });
+  const reportLaunchError = useEffectEvent((message: string) => setError(message));
 
   useEffect(() => {
     // The saved project must be known first, or a launched file could be stored as part of it.
@@ -1079,7 +1083,11 @@ export function usePdfSessionLifecycle({
       let unsubscribe: (() => void) | null = null;
       let disposed = false;
       void loadPlatformFile().then(({ installLaunchQueueConsumer }) => {
-        const cleanup = installLaunchQueueConsumer(openLaunchedFile, openLaunchedFile);
+        const cleanup = installLaunchQueueConsumer(
+          openLaunchedFile,
+          openLaunchedFile,
+          reportLaunchError,
+        );
         if (disposed) cleanup();
         else unsubscribe = cleanup;
       });
@@ -1106,12 +1114,12 @@ export function usePdfSessionLifecycle({
   }
 
   async function exportProject(projectId?: string, direct = false) {
+    const link = fileLinkRef.current;
     try {
       const current = currentSessionRef.current;
       if ((!projectId || projectId === activeProjectIdRef.current) && current && pdfBlob) {
         if (direct) {
           assertExportable(current);
-          const link = fileLinkRef.current;
           const saving = saveDirectProjectFile(
             async () => (await importProjectFile()).createProjectFile(current, pdfBlob),
             projectFileName(current.pdf.name),
@@ -1136,7 +1144,15 @@ export function usePdfSessionLifecycle({
         throw new Error("No project is open to export.");
       }
     } catch (error) {
-      setError(error instanceof Error ? error.message : "The project could not be exported.");
+      if (direct && error === MISSING_FOLDER_ERROR) {
+        // Only a missing folder unlinks: the next save then asks for a new location.
+        if (fileLinkRef.current === link) setLinkedFile(null);
+        setError(`${MISSING_FOLDER_ERROR} Save again to choose a new location.`);
+        return;
+      }
+      // Desktop commands reject with plain strings.
+      const reason = error instanceof Error ? error.message : error;
+      setError(typeof reason === "string" ? reason : "The project could not be exported.");
     }
   }
 

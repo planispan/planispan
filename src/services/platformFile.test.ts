@@ -186,7 +186,7 @@ describe("platformFile adapter", () => {
       };
       const onProject = vi.fn();
       const onPdf = vi.fn();
-      const dispose = installLaunchQueueConsumer(onProject, onPdf);
+      const dispose = installLaunchQueueConsumer(onProject, onPdf, vi.fn());
       expect(typeof dispose).toBe("function");
 
       const projectFile = new File(["p"], projectName);
@@ -249,7 +249,7 @@ describe("platformFile adapter", () => {
 
     const onProject = vi.fn();
     const onPdf = vi.fn();
-    const dispose = installLaunchQueueConsumer(onProject, onPdf);
+    const dispose = installLaunchQueueConsumer(onProject, onPdf, vi.fn());
     expect(typeof dispose).toBe("function");
     await vi.waitFor(() => expect(onPdf).toHaveBeenCalledOnce());
     expect(onPdf.mock.calls[0]?.[0]?.name).toBe("launched.pdf");
@@ -259,6 +259,29 @@ describe("platformFile adapter", () => {
     window.dispatchEvent(new Event("planispan:open-file"));
     await Promise.resolve();
     expect(invoke).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    "Could not read file: Permission denied (os error 13)",
+    "The selected file exceeds the maximum supported size.",
+  ])("reports a launched desktop file that cannot be read: %s", async (reason) => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    win.__TAURI_INTERNALS__ = {
+      invoke: vi.fn(async (cmd: string) => {
+        if (cmd === "take_launched_file") return { path: "/plans/a.pdf", name: "a.pdf" };
+        throw reason;
+      }),
+    };
+    const onPdf = vi.fn();
+    const onError = vi.fn();
+
+    const dispose = installLaunchQueueConsumer(vi.fn(), onPdf, onError);
+
+    await vi.waitFor(() =>
+      expect(onError).toHaveBeenCalledWith(`Could not open the file. ${reason}`),
+    );
+    expect(onPdf).not.toHaveBeenCalled();
+    dispose();
   });
 
   it("streams large Tauri saves in chunks and aborts on failure", async () => {

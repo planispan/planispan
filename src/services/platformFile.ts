@@ -255,6 +255,7 @@ export function installCloseGuard(probe: CloseGuardProbe): () => void {
 export function installLaunchQueueConsumer(
   onProjectFile: (file: File, handle: PlatformProjectFileHandle) => void,
   onPdfFile: (file: File) => void,
+  onError: (message: string) => void,
 ): () => void {
   const tauri = tauriInternals();
   if (tauri) {
@@ -273,6 +274,10 @@ export function installLaunchQueueConsumer(
         })
         .catch((error) => {
           console.error("Could not open launched desktop file.", error);
+          if (!active) return;
+          // Rust commands reject with plain strings.
+          const reason = error instanceof Error ? error.message : String(error);
+          onError(`Could not open the file. ${reason}`);
         });
     };
     window.addEventListener("planispan:open-file", consumePending);
