@@ -98,12 +98,21 @@ export function ColorPicker({
   const [mode, setMode] = useState<ColorInputMode>("hex");
   const [hexDraft, setHexDraft] = useState(normalizedValue);
   const [hexInvalid, setHexInvalid] = useState(false);
+  // Text of the RGB/HSL field being edited, plus the color it started from.
+  const [channelDraft, setChannelDraft] = useState<{
+    channel: string;
+    text: string;
+    start: HsvColor;
+  } | null>(null);
 
   const [isDragging, setIsDragging] = useState(false);
   const draggingRef = useRef<"sv" | "hue" | null>(null);
   const latestHexRef = useRef(normalizedValue);
   const previewRafRef = useRef<number | null>(null);
   const pendingPreviewRef = useRef<string | null>(null);
+  // Color typed or keyed but not confirmed yet; `base` is the value it was edited from.
+  const pendingCommitRef = useRef<{ hex: string; base: string } | null>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
   const svRef = useRef<HTMLDivElement>(null);
   const hueRef = useRef<HTMLDivElement>(null);
   const eyeDropperCtor = getEyeDropper();
@@ -114,6 +123,7 @@ export function ColorPicker({
     setHsv(safeHsvFromHex(normalizedValue));
     setHexDraft(normalizedValue);
     setHexInvalid(false);
+    setChannelDraft(null);
   }
 
   const currentRgb = hsvToRgb(hsv);
@@ -150,11 +160,35 @@ export function ColorPicker({
       previewRafRef.current = null;
     }
   }
+  function setPendingCommit(hex: string) {
+    pendingCommitRef.current = { hex, base: normalizedValue };
+  }
+
+  function commitPending() {
+    const pending = pendingCommitRef.current;
+    pendingCommitRef.current = null;
+    // Nothing edited, edited back to the start, or `value` changed underneath the edit.
+    if (!pending || pending.base !== normalizedValue || pending.hex === pending.base) return;
+    cancelPreview();
+    onCommit(pending.hex);
+  }
+
+  // A press outside (Popover dismissal, dialog Done) can unmount the field before it blurs.
+  // `window` capture runs ahead of the Popover's `document` listener; Escape never gets here.
+  useEffect(() => {
+    function handlePointerDown(event: globalThis.PointerEvent) {
+      if (!rootRef.current?.contains(event.target as Node)) commitPending();
+    }
+    window.addEventListener("pointerdown", handlePointerDown, true);
+    return () => window.removeEventListener("pointerdown", handlePointerDown, true);
+  });
+
   const currentHsl = rgbToHsl(currentRgb);
   const contrast = contrastAgainstWhite(currentHex);
   const lowContrast = contrast < 2;
 
   function applyHsv(next: HsvColor, commit: boolean) {
+    pendingCommitRef.current = null;
     setHsv(next);
     const hex = rgbToHex(hsvToRgb(next));
     latestHexRef.current = hex;
@@ -168,23 +202,47 @@ export function ColorPicker({
     }
   }
 
-  function applyHexImmediate(raw: string, commit: boolean) {
+  function applyHexImmediate(raw: string) {
     const normalized = normalizeHexColor(raw);
     if (!normalized) {
       setHexInvalid(true);
       return;
     }
-    const nextHsv = safeHsvFromHex(normalized);
-    setHsv(nextHsv);
+    pendingCommitRef.current = null;
+    setHsv(safeHsvFromHex(normalized));
     setHexDraft(normalized);
     setHexInvalid(false);
     latestHexRef.current = normalized;
-    if (commit) {
-      cancelPreview();
-      onCommit(normalized);
-    } else {
-      schedulePreview(normalized);
-    }
+    cancelPreview();
+    onCommit(normalized);
+  }
+
+  function confirmHexDraft() {
+    const normalized = normalizeHexColor(hexDraft);
+    if (normalized) setHexDraft(normalized);
+    setHexInvalid(!normalized);
+    commitPending();
+  }
+
+  function editChannel(channel: string, text: string, toHex: (value: number) => string) {
+    const start = channelDraft?.channel === channel ? channelDraft.start : hsv;
+    setChannelDraft({ channel, text, start });
+    const parsed = text.trim() === "" ? NaN : Number(text);
+    const valid = Number.isFinite(parsed);
+    const hex = valid ? toHex(parsed) : rgbToHex(hsvToRgb(start));
+    applyHsv(valid ? safeHsvFromHex(hex) : start, false);
+    if (valid) setPendingCommit(hex);
+  }
+
+  function confirmChannel() {
+    setChannelDraft(null);
+    commitPending();
+  }
+
+  function handleChannelKeyDown(event: KeyboardEvent<HTMLInputElement>) {
+    if (event.key !== "Enter") return;
+    event.preventDefault();
+    confirmChannel();
   }
 
   function updateSvFromPointer(event: PointerEvent<HTMLDivElement>, commit: boolean) {
@@ -212,12 +270,13 @@ export function ColorPicker({
     else if (event.key === "ArrowDown") next = { ...hsv, v: clamp(hsv.v - step, 0, 1) };
     else if (event.key === "Enter") {
       event.preventDefault();
-      onCommit(currentHex);
+      commitPending();
       return;
     }
     if (!next) return;
     event.preventDefault();
-    applyHsv(next, true);
+    applyHsv(next, false);
+    setPendingCommit(rgbToHex(hsvToRgb(next)));
   }
 
   function handleHueKeyDown(event: KeyboardEvent<HTMLDivElement>) {
@@ -232,17 +291,28 @@ export function ColorPicker({
       nextHue = 0;
     } else if (event.key === "End") {
       nextHue = 359;
+    } else if (event.key === "Enter") {
+      event.preventDefault();
+      commitPending();
+      return;
     }
     if (nextHue === null) return;
     event.preventDefault();
-    applyHsv({ ...hsv, h: nextHue }, true);
+    const next = { ...hsv, h: nextHue };
+    applyHsv(next, false);
+    setPendingCommit(rgbToHex(hsvToRgb(next)));
+  }
+
+  // Held keys preview on every repeat; releasing the key confirms once.
+  function handleSliderKeyUp(event: KeyboardEvent<HTMLDivElement>) {
+    if (/^(Arrow|Home$|End$)/.test(event.key)) commitPending();
   }
 
   async function pickFromScreen() {
     if (!eyeDropperCtor || disabled) return;
     try {
       const result = await new eyeDropperCtor().open();
-      if (result?.sRGBHex) applyHexImmediate(result.sRGBHex, true);
+      if (result?.sRGBHex) applyHexImmediate(result.sRGBHex);
     } catch {
       // User dismissed EyeDropper (Escape).
     }
@@ -254,7 +324,7 @@ export function ColorPicker({
   );
 
   return (
-    <div className={styles.picker} role="group" aria-label={label}>
+    <div ref={rootRef} className={styles.picker} role="group" aria-label={label}>
       <div className={styles.visualGroup}>
         <div
           ref={svRef}
@@ -272,6 +342,8 @@ export function ColorPicker({
               "linear-gradient(to top, #000000, transparent), linear-gradient(to right, #ffffff, transparent)",
           }}
           onKeyDown={handleSvKeyDown}
+          onKeyUp={handleSliderKeyUp}
+          onBlur={commitPending}
           onPointerDown={(event) => {
             if (disabled) return;
             event.preventDefault();
@@ -321,6 +393,8 @@ export function ColorPicker({
             aria-valuemax={360}
             aria-valuenow={Math.round(hsv.h)}
             onKeyDown={handleHueKeyDown}
+            onKeyUp={handleSliderKeyUp}
+            onBlur={commitPending}
             onPointerDown={(event) => {
               if (disabled) return;
               event.preventDefault();
@@ -430,13 +504,16 @@ export function ColorPicker({
                     setHsv(safeHsvFromHex(normalized));
                     latestHexRef.current = normalized;
                     schedulePreview(normalized);
+                    setPendingCommit(normalized);
+                  } else {
+                    pendingCommitRef.current = null;
                   }
                 }}
-                onBlur={() => applyHexImmediate(hexDraft, true)}
+                onBlur={confirmHexDraft}
                 onKeyDown={(event) => {
                   if (event.key !== "Enter") return;
                   event.preventDefault();
-                  applyHexImmediate(hexDraft, true);
+                  confirmHexDraft();
                 }}
               />
             </label>
@@ -459,14 +536,21 @@ export function ColorPicker({
                     max={255}
                     aria-label={caption}
                     className={styles.channelInput}
-                    value={String(channelValue)}
+                    value={
+                      channelDraft?.channel === channel ? channelDraft.text : String(channelValue)
+                    }
                     disabled={disabled}
-                    onChange={(event) => {
-                      const parsed = Number(event.target.value);
-                      if (!Number.isFinite(parsed)) return;
-                      const next = { ...currentRgb, [channel]: clamp(Math.round(parsed), 0, 255) };
-                      applyHexImmediate(rgbToHex(next), true);
-                    }}
+                    onChange={(event) =>
+                      editChannel(channel, event.target.value, (parsed) => {
+                        const next = {
+                          ...currentRgb,
+                          [channel]: clamp(Math.round(parsed), 0, 255),
+                        };
+                        return rgbToHex(next);
+                      })
+                    }
+                    onBlur={confirmChannel}
+                    onKeyDown={handleChannelKeyDown}
                   />
                 </label>
               ))}
@@ -490,14 +574,21 @@ export function ColorPicker({
                     max={max}
                     aria-label={caption}
                     className={styles.channelInput}
-                    value={String(channelValue)}
+                    value={
+                      channelDraft?.channel === channel ? channelDraft.text : String(channelValue)
+                    }
                     disabled={disabled}
-                    onChange={(event) => {
-                      const parsed = Number(event.target.value);
-                      if (!Number.isFinite(parsed)) return;
-                      const next = { ...currentHsl, [channel]: clamp(Math.round(parsed), 0, max) };
-                      applyHexImmediate(rgbToHex(hslToRgb(next)), true);
-                    }}
+                    onChange={(event) =>
+                      editChannel(channel, event.target.value, (parsed) => {
+                        const next = {
+                          ...currentHsl,
+                          [channel]: clamp(Math.round(parsed), 0, max),
+                        };
+                        return rgbToHex(hslToRgb(next));
+                      })
+                    }
+                    onBlur={confirmChannel}
+                    onKeyDown={handleChannelKeyDown}
                   />
                 </label>
               ))}
@@ -530,7 +621,7 @@ export function ColorPicker({
                 disabled={disabled}
                 className={styles.swatch}
                 style={{ backgroundColor: entry.value }}
-                onClick={() => applyHexImmediate(entry.value, true)}
+                onClick={() => applyHexImmediate(entry.value)}
               />
             );
           })}
@@ -550,7 +641,7 @@ export function ColorPicker({
                 disabled={disabled}
                 className={styles.swatch}
                 style={{ backgroundColor: entry }}
-                onClick={() => applyHexImmediate(entry, true)}
+                onClick={() => applyHexImmediate(entry)}
               />
             ))}
           </div>

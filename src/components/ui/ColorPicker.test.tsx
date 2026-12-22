@@ -1,8 +1,9 @@
 /* @vitest-environment jsdom */
-import { act } from "react";
+import { act, StrictMode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ColorPicker } from "./ColorPicker";
+import { Popover } from "./Popover";
 
 let container: HTMLDivElement | null = null;
 let root: Root | null = null;
@@ -29,7 +30,125 @@ function renderPicker(props: React.ComponentProps<typeof ColorPicker>) {
   act(() => root!.render(<ColorPicker {...props} />));
 }
 
+const field = (name: string) =>
+  document.querySelector<HTMLInputElement>(`input[aria-label="${name}"]`)!;
+
+function type(input: HTMLInputElement, value: string) {
+  act(() => {
+    input.focus();
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+    setter.call(input, value);
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+}
+
+function key(target: Element, type: "keydown" | "keyup", name: string) {
+  act(() => {
+    target.dispatchEvent(new KeyboardEvent(type, { key: name, bubbles: true }));
+  });
+}
+
+function openTab(name: string) {
+  act(() => [...document.querySelectorAll("button")].find((b) => b.textContent === name)!.click());
+}
+
 describe("ColorPicker", () => {
+  it("does not commit when the HEX field is left or confirmed without an edit", () => {
+    const onCommit = vi.fn();
+    renderPicker({ value: "#258a88", onCommit });
+    const hex = field("Hex color");
+
+    act(() => hex.focus());
+    key(hex, "keydown", "Enter");
+    act(() => hex.blur());
+    type(hex, "#000000");
+    type(hex, "#258a88");
+    act(() => hex.blur());
+
+    expect(onCommit).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["RGB", "R", "128"],
+    ["HSL", "H", "128"],
+  ])("previews %s typing and commits once on blur", (tab, channel, text) => {
+    const onCommit = vi.fn();
+    renderPicker({ value: "#258a88", onCommit });
+    openTab(tab);
+    const input = field(channel);
+
+    type(input, "1");
+    type(input, "12");
+    type(input, text);
+    expect(onCommit).not.toHaveBeenCalled();
+    expect(input.value).toBe(text);
+
+    key(input, "keydown", "Enter");
+    act(() => input.blur());
+    expect(onCommit).toHaveBeenCalledTimes(1);
+  });
+
+  it("restores an emptied channel without committing", () => {
+    const onCommit = vi.fn();
+    renderPicker({ value: "#258a88", onCommit });
+    openTab("RGB");
+    const input = field("R");
+
+    type(input, "1");
+    type(input, "");
+    expect(input.value).toBe("");
+    act(() => input.blur());
+
+    expect(input.value).toBe("37");
+    expect(onCommit).not.toHaveBeenCalled();
+  });
+
+  it.each(["Saturation and brightness", "Hue"])("commits once per held arrow key on %s", (name) => {
+    const onCommit = vi.fn();
+    renderPicker({ value: "#258a88", onCommit });
+    const slider = container!.querySelector(`[aria-label="${name}"]`)!;
+
+    key(slider, "keydown", "Enter");
+    key(slider, "keydown", "ArrowLeft");
+    key(slider, "keydown", "ArrowLeft");
+    expect(onCommit).not.toHaveBeenCalled();
+    key(slider, "keyup", "ArrowLeft");
+    key(slider, "keydown", "Enter");
+
+    expect(onCommit).toHaveBeenCalledTimes(1);
+  });
+
+  it("pins the current color when its preset is chosen on purpose", () => {
+    const onCommit = vi.fn();
+    renderPicker({ value: "#d92d20", onCommit });
+    act(() => container!.querySelector<HTMLButtonElement>('button[aria-label="Red"]')!.click());
+    expect(onCommit).toHaveBeenCalledExactlyOnceWith("#d92d20");
+  });
+
+  it.each([
+    ["commits a typed color when a press outside closes the popover", "outside", 1],
+    ["discards a typed color when Escape closes the popover", "escape", 0],
+  ])("%s", (_, way, commits) => {
+    const onCommit = vi.fn();
+    act(() =>
+      root!.render(
+        <StrictMode>
+          <Popover trigger="Color" defaultOpen>
+            <ColorPicker value="#258a88" onCommit={onCommit} />
+          </Popover>
+        </StrictMode>,
+      ),
+    );
+    const hex = field("Hex color");
+    type(hex, "#112233");
+
+    if (way === "escape") key(hex, "keydown", "Escape");
+    else act(() => void document.body.dispatchEvent(new Event("pointerdown", { bubbles: true })));
+
+    expect(field("Hex color")).toBeNull();
+    expect(onCommit).toHaveBeenCalledTimes(commits);
+  });
+
   it("renders HSV controls, palette, project colors, and commits hex changes", () => {
     const onCommit = vi.fn();
     renderPicker({
@@ -85,6 +204,7 @@ describe("ColorPicker", () => {
     const hue = container!.querySelector<HTMLDivElement>('[aria-label="Hue"]')!;
     act(() => {
       hue.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+      hue.dispatchEvent(new KeyboardEvent("keyup", { key: "ArrowRight", bubbles: true }));
     });
     expect(onCommit).toHaveBeenCalledTimes(1);
     expect(onCommit.mock.calls[0]![0]).toMatch(/^#[0-9a-f]{6}$/);
