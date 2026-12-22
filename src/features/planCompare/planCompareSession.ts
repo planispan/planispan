@@ -144,7 +144,7 @@ export function createPlanCompareSession(dependencies: Partial<PlanCompareDepend
   }
 
   /** Renders both pages and starts the comparison; later changes of alignment reuse the renders. */
-  async function start(fitWidth = false) {
+  async function start(fitWidth = state.fitWidth) {
     if (!other || !current || !palette) return;
     endDiff();
     const job = new AbortController();
@@ -166,8 +166,9 @@ export function createPlanCompareSession(dependencies: Partial<PlanCompareDepend
           Math.abs(bounds.width - otherBounds.width) > bounds.width * 0.01 ||
           Math.abs(bounds.height - otherBounds.height) > bounds.height * 0.01;
         const mismatch = differs ? { base: bounds, other: otherBounds } : null;
+        // "Fit to width" stays on across pages but never scales a pair of the same size.
         const factor =
-          fitWidth && bounds.width > 0 && otherBounds.width > 0
+          fitWidth && differs && bounds.width > 0 && otherBounds.width > 0
             ? bounds.width / otherBounds.width
             : 1;
         // Both rasters must fit the pixel budget at the same effective resolution.
