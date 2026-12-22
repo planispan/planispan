@@ -167,6 +167,8 @@ export function usePdfSessionLifecycle({
     setLinkedFileName(handle?.name ?? null);
   }
   const persistedSessionRef = useRef<CurrentSession | null>(null);
+  // As opened in memory after storage failed: closing it untouched loses no work.
+  const uneditedMemorySessionRef = useRef<CurrentSession | null>(null);
   const pdfLoadLifecycleRef = useRef(new PdfLoadLifecycle());
   const activePdfRef = useRef<LoadedPdf | null>(null);
   const retiredPdfsRef = useRef<LoadedPdf[]>([]);
@@ -655,8 +657,24 @@ export function usePdfSessionLifecycle({
   ]);
 
   useEffect(() => {
+    // Changes autosave can still write are flushed on exit instead of prompting.
+    const hasChangesAutosaveCannotKeep = () => {
+      const current = currentSessionRef.current;
+      if (
+        !shouldConfirmClose(true, current, persistedSessionRef.current) ||
+        current === uneditedMemorySessionRef.current
+      ) {
+        return false;
+      }
+      const status = autosaveStatusRef.current;
+      return (
+        (status !== "available" && status !== "repair-required") || !isSessionPersistable(current!)
+      );
+    };
     const handleConfirmClose = (event: BeforeUnloadEvent) => {
       if (
+        !directSaveRef.current &&
+        !hasChangesAutosaveCannotKeep() &&
         !shouldConfirmClose(
           getAppPreferences().confirmBeforeClosing,
           currentSessionRef.current,
@@ -819,6 +837,7 @@ export function usePdfSessionLifecycle({
             ? { session: candidate.session, prepared: initialSnapshot }
             : null;
         currentSessionRef.current = candidate.session;
+        uneditedMemorySessionRef.current = saved ? null : candidate.session;
         loadSession(candidate.session);
         if (pdfLoadLifecycleRef.current.isCurrent(candidate.loadGeneration)) setError(null);
         resetWorkspace();
