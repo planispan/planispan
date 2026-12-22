@@ -86,6 +86,7 @@ This runs `npm run build:desktop` (building `dist/` at root base `/` with bundle
 - **Exports**: every export (CSV, XLSX, ODS, JSON, ZIP, annotated PDF, project copy and settings) opens a native Save As dialog, because the webview cancels browser downloads.
 - **OS file associations**: `.planispan`, legacy `.planmeasure`, and `.pdf` files are registered in `src-tauri/tauri.conf.json` so opening a file from Finder/Explorer or CLI launches directly into Planispan.
 - **Explicit path allowlist**: Rust only reads or writes file paths explicitly returned by a native file dialog or OS file-open event. Arbitrary filesystem paths are rejected.
+- **External links**: links open in the default browser (`tauri-plugin-opener`). `src-tauri/capabilities/default.json` allows only addresses of this repository.
 - **Strict CSP**: Desktop builds enforce a self-contained Content Security Policy in `src-tauri/tauri.conf.json` with no external network hosts.
 
 ## CI builds and releases
