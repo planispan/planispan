@@ -93,6 +93,174 @@ describe("extractVectorSnapGeometry", () => {
   });
 });
 
+describe("dense plans", () => {
+  const bounds: LogicalPageBounds = { width: 2000, height: 2000, rotation: 0 };
+  const viewport = [1, 0, 0, 1, 0, 0];
+  const path = (...ops: number[]) => [20, [new Float32Array(ops)], null];
+  const extract = (args: unknown[]) =>
+    extractVectorSnapGeometry(
+      args.map(() => 91),
+      args,
+      viewport,
+      bounds,
+    );
+
+  it("keeps snap on walls drawn after tens of thousands of hatch strokes", () => {
+    const hatch = Array.from({ length: 40_000 }, (_, i) => {
+      const x = (i % 400) * 4;
+      const y = Math.floor(i / 400) * 6;
+      return path(0, x, y, 1, x + 3, y + 3);
+    });
+    const data = extract([
+      ...hatch,
+      path(0, 101, 901, 1, 901, 901),
+      path(0, 503, 701, 1, 503, 1101),
+    ]);
+
+    expect(data.segments.length / 4).toBe(MAX_PDF_SEGMENTS);
+    expect(Array.from(data.segments.slice(-8))).toEqual([101, 901, 901, 901, 503, 701, 503, 1101]);
+    const targets = buildPdfSnapTargets(data);
+    // Endpoint, midpoint and crossing of the walls.
+    for (const point of [
+      { x: 901, y: 901 },
+      { x: 501, y: 901 },
+      { x: 503, y: 901 },
+    ]) {
+      expect(resolveSnapCandidate(point, 8, targets, bounds)).toMatchObject({
+        point,
+        target: { kind: "vertex" },
+      });
+    }
+  });
+
+  it.each([
+    [
+      "horizontal and vertical",
+      [0, 0, 1000, 1, 3000, 1000],
+      [0, 700, 0, 1, 700, 2900],
+      [700, 1000],
+    ],
+    ["diagonal", [0, 0, 0, 1, 1600, 1600], [0, 0, 900, 1, 1800, 0], [600, 600]],
+  ])("finds the crossing of long %s lines", (_name, first, second, expected) => {
+    const data = extractVectorSnapGeometry([91, 91], [path(...first), path(...second)], viewport, {
+      width: 4000,
+      height: 4000,
+      rotation: 0,
+    });
+    expect(Array.from(data.vertices.slice(-2))).toEqual(expected);
+  });
+
+  it("finds every crossing a brute-force scan finds, on cell borders too", () => {
+    let seed = 0x51ab;
+    const random = () => {
+      seed = (seed * 1664525 + 1013904223) >>> 0;
+      return seed / 0x100000000;
+    };
+    const anywhere = () => random() * 2000;
+    const onBorder = () => Math.floor(random() * 51) * 40;
+    const lines = [
+      ...Array.from({ length: 40 }, () => [anywhere(), anywhere(), anywhere(), anywhere()]),
+      // Long diagonals through cell corners, and axis lines running along cell borders.
+      ...Array.from({ length: 6 }, () => {
+        const x = Math.floor(random() * 20) * 40;
+        return [x, 0, x + 1200, 1200];
+      }),
+      ...Array.from({ length: 6 }, () => {
+        const y = onBorder();
+        return [onBorder() / 4, y, 1500 + onBorder() / 4, y];
+      }),
+      ...Array.from({ length: 6 }, () => {
+        const x = onBorder();
+        return [x, onBorder() / 4, x, 1500 + onBorder() / 4];
+      }),
+    ];
+    const data = extract(lines.map(([x0, y0, x1, y1]) => path(0, x0!, y0!, 1, x1!, y1!)));
+    const found = Array.from({ length: data.vertices.length / 2 }, (_, i) => ({
+      x: data.vertices[2 * i]!,
+      y: data.vertices[2 * i + 1]!,
+    }));
+
+    const missing: number[][] = [];
+    let crossings = 0;
+    lines.forEach(([ax, ay, bx, by], i) => {
+      for (const [cx, cy, dx, dy] of lines.slice(i + 1)) {
+        const denom = (bx! - ax!) * (dy! - cy!) - (by! - ay!) * (dx! - cx!);
+        if (Math.abs(denom) < 1e-6) continue;
+        const t = ((cx! - ax!) * (dy! - cy!) - (cy! - ay!) * (dx! - cx!)) / denom;
+        const u = ((cx! - ax!) * (by! - ay!) - (cy! - ay!) * (bx! - ax!)) / denom;
+        if (t <= 1e-3 || t >= 1 - 1e-3 || u <= 1e-3 || u >= 1 - 1e-3) continue;
+        const x = ax! + t * (bx! - ax!);
+        const y = ay! + t * (by! - ay!);
+        crossings += 1;
+        // Vertices share a 0.1 grid, so a coincident one stands in for the crossing.
+        if (!found.some((p) => Math.hypot(p.x - x, p.y - y) < 0.15)) missing.push([x, y]);
+      }
+    });
+    expect(crossings).toBeGreaterThan(300);
+    expect(missing).toEqual([]);
+  });
+
+  it("drops exact duplicate segments in either direction", () => {
+    const data = extract([
+      path(0, 10, 10, 1, 90, 10),
+      path(0, 10, 10, 1, 90, 10),
+      path(0, 90, 10.01, 1, 10, 10),
+      path(0, 10, 20, 1, 90, 20),
+    ]);
+    expect(data.segments.length / 4).toBe(2);
+  });
+
+  it("adds curve ends after segment vertices", () => {
+    const data = extract([path(0, 500, 500, 2, 0, 0, 0, 0, 600, 500), path(0, 10, 10, 1, 14, 10)]);
+    expect(Array.from(data.vertices)).toEqual([10, 10, 14, 10, 500, 500, 600, 500]);
+  });
+});
+
+describe("page targets cache", () => {
+  const bounds: LogicalPageBounds = { width: 600, height: 600, rotation: 0 };
+  const operatorList = {
+    fnArray: [91],
+    argsArray: [[20, [new Float32Array([0, 10, 10, 1, 90, 10])], null]],
+  };
+  const fakePage = (getOperatorList: () => Promise<unknown> = async () => operatorList) => {
+    const spy = vi.fn(getOperatorList);
+    const page = {
+      getOperatorList: spy,
+      getViewport: () => ({ transform: [1, 0, 0, -1, 0, 600] }),
+    } as unknown as PDFPageProxy;
+    return { page, spy };
+  };
+  const load = (page: PDFPageProxy, rotation: 0 | 90 = 0) =>
+    loadPageVectorSnapTargets(page, { ...bounds, rotation });
+
+  it("keeps only the three most recently used pages and rotations", async () => {
+    const [a, b, c] = [fakePage(), fakePage(), fakePage()];
+    const first = await load(a.page);
+    await load(b.page);
+    await load(c.page);
+    expect(await load(a.page)).toBe(first);
+    await load(a.page, 90); // Evicts b, the least recently used.
+
+    expect(await load(a.page)).toBe(first);
+    await load(c.page);
+    expect(c.spy).toHaveBeenCalledTimes(1);
+    await load(b.page);
+    expect(b.spy).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not drop an extraction that is still running", async () => {
+    let finish!: (value: unknown) => void;
+    const slow = fakePage(() => new Promise((resolve) => (finish = resolve)));
+    const running = load(slow.page);
+    for (let i = 0; i < 4; i += 1) await load(fakePage().page);
+
+    expect(load(slow.page)).toBe(running);
+    finish(operatorList);
+    expect((await running).length).toBeGreaterThan(0);
+    expect(slow.spy).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe("form XObjects and annotations", () => {
   const bounds: LogicalPageBounds = { width: 600, height: 600, rotation: 0 };
   const viewport = [1, 0, 0, -1, 0, 600] as const;
@@ -250,7 +418,7 @@ describe("form XObjects and annotations", () => {
           : [],
       );
       expect(segments).toEqual([
-        [310, 390, 390, 390],
+        // The form is painted twice in the same place; the exact duplicate is dropped.
         [310, 390, 390, 390],
         [100, 500, 200, 500],
         [400, 200, 480, 200],

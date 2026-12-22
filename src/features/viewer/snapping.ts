@@ -74,14 +74,22 @@ interface TargetIndex {
   maxCoordinate: number;
 }
 
+interface IndexedPart {
+  targets: readonly SnapTarget[];
+  /** Position of the part's first target in the array being resolved. */
+  offset: number;
+  index: TargetIndex;
+}
+
 // Only extraction-owned arrays are indexed. Public resolvers also accept arbitrary
 // mutable target arrays; those continue through the exact linear path.
-const extractedTargetIndices = new WeakMap<readonly SnapTarget[], TargetIndex | null | undefined>();
+const extractedTargetIndices = new WeakMap<readonly SnapTarget[], IndexedPart[] | null>();
+// Extra targets (PDF geometry) are immutable, so their index outlives each combination.
+const extraTargetIndices = new WeakMap<readonly SnapTarget[], TargetIndex | null>();
 const MIN_INDEXED_TARGETS = 32;
 const MAX_INDEXED_COORDINATE = 1e12;
 
 function buildTargetIndex(targets: readonly SnapTarget[]): TargetIndex | null {
-  if (targets.length < MIN_INDEXED_TARGETS) return null;
   // Scratch buffer only. Four doubles per target: [minX, minY, maxX, maxY].
   const boxes = new Float64Array(4 * targets.length);
   const indices = new Array<number>(targets.length);
@@ -152,6 +160,13 @@ function buildTargetIndex(targets: readonly SnapTarget[]): TargetIndex | null {
   return { root: build(0, indices.length), maxCoordinate };
 }
 
+/** Indexes a whole array, or leaves it to the linear path. */
+function indexedParts(targets: readonly SnapTarget[]): IndexedPart[] | null {
+  if (targets.length < MIN_INDEXED_TARGETS) return null;
+  const index = buildTargetIndex(targets);
+  return index && [{ targets, offset: 0, index }];
+}
+
 function intersects(a: TargetBounds, b: TargetBounds): boolean {
   return a.minX <= b.maxX && a.maxX >= b.minX && a.minY <= b.maxY && a.maxY >= b.minY;
 }
@@ -195,13 +210,8 @@ function candidateTargetIndices(
   zoom: number,
   screenDistanceContext?: ScreenDistanceContext,
 ): number[] | null {
-  if (!extractedTargetIndices.has(targets)) return null;
-  let index = extractedTargetIndices.get(targets);
-  if (index === undefined) {
-    index = buildTargetIndex(targets);
-    extractedTargetIndices.set(targets, index);
-  }
-  if (!index || !Number.isFinite(zoom) || zoom < 0.1 || zoom > 8) return null;
+  const parts = extractedTargetIndices.get(targets);
+  if (!parts || !Number.isFinite(zoom) || zoom < 0.1 || zoom > 8) return null;
 
   const coordinates = [rawPoint.x, rawPoint.y];
   if (screenDistanceContext) {
@@ -212,7 +222,11 @@ function candidateTargetIndices(
       screenDistanceContext.transform.panY,
     );
   }
-  const queryScale = Math.max(index.maxCoordinate, 1, ...coordinates.map(Math.abs));
+  const queryScale = Math.max(
+    ...parts.map((part) => part.index.maxCoordinate),
+    1,
+    ...coordinates.map(Math.abs),
+  );
   if (!Number.isFinite(queryScale) || queryScale > MAX_INDEXED_COORDINATE) return null;
 
   // Exact eligibility remains in resolveCandidates. In Ortho, a vertex must
@@ -233,8 +247,13 @@ function candidateTargetIndices(
   const indices: number[] = [];
   // Dense or highly overlapping targets make an index query more expensive
   // than the stable linear pass. Fall back early and preserve tie ordering.
-  if (!queryTargetIndex(index.root, area, indices, Math.floor(targets.length / 2), targets))
-    return null;
+  const candidateLimit = Math.floor(targets.length / 2);
+  for (const part of parts) {
+    const first = indices.length;
+    if (!queryTargetIndex(part.index.root, area, indices, candidateLimit, part.targets))
+      return null;
+    for (let i = first; i < indices.length; i += 1) indices[i]! += part.offset;
+  }
   return indices;
 }
 
@@ -530,7 +549,7 @@ export function extractSnapTargets(
   // Build outside the pointer-move path so the first preview cannot pay the
   // one-time tree construction cost for a dense page. Callers can skip this
   // while snapping is disabled to keep page rendering free of index work.
-  if (buildSpatialIndex) extractedTargetIndices.set(targets, buildTargetIndex(targets));
+  if (buildSpatialIndex) extractedTargetIndices.set(targets, indexedParts(targets));
   return targets;
 }
 
@@ -542,7 +561,25 @@ export function combineSnapTargets(
 ): SnapTarget[] {
   if (extra.length === 0) return primary as SnapTarget[];
   const combined = [...primary, ...extra];
-  if (buildSpatialIndex) extractedTargetIndices.set(combined, buildTargetIndex(combined));
+  if (buildSpatialIndex && combined.length >= MIN_INDEXED_TARGETS) {
+    // Each part has its own index, so editing measurements never reindexes the extra targets.
+    const primaryIndex = buildTargetIndex(primary);
+    let extraIndex = extraTargetIndices.get(extra);
+    if (extraIndex === undefined) {
+      extraIndex = buildTargetIndex(extra);
+      extraTargetIndices.set(extra, extraIndex);
+    }
+    // A part that cannot be indexed exactly leaves the whole array to the linear path.
+    extractedTargetIndices.set(
+      combined,
+      primaryIndex && extraIndex
+        ? [
+            { targets: primary, offset: 0, index: primaryIndex },
+            { targets: extra, offset: primary.length, index: extraIndex },
+          ]
+        : null,
+    );
+  }
   return combined;
 }
 
