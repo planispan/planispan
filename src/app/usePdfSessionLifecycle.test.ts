@@ -723,6 +723,66 @@ describe("workspace initialization", () => {
     await activateSavedProject("project-a", revision);
   }
 
+  it("receives launched files only after the saved project is known", async () => {
+    await seedTwoProjects();
+    const setConsumer = vi.fn<(consumer: (params: unknown) => void) => void>();
+    vi.stubGlobal("launchQueue", { setConsumer });
+    let consumersBeforeCheck = -1;
+    const list = persistenceService.listSavedProjects;
+    vi.spyOn(persistenceService, "listSavedProjects").mockImplementationOnce(async () => {
+      await import("../services/platformFile");
+      for (let i = 0; i < 20; i += 1) await new Promise((resolve) => setImmediate(resolve));
+      consumersBeforeCheck = setConsumer.mock.calls.length;
+      return list();
+    });
+    await renderLifecycleHarness();
+    expect(consumersBeforeCheck).toBe(0);
+    await flushUntil(() => setConsumer.mock.calls.length > 0);
+    expect(setConsumer).toHaveBeenCalledOnce();
+
+    const file = new File(["pdf"], "Launched.pdf", { type: "application/pdf" });
+    await act(async () =>
+      setConsumer.mock.calls[0]![0]({ files: [{ getFile: async () => file }] }),
+    );
+    await flushUntil(() => harnessSession?.pdf.name === "Launched.pdf");
+    expect(lifecycle!.autosaveUnavailable).toBe(false);
+    expect((await loadSavedProject("project-a")).session.pdf.name).toBe("A-101.pdf");
+  });
+
+  it.each(["another PDF", "a saved project"] as const)(
+    "never stores a memory-only session in the active saved project when opening %s",
+    async (next) => {
+      vi.spyOn(console, "error").mockImplementation(() => undefined);
+      await seedTwoProjects();
+      const list = persistenceService.listSavedProjects;
+      vi.spyOn(persistenceService, "listSavedProjects").mockImplementationOnce(async () => {
+        await lifecycle!.chooseFile(new File(["pdf"], "Memory.pdf", { type: "application/pdf" }));
+        return list();
+      });
+      await renderLifecycleHarness();
+      expect(harnessSession?.pdf.name).toBe("Memory.pdf");
+      expect(lifecycle!.hasUnsavedMemoryProject()).toBe(true);
+
+      if (next === "a saved project") {
+        await act(async () => lifecycle!.openProject("project-b", { discardUnsavedProject: true }));
+      } else {
+        await act(async () =>
+          lifecycle!.chooseFile(new File(["pdf"], "Next.pdf", { type: "application/pdf" })),
+        );
+        act(() =>
+          lifecycle!.confirmPdfReplacement({
+            type: "replacePdf",
+            payload: replacementPromptPayload!,
+          }),
+        );
+      }
+      const name = next === "a saved project" ? "B-202.pdf" : "Next.pdf";
+      await flushUntil(() => harnessSession?.pdf.name === name);
+      expect(harnessSession?.pdf.name).toBe(name);
+      expect((await loadSavedProject("project-a")).session.pdf.name).toBe("A-101.pdf");
+    },
+  );
+
   it.each(["raw PDF", "backup"] as const)(
     "reuses one embedded PDF read for viewing and the saved %s",
     async (source) => {

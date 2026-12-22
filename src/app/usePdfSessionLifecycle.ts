@@ -797,8 +797,11 @@ export function usePdfSessionLifecycle({
             // open the PDF in memory (the user already chose to continue without recovery).
             throw new StorageUnreadableError();
           }
+          // The active saved project is another one while this session exists only in memory.
           const persistablePrevious =
-            previousSession && isSessionPersistable(previousSession) ? previousSession : undefined;
+            previousSession && persistedSessionRef.current && isSessionPersistable(previousSession)
+              ? previousSession
+              : undefined;
           if (candidate.recoverySerializedSession === undefined) {
             initialSnapshot = prepareSessionSnapshot(candidate.session);
           }
@@ -1059,6 +1062,9 @@ export function usePdfSessionLifecycle({
   });
 
   useEffect(() => {
+    // The saved project must be known first, or a launched file could be stored as part of it.
+    // Files launched before this consumer exists stay queued.
+    if (!recoveryChecked) return;
     if ("launchQueue" in window || "__TAURI_INTERNALS__" in window) {
       let unsubscribe: (() => void) | null = null;
       let disposed = false;
@@ -1072,7 +1078,7 @@ export function usePdfSessionLifecycle({
         unsubscribe?.();
       };
     }
-  }, []);
+  }, [recoveryChecked]);
 
   function assertExportable(sessionToExport: CurrentSession) {
     if (!isSessionPersistable(sessionToExport)) {
@@ -1200,7 +1206,9 @@ export function usePdfSessionLifecycle({
           const activated = await activateSavedProject(
             projectId,
             expectedRevision,
-            currentSession && isSessionPersistable(currentSession) ? currentSession : undefined,
+            currentSession && persistedSessionRef.current && isSessionPersistable(currentSession)
+              ? currentSession
+              : undefined,
             preparedPdfBlob,
           );
           // Another tab can open, edit and close this project while the PDF loads,
