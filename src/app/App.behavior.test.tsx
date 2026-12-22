@@ -415,6 +415,32 @@ describe("App open, calibrate and measure flow", () => {
     expect(page().measurements).toEqual([line]);
   });
 
+  it("returns focus to the Properties button after cancelling a delete started there", async () => {
+    await openPdf();
+    await calibrate();
+    await press("Line, shortcut L");
+    await clickPage(100, 200);
+    await clickPage(300, 200);
+    await act(async () => vi.dynamicImportSettled());
+    await press("Select, shortcut V");
+    await press("Details");
+    // Opening Details moves focus a frame later; let it land before moving on.
+    await act(async () =>
+      vi.waitFor(() => expect(document.activeElement).toBe(button("Back to scales"))),
+    );
+    const opener = button("Properties for Line 1");
+    expect(opener.closest("[hidden]")).toBeNull();
+    opener.focus();
+    await press("Properties for Line 1");
+    const remove = button("Delete");
+    remove.focus();
+    await press("Delete");
+    await act(async () => vi.dynamicImportSettled());
+    await press("Cancel");
+    expect(page().measurements).toHaveLength(1);
+    expect(document.activeElement).toBe(opener);
+  });
+
   it("blocks edits and global shortcuts while another PDF is loading", async () => {
     await openPdf();
     await calibrate();
