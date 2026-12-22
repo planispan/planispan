@@ -9,6 +9,7 @@ import type {
   PageState,
 } from "../../types/domain";
 import { createMeasurementTotals } from "./measurementTotals";
+import { computeMeasurementDerivedEntries } from "./measurementGeometryDetails";
 import { TakeoffWorkspace } from "./TakeoffWorkspace";
 
 const catalog: ClassificationCatalog = {
@@ -1348,6 +1349,38 @@ describe("derived quantities", () => {
       if (group.cost.kind === "value") {
         expect(group.cost.value).toBeCloseTo(759, 6);
       }
+    });
+
+    it("applies waste but not slope to a price per counted item, in totals and details", () => {
+      // 10 doors at 100 with +5% waste: 1050. The ×1.15 slope would give 1207.5.
+      const doors = count("doors", 10, ["socket"]);
+      const rate: ClassificationValueRates = {
+        ...priced("socket", 100, "count", "each"),
+        wastePercent: 5,
+        slopeFactor: 1.15,
+      };
+      expect(projectCost({ 1: page(1, [doors]) }, [rate])).toEqual(value(1050));
+      const [entry] = computeMeasurementDerivedEntries(doors, null, derivedCatalog, [rate]);
+      expect(entry!.estimatedCost).toBe(1050);
+    });
+
+    it("keeps the slope on the derived quantity of a value priced per counted item", () => {
+      // 12 500 mm × 2700 mm = 33.75 m² derived; two counted items at 100.
+      const rate: ClassificationValueRates = {
+        ...priced("wall", 100, "count", "each", wallHeight.derivation),
+        wastePercent: 5,
+        slopeFactor: 1.15,
+      };
+      const doors = count("doors", 2, ["wall"]);
+      const pages = { 1: page(1, [wallLine(), doors]) };
+      const group = derived(pages, [rate]).groups[0]!;
+      expect((group.derivedArea as { value: number }).value).toBeCloseTo(
+        33_750_000 * 1.05 * 1.15,
+        4,
+      );
+      expect(group.cost).toEqual(value(210));
+      const [entry] = computeMeasurementDerivedEntries(doors, null, derivedCatalog, [rate]);
+      expect(entry!.estimatedCost).toBe(210);
     });
   });
 });

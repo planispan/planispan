@@ -2020,7 +2020,7 @@ function PlanispanApp() {
                 ? async () => {
                     const { downloadAnnotatedPdf } =
                       await import("../features/export/annotatedPdf");
-                    await downloadAnnotatedPdf(session, activePdf.document);
+                    return downloadAnnotatedPdf(session, activePdf.document);
                   }
                 : undefined
             }

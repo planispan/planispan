@@ -1062,9 +1062,9 @@ export async function downloadCsvInBatches(
   session: CurrentSession,
   pageLabels: readonly string[] | null = null,
   csvSettings?: CsvExportSettings,
-): Promise<void> {
+): Promise<boolean | void> {
   const csv = await buildCsvInBatches(session, pageLabels, csvSettings);
-  downloadCsvFile(csv, exportFileName(session.pdf.name, "measurements", "csv"));
+  return downloadCsvFile(csv, exportFileName(session.pdf.name, "measurements", "csv"));
 }
 
 const CLASSIFICATION_ASSIGNMENT_HEADERS = [
@@ -1161,25 +1161,25 @@ export function buildClassificationAssignmentsCsv(
   return serializeCsv(table.headers, table.columnTypes, table.rows);
 }
 
-function downloadCsvFile(csv: string, fileName: string): void {
-  downloadExportFile(csv, fileName, "text/csv;charset=utf-8");
+function downloadCsvFile(csv: string, fileName: string): void | Promise<boolean> {
+  return downloadExportFile(csv, fileName, "text/csv;charset=utf-8");
 }
 
 export function downloadCsv(
   session: CurrentSession,
   pageLabels: readonly string[] | null = null,
   csvSettings?: CsvExportSettings,
-): void {
+): void | Promise<boolean> {
   const csv = buildCsv(session, pageLabels, csvSettings);
-  downloadCsvFile(csv, exportFileName(session.pdf.name, "measurements", "csv"));
+  return downloadCsvFile(csv, exportFileName(session.pdf.name, "measurements", "csv"));
 }
 
 export function downloadClassificationAssignmentsCsv(
   session: CurrentSession,
   pageLabels: readonly string[] | null = null,
-): void {
+): void | Promise<boolean> {
   const csv = buildClassificationAssignmentsCsv(session, pageLabels);
-  downloadCsvFile(csv, exportFileName(session.pdf.name, "classifications", "csv"));
+  return downloadCsvFile(csv, exportFileName(session.pdf.name, "classifications", "csv"));
 }
 
 const COUNT_ITEM_HEADERS = [
@@ -1266,7 +1266,7 @@ export function buildCountItemsCsv(
 export function downloadCountItemsCsv(
   session: CurrentSession,
   pageLabels: readonly string[] | null = null,
-): void {
+): void | Promise<boolean> {
   const csv = buildCountItemsCsv(session, pageLabels);
-  downloadCsvFile(csv, exportFileName(session.pdf.name, "count-items", "csv"));
+  return downloadCsvFile(csv, exportFileName(session.pdf.name, "count-items", "csv"));
 }

@@ -49,6 +49,7 @@ import { setSymbolCount } from "../features/symbolCount/symbolCountStore";
 import { PdfUserError, validatePdfFile } from "../services/pdfValidation";
 import { loadPlatformFile } from "../services/platformFileEnvironment";
 import type { PlatformProjectFileHandle } from "../services/platformFile";
+import { downloadBlob } from "../services/exportDownload";
 import { saveDirectProjectFile, type DirectSaveLink } from "../services/directProjectSave";
 import { projectFileName } from "../services/projectFileExtensions";
 import type { RecoveredPlanStartupWorkspace } from "./recoveredPlanStartupPreference";
@@ -1049,14 +1050,7 @@ export function usePdfSessionLifecycle({
     assertExportable(sessionToExport);
     const { createProjectFile } = await importProjectFile();
     const file = await createProjectFile(sessionToExport, projectPdf);
-    const url = URL.createObjectURL(file);
-    const anchor = document.createElement("a");
-    anchor.href = url;
-    anchor.download = projectFileName(sessionToExport.pdf.name);
-    document.body.append(anchor);
-    anchor.click();
-    anchor.remove();
-    window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    await downloadBlob(file, projectFileName(sessionToExport.pdf.name), 60_000);
   }
 
   async function exportProject(projectId?: string, direct = false) {

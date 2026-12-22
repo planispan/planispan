@@ -4,6 +4,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ClassificationCatalog, Measurement, PageState } from "../../types/domain";
+import { resetAppPreferences, setAppPreference } from "../../utils/appPreferences";
 import { scaleDisplayMetadata } from "../viewer/scaleDisplay";
 import { MeasurementDetails, type MeasurementDetailsProps } from "./MeasurementDetails";
 import { getSelectedCountItem, setSelectedCountItem } from "./countItemFocus";
@@ -890,6 +891,51 @@ describe("MeasurementDetails", () => {
       expect(container!.textContent).toContain("Derived & cost");
       expect(container!.textContent).toContain("Derived area:");
       expect(container!.textContent).toContain("Est. cost:");
+    });
+
+    it.each([
+      ["a sub-cent unit price", "EUR", 0.004, "0.004 EUR/mm", "4.00 EUR"],
+      ["three-decimal currencies", "KWD", 1.234, "1.234 KWD/mm", "1234.000 KWD"],
+      ["currencies without decimals", "JPY", 100.5, "100.5 JPY/mm", "100500 JPY"],
+      ["no currency", null, 0.004, "0.004/mm", "4.00"],
+    ])("formats money like the takeoff for %s", (_, currency, amount, price, cost) => {
+      renderDetails(
+        createProps({
+          rates: [
+            {
+              valueId: "electrical",
+              derivation: null,
+              price: { amount, basis: "length", unit: "mm" },
+            },
+          ],
+          currency,
+        }),
+      );
+      expect(container!.textContent).toContain(price);
+      expect(container!.textContent).toContain(`Est. cost: ${cost}`);
+    });
+
+    it("formats money with the configured separators", () => {
+      setAppPreference("thousandsSeparator", "point");
+      setAppPreference("decimalSeparator", "comma");
+      try {
+        renderDetails(
+          createProps({
+            rates: [
+              {
+                valueId: "electrical",
+                derivation: null,
+                price: { amount: 1234.5, basis: "length", unit: "mm" },
+              },
+            ],
+            currency: "EUR",
+          }),
+        );
+        expect(container!.textContent).toContain("1.234,50 EUR/mm");
+        expect(container!.textContent).toContain("Est. cost: 1.234.500,00 EUR");
+      } finally {
+        resetAppPreferences();
+      }
     });
 
     it("supports inline search when a count has more than 10 items and batch rename", () => {

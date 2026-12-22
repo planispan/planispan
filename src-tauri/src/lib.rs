@@ -164,7 +164,7 @@ fn write_file_atomically(path: &Path, bytes: &[u8]) -> Result<(), String> {
             File::create(&temp_path).map_err(|err| format!("Could not save file: {err}"))?;
         file.write_all(bytes)
             .map_err(|err| format!("Could not save file: {err}"))?;
-        file.flush()
+        file.sync_all()
             .map_err(|err| format!("Could not save file: {err}"))?;
         drop(file);
         fs::rename(&temp_path, path).map_err(|err| format!("Could not save file: {err}"))
@@ -225,8 +225,13 @@ fn finish_chunked_write(state: &DesktopFileState, path: &Path) -> Result<(), Str
             .remove(path)
             .ok_or_else(|| "No active file write for this destination.".to_string())?
     };
-    let result =
-        fs::rename(&pending.temp_path, path).map_err(|err| format!("Could not save file: {err}"));
+    // Windows only syncs handles opened for writing.
+    let result = OpenOptions::new()
+        .write(true)
+        .open(&pending.temp_path)
+        .and_then(|file| file.sync_all())
+        .and_then(|()| fs::rename(&pending.temp_path, path))
+        .map_err(|err| format!("Could not save file: {err}"));
     if result.is_err() {
         let _ = fs::remove_file(&pending.temp_path);
     }
@@ -289,6 +294,47 @@ async fn pick_save_project_path(
         app.dialog()
             .file()
             .add_filter("Planispan project", &["planispan"])
+            .set_file_name(suggested_name)
+            .blocking_save_file()
+    })
+    .await
+    .map_err(|err| format!("Could not open save dialog: {err}"))?;
+
+    let Some(FilePath::Path(path)) = picked else {
+        return Ok(None);
+    };
+    let normalized = allow_path(&state, &path)?;
+    Ok(Some(picked_file(&normalized)))
+}
+
+fn export_filter(file_name: &str) -> Result<(&'static str, &'static str), String> {
+    let extension = Path::new(file_name)
+        .extension()
+        .and_then(|ext| ext.to_str())
+        .map(str::to_ascii_lowercase);
+    match extension.as_deref() {
+        Some("csv") => Ok(("CSV", "csv")),
+        Some("xlsx") => Ok(("Excel workbook", "xlsx")),
+        Some("ods") => Ok(("OpenDocument spreadsheet", "ods")),
+        Some("json") => Ok(("JSON", "json")),
+        Some("zip") => Ok(("ZIP archive", "zip")),
+        Some("pdf") => Ok(("PDF document", "pdf")),
+        Some("planispan") => Ok(("Planispan project", "planispan")),
+        _ => Err("Unsupported export file type.".to_string()),
+    }
+}
+
+#[tauri::command]
+async fn pick_export_path(
+    app: AppHandle,
+    state: State<'_, DesktopFileState>,
+    suggested_name: String,
+) -> Result<Option<PickedFile>, String> {
+    let (description, extension) = export_filter(&suggested_name)?;
+    let picked = tauri::async_runtime::spawn_blocking(move || {
+        app.dialog()
+            .file()
+            .add_filter(description, &[extension])
             .set_file_name(suggested_name)
             .blocking_save_file()
     })
@@ -397,6 +443,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             open_project_file,
             pick_save_project_path,
+            pick_export_path,
             read_allowed_file,
             write_allowed_file,
             begin_write_allowed_file,
@@ -441,6 +488,36 @@ mod tests {
         assert!(is_supported_launch_path(Path::new("FLOOR.PDF")));
         assert!(!is_supported_launch_path(Path::new("notes.txt")));
         assert!(!is_supported_launch_path(Path::new("README")));
+    }
+
+    #[test]
+    fn filters_export_dialogs_by_supported_extension() {
+        for extension in ["csv", "xlsx", "ods", "json", "zip", "pdf", "planispan"] {
+            let name = format!("plan-data.{extension}");
+            assert_eq!(export_filter(&name).unwrap().1, extension);
+        }
+        assert_eq!(export_filter("PLAN.CSV").unwrap().1, "csv");
+        assert!(export_filter("plan.exe").is_err());
+        assert!(export_filter("plan").is_err());
+    }
+
+    #[test]
+    fn keeps_the_destination_when_a_chunked_write_cannot_finish() {
+        let dir = test_dir("unsynced");
+        let target = dir.join("plan.csv");
+        fs::write(&target, b"old").unwrap();
+        let state = DesktopFileState::default();
+        let allowed = allow_path(&state, &target).unwrap();
+
+        begin_chunked_write(&state, &allowed).unwrap();
+        let temp_path = state.pending_writes.lock().unwrap()[&allowed]
+            .temp_path
+            .clone();
+        fs::remove_file(temp_path).unwrap();
+
+        assert!(finish_chunked_write(&state, &allowed).is_err());
+        assert_eq!(fs::read(&target).unwrap(), b"old");
+        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]

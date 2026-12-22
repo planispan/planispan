@@ -1071,3 +1071,13 @@ it("retains CSV bundle controls and preferences after a failed export", async ()
   expect(onClose).toHaveBeenCalledOnce();
   expect(mocks.updateSettings).toHaveBeenCalledOnce();
 });
+
+it("stays open and remembers nothing when the desktop save dialog is cancelled", async () => {
+  const { onClose } = renderDialog();
+  mocks.downloadCsv.mockReturnValueOnce(Promise.resolve(false));
+  await act(async () => button("Export CSV")!.click());
+  expect(onClose).not.toHaveBeenCalled();
+  expect(mocks.updateSettings).not.toHaveBeenCalled();
+  expect(mocks.setError).not.toHaveBeenCalled();
+  expect(button("Export CSV")!.disabled).toBe(false);
+});
