@@ -45,6 +45,8 @@ struct CloseState {
     armed: bool,
     phase: ClosePhase,
     requests: u64,
+    /// macOS waits for an answer to end the app (Quit from the Dock, logout or shutdown).
+    terminating: bool,
 }
 
 impl CloseState {
@@ -518,6 +520,26 @@ fn take_launched_file(state: State<'_, DesktopFileState>) -> Result<Option<Picke
     Ok(path.as_deref().map(picked_file))
 }
 
+/// Ends the close request: closes the app or leaves it open.
+fn resolve_close(app: &AppHandle, close: bool) {
+    let terminating = {
+        let guard = app.state::<CloseGuard>();
+        let mut state = guard.lock();
+        state.keep_open();
+        std::mem::take(&mut state.terminating)
+    };
+    #[cfg(target_os = "macos")]
+    if terminating {
+        // AppKit ends the process itself, so a logout or shutdown can go on.
+        macos_quit::answer(app, close);
+        return;
+    }
+    let _ = terminating;
+    if close {
+        destroy_main_window(app);
+    }
+}
+
 fn destroy_main_window(app: &AppHandle) {
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.destroy();
@@ -540,12 +562,7 @@ fn confirm_close(app: &AppHandle) {
             "Close".to_string(),
             "Cancel".to_string(),
         ))
-        .show(move |close| {
-            if close {
-                destroy_main_window(&handle);
-            }
-            handle.state::<CloseGuard>().lock().keep_open();
-        });
+        .show(move |close| resolve_close(&handle, close));
 }
 
 fn ask_frontend_to_close(app: &AppHandle, request: u64) {
@@ -614,8 +631,96 @@ fn finish_close(app: AppHandle, guard: State<'_, CloseGuard>, needs_confirmation
     let answer = guard.lock().answer(needs_confirmation);
     match answer {
         Some(true) => confirm_close(&app),
-        Some(false) => destroy_main_window(&app),
+        Some(false) => resolve_close(&app, true),
         None => {}
+    }
+}
+
+/// Quit from the Dock, logout and shutdown send `terminate:`, which ends the process without a
+/// close request. The event loop's delegate has no `applicationShouldTerminate:`, so add one that
+/// goes through the close guard.
+#[cfg(target_os = "macos")]
+mod macos_quit {
+    use super::{ask_frontend_to_close, CloseAction, CloseGuard};
+    use objc2::runtime::{AnyClass, AnyObject, Imp, Sel};
+    use objc2::{ffi, msg_send, sel, MainThreadMarker};
+    use objc2_app_kit::{NSApplication, NSApplicationTerminateReply};
+    use std::sync::OnceLock;
+    use tauri::{AppHandle, Manager};
+
+    static APP: OnceLock<AppHandle> = OnceLock::new();
+
+    extern "C-unwind" fn should_terminate(
+        _delegate: &AnyObject,
+        _selector: Sel,
+        _sender: *mut AnyObject,
+    ) -> NSApplicationTerminateReply {
+        let Some(app) = APP.get() else {
+            return NSApplicationTerminateReply::TerminateNow;
+        };
+        if app.get_webview_window("main").is_none() {
+            return NSApplicationTerminateReply::TerminateNow;
+        }
+        let action = {
+            let guard = app.state::<CloseGuard>();
+            let mut state = guard.lock();
+            let action = state.request();
+            state.terminating = action != CloseAction::Close;
+            action
+        };
+        match action {
+            CloseAction::Close => return NSApplicationTerminateReply::TerminateNow,
+            CloseAction::Ask(request) => ask_frontend_to_close(app, request),
+            // The request in progress also answers this one.
+            CloseAction::Ignore => {}
+        }
+        NSApplicationTerminateReply::TerminateLater
+    }
+
+    pub fn install(app: &AppHandle) {
+        let Some(mtm) = MainThreadMarker::new() else {
+            return;
+        };
+        let Some(delegate) = NSApplication::sharedApplication(mtm).delegate() else {
+            return;
+        };
+        if APP.set(app.clone()).is_err() {
+            return;
+        }
+        // SAFETY: the signature matches `applicationShouldTerminate:` (NSUInteger, self, _cmd,
+        // id), and `class_addMethod` leaves the class alone if it already has the method.
+        unsafe {
+            let class: *const AnyClass = msg_send![&*delegate, class];
+            let method: extern "C-unwind" fn(
+                &AnyObject,
+                Sel,
+                *mut AnyObject,
+            ) -> NSApplicationTerminateReply = should_terminate;
+            let added = ffi::class_addMethod(
+                class.cast_mut(),
+                sel!(applicationShouldTerminate:),
+                std::mem::transmute::<
+                    extern "C-unwind" fn(
+                        &AnyObject,
+                        Sel,
+                        *mut AnyObject,
+                    ) -> NSApplicationTerminateReply,
+                    Imp,
+                >(method),
+                c"Q@:@".as_ptr(),
+            );
+            if !added.as_bool() {
+                eprintln!("Could not guard Quit from the Dock, logout and shutdown.");
+            }
+        }
+    }
+
+    pub fn answer(app: &AppHandle, close: bool) {
+        let _ = app.run_on_main_thread(move || {
+            if let Some(mtm) = MainThreadMarker::new() {
+                NSApplication::sharedApplication(mtm).replyToApplicationShouldTerminate(close);
+            }
+        });
     }
 }
 
@@ -681,6 +786,10 @@ pub fn run() {
         .expect("error while building Planispan desktop shell");
 
     app.run(|_app_handle, _event| {
+        #[cfg(target_os = "macos")]
+        if matches!(_event, tauri::RunEvent::Ready) {
+            macos_quit::install(_app_handle);
+        }
         #[cfg(target_os = "macos")]
         if let tauri::RunEvent::Opened { urls } = _event {
             let state = _app_handle.state::<DesktopFileState>();
