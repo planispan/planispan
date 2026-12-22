@@ -72,6 +72,7 @@ export function createLabelDrag(getContext: () => LabelDragContext) {
     start: Point;
     origin: Point;
     preview: ReturnType<typeof beginPreview>;
+    started: boolean;
     cancelled: boolean;
   } | null = null;
 
@@ -93,6 +94,14 @@ export function createLabelDrag(getContext: () => LabelDragContext) {
     );
   }
 
+  /** Ends a started drag: removes the preview and releases the edit state. */
+  function release(preview: ReturnType<typeof beginPreview>) {
+    const [{ id }, , , , , , onEditActiveChange, onCancel] = getContext();
+    preview?.end();
+    onCancel(id, null);
+    onEditActiveChange(id, false);
+  }
+
   function finish(event: Event) {
     event.cancelBubble = true;
     const current = drag;
@@ -100,8 +109,7 @@ export function createLabelDrag(getContext: () => LabelDragContext) {
     const pointer = pointerOf(event);
     const position = !current.cancelled && pointer ? positionAt(pointer) : null;
     drag = null;
-    const [{ id, labelOffset }, pageNumber, , , , setLabelOffset, onEditActiveChange, onCancel] =
-      getContext();
+    const [{ id, labelOffset }, pageNumber, , , , setLabelOffset] = getContext();
     if (position && (position.x !== current.origin.x || position.y !== current.origin.y)) {
       // The offset is from the default placement, which is where the label rests minus its offset.
       current.node.position(position);
@@ -110,9 +118,16 @@ export function createLabelDrag(getContext: () => LabelDragContext) {
         y: position.y - current.origin.y + (labelOffset?.y ?? 0),
       });
     }
-    current.preview?.end();
-    onCancel(id, null);
-    onEditActiveChange(id, false);
+    release(current.preview);
+  }
+
+  /** A drag still in progress loses its drag end with the listeners, so it is cancelled here. */
+  function dispose() {
+    const current = drag;
+    drag = null;
+    if (!current?.started) return;
+    release(current.preview);
+    current.node.stopDrag();
   }
 
   const handlers = {
@@ -131,6 +146,7 @@ export function createLabelDrag(getContext: () => LabelDragContext) {
       const current = drag;
       const context = getContext();
       const id = context[0].id;
+      current.started = true;
       current.preview = beginPreview(current.node, context);
       context[6](id, true);
       context[7](id, () => {
@@ -149,10 +165,12 @@ export function createLabelDrag(getContext: () => LabelDragContext) {
   function prepare(event: Event) {
     const start = pointerOf(event);
     const node = event.currentTarget as KonvaLabelNode;
-    if (start) drag = { node, start, origin: node.position(), preview: null, cancelled: false };
+    if (!start) return;
+    const origin = node.position();
+    drag = { node, start, origin, preview: null, started: false, cancelled: false };
   }
 
-  return { listeners: handlers, dispose: () => drag?.preview?.end() };
+  return { listeners: handlers, dispose };
 }
 
 export type LabelDrag = ReturnType<typeof createLabelDrag>;
