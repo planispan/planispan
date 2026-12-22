@@ -315,6 +315,21 @@ describe("App open, calibrate and measure flow", () => {
     expect(document.querySelector("dialog[open] h2")!.textContent).toBe("Projects");
   });
 
+  it("keeps projects that can't be read out of the recent list", async () => {
+    projects.savedProjects = ["Broken", "Ready"].map((name, index) => ({
+      id: "id-" + index,
+      name,
+      pageCount: index === 0 ? null : 1,
+      savedAt: 1_800_000_000_000,
+      isCurrent: false,
+      pdfAvailable: true,
+    }));
+    await renderApp();
+    const recent = [...container.querySelectorAll("li button")];
+    expect(recent).toHaveLength(1);
+    expect(recent[0]!.textContent).toContain("Ready");
+  });
+
   it("hands a legacy backup chosen in Projects to the importer, not the PDF loader", async () => {
     await renderApp();
     await press("Projects");

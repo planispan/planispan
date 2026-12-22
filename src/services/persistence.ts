@@ -36,7 +36,8 @@ interface ProjectRecord extends SessionRecord {
 export interface SavedProjectSummary {
   id: string;
   name: string;
-  pageCount: number;
+  /** Null when this version can't read the saved session: the project can only be discarded. */
+  pageCount: number | null;
   savedAt: number;
   isCurrent: boolean;
   /** False once no copy of the PDF is left: the project can only be discarded. */
@@ -549,22 +550,33 @@ export async function loadSavedSession(): Promise<SavedSession | null> {
 type ProjectSessionSummary = Pick<SavedProjectSummary, "name" | "pageCount">;
 
 // Listing a project only needs its name and page count, but it must decode its whole session to
-// skip invalid ones, which blocks the UI for every saved project. The result is a pure function of
+// tell whether it can be read, which blocks the UI for every saved project. The result is a pure function of
 // the serialized text, so it is kept per project and reused while that text is unchanged.
 const projectSessionSummaries = new Map<
   string,
-  { serialized: string; summary: ProjectSessionSummary | null }
+  { serialized: string; summary: ProjectSessionSummary }
 >();
 
-function readProjectSessionSummary(record: ProjectRecord): ProjectSessionSummary | null {
+/** Best effort: the PDF name of a session this version can't otherwise read. */
+function readUnreadableSessionName(serialized: string): string {
+  try {
+    const name = (JSON.parse(serialized) as { pdf?: { name?: unknown } } | null)?.pdf?.name;
+    if (typeof name === "string" && name.trim()) return name;
+  } catch {
+    // Not even JSON.
+  }
+  return "Unreadable project";
+}
+
+function readProjectSessionSummary(record: ProjectRecord): ProjectSessionSummary {
   const cached = projectSessionSummaries.get(record.projectId);
   if (cached?.serialized === record.serialized) return cached.summary;
-  let summary: ProjectSessionSummary | null;
+  let summary: ProjectSessionSummary;
   try {
     const session = deserializeSessionForRecovery(record.serialized).session;
     summary = { name: session.pdf.name, pageCount: session.pageCount };
   } catch {
-    summary = null;
+    summary = { name: readUnreadableSessionName(record.serialized), pageCount: null };
   }
   projectSessionSummaries.set(record.projectId, { serialized: record.serialized, summary });
   return summary;
@@ -600,14 +612,16 @@ export async function listSavedProjects(): Promise<SavedProjectSummary[]> {
     if (!isProjectRecord(record)) return [];
     listedProjectIds.add(record.projectId);
     const summary = readProjectSessionSummary(record);
-    if (!summary) return [];
     const isCurrent = record.projectId === state.activeProjectId;
+    // An unreadable active project is left to the "previous session could not be read" flow.
+    if (isCurrent && summary.pageCount === null) return [];
     return [
       {
         id: record.projectId,
         name: summary.name,
         pageCount: summary.pageCount,
-        savedAt: record.savedAt,
+        // A date that is not a number would make the list throw while formatting it.
+        savedAt: Number.isFinite(record.savedAt) ? record.savedAt : 0,
         isCurrent,
         pdfAvailable:
           storedPdfKeys.has(projectRecordKey(record.projectId)) ||
