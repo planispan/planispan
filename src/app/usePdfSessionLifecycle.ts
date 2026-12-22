@@ -543,6 +543,16 @@ export function usePdfSessionLifecycle({
     };
     const queueAutosave = () => {
       if (queued) return;
+      // Opening a project is not an edit. Writing it back would publish a new revision and stop
+      // autosave in another tab that has it open. A write in progress may still replace it.
+      if (
+        snapshot === persistedSessionRef.current &&
+        !repairedHistoricalSession &&
+        !pendingWritesRef.current
+      ) {
+        preparedSnapshot = undefined;
+        return;
+      }
       queued = true;
       pendingWritesRef.current += 1;
       saveQueueRef.current = enqueueAutosave(
