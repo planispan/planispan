@@ -1065,6 +1065,64 @@ describe("PdfAnnotationLayer behavior", () => {
       expect(node.visible).toHaveBeenLastCalledWith(true);
     });
 
+    async function startLabelDrag() {
+      const onEditActive = vi.fn();
+      const onCancellation = vi.fn();
+      const options = {
+        page: pageWith("line", LINE),
+        selected: ["m-1"],
+        onMeasurementEditActiveChange: onEditActive,
+        onWholeMeasurementDragCancellationChange: onCancellation,
+      };
+      renderLayer(options);
+      await dragLoaded();
+      const listeners = label();
+      const drag = labelNode(listeners);
+      drag.moveTo({ x: 100, y: 100 });
+      fire(listeners, "onMouseDown", drag.event);
+      fire(listeners, "onDragStart", drag.event);
+      drag.moveTo({ x: 160, y: 140 });
+      fire(listeners, "onDragMove", drag.event);
+      return { ...drag, listeners, options, onEditActive, onCancellation };
+    }
+
+    it.each([
+      [
+        "the selection is cleared",
+        (options: LayerOptions) => renderLayer({ ...options, selected: [] }),
+      ],
+      [
+        "the measurement is deleted",
+        () => renderLayer({ page: { ...pageWith("line", LINE), measurements: [] } }),
+      ],
+      ["the layer unmounts", () => act(() => root.render(null))],
+    ])("releases a drag in progress once when %s", async (_case, interrupt) => {
+      const { node, listeners, event, options, onEditActive, onCancellation } =
+        await startLabelDrag();
+      interrupt(options);
+      // A late drag end must not report or commit anything again.
+      fire(listeners, "onDragEnd", event);
+      expect(onEditActive.mock.calls).toEqual([
+        ["m-1", true],
+        ["m-1", false],
+      ]);
+      expect(onCancellation.mock.calls).toEqual([
+        ["m-1", expect.any(Function)],
+        ["m-1", null],
+      ]);
+      expect(node.visible).toHaveBeenLastCalledWith(true);
+      expect(node.stopDrag).toHaveBeenCalledOnce();
+      expect(captured.setMeasurementLabelOffset).not.toHaveBeenCalled();
+    });
+
+    it("keeps a drag in progress across a re-render", async () => {
+      const { listeners, event, options, onEditActive } = await startLabelDrag();
+      renderLayer({ ...options, page: pageWith("line", LINE) });
+      expect(onEditActive.mock.calls).toEqual([["m-1", true]]);
+      fire(listeners, "onDragEnd", event);
+      expect(captured.setMeasurementLabelOffset).toHaveBeenCalledOnce();
+    });
+
     it("keeps a click without drag selecting as before", async () => {
       const onSelectMeasurement = vi.fn();
       renderLayer({ page: pageWith("line", LINE), selected: ["m-1"], onSelectMeasurement });
