@@ -7,7 +7,6 @@ Direction, not a promise: no dates, and priorities may change. The [issue tracke
 - [Open bugs](https://github.com/planispan/planispan/issues?q=is%3Aissue+is%3Aopen+label%3Abug)
 - [Good first issues](https://github.com/planispan/planispan/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22)
 - [Help wanted](https://github.com/planispan/planispan/issues?q=is%3Aissue+is%3Aopen+label%3A%22help+wanted%22)
-- [Test coverage tracker (#487)](https://github.com/planispan/planispan/issues/487)
 
 ## Next (P2)
 
@@ -24,11 +23,6 @@ Direction, not a promise: no dates, and priorities may change. The [issue tracke
 | --------------------------------------------------------- | --------------------------------------------------- |
 | [#231](https://github.com/planispan/planispan/issues/231) | UI translations (i18n), Spanish first               |
 | [#216](https://github.com/planispan/planispan/issues/216) | Visual walkthrough page (GitHub Pages)              |
-| [#497](https://github.com/planispan/planispan/issues/497) | Warn when Compare pages differ in size              |
-| [#508](https://github.com/planispan/planispan/issues/508) | Import a project backup by dropping it              |
-| [#509](https://github.com/planispan/planispan/issues/509) | Offer a reload when a new version is ready          |
-| [#510](https://github.com/planispan/planispan/issues/510) | Warn about conflicting tabs before editing          |
-| [#515](https://github.com/planispan/planispan/issues/515) | CSV export errors name the invalid measurement      |
 | [#524](https://github.com/planispan/planispan/issues/524) | Hover-style background on the focused page in Pages |
 
 ## Principles

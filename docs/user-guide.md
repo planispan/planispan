@@ -54,7 +54,7 @@ For polygons and rectangles, **Segments** lists the outer sides, including the c
 - **Snap** aligns points with visible measurement geometry and, on vector PDFs, with plan line endpoints, midpoints, intersections, and edges (**Settings > Drawing → Snap to plan geometry**). **Ortho** keeps segments horizontal or vertical. Both also work when dragging vertices and scale references.
 - **Select** moves measurements or drags single vertices. Rename a selected measurement from the context bar. Drag its label away from the plan text. The annotated PDF keeps the position.
 - **Details** shows a preview and saves notes automatically. Rename a count item with the pencil on its row to label its point.
-- **Details → Properties** lets you change color, stroke style and fill opacity where applicable. Use **Reset label position** to restore automatic placement.
+- **Details → Properties** lets you change color, stroke style and fill opacity where applicable. To color measurements by classification instead, give the values a color in **Classifications** and choose the dimension in **Settings → View → Auto-color by classification**; a measurement's own color takes priority. Use **Reset label position** to restore automatic placement.
 - `Escape` steps back one level per press: cancel the drawing or calibration, leave the tool, go back from a selected count item, close **Details**, then clear the selection.
 - `Shift`/`Ctrl`/`Cmd`-click adds or removes measurements from the selection. Bulk classification, visibility and deletion work across pages.
 - Moving, duplicating and copying a group need a selection on a single page. Pasting onto another page uses that page's active scale for paths, and all the geometry must fit. A duplicate, or a paste on the same page, sits a little away from the original; set how far with **Settings > Drawing → Duplicate offset**.
@@ -150,7 +150,8 @@ Use `Cmd` on macOS and `Ctrl` on Windows/Linux. Text fields, dialogs, and native
 | `Cmd/Ctrl+C` / `Cmd/Ctrl+V`                       | Copy / paste selected measurements                  |
 | `Cmd/Ctrl+D` / `F2`                               | Duplicate / rename the selected measurement         |
 | `Delete` or `Backspace`                           | Delete selected measurements                        |
-| `Cmd/Ctrl+O` / `Cmd/Ctrl+E` / `Cmd/Ctrl+,`        | Projects / Export / Settings                        |
+| `Cmd/Ctrl+O` / `Cmd/Ctrl+E`                       | Projects / Export                                   |
+| `Cmd/Ctrl+Shift+E` (`Cmd/Ctrl+,` in desktop app)  | Settings                                            |
 
 **Settings → Shortcuts** lets you change any of these, and also bind actions that have no key by default (Calibrate, Details, Show or hide, next and previous workspace, and theme switching). The **Keyboard first** preset binds Find similar and Add items to `Y` and `A` too; **Left hand**, **Right hand** and **Essentials** leave them unbound. Click a key, press the new combination, and the app reflects it everywhere. Each action can have up to two keys.
 
