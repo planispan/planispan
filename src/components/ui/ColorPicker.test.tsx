@@ -59,6 +59,9 @@ function laidOutSlider(name: string) {
 }
 
 function pointer(target: Element, type: string, clientX: number, clientY = 20) {
+  // A synthetic event has no active pointer, so a real `setPointerCapture` would throw.
+  target.setPointerCapture = () => undefined;
+  target.releasePointerCapture = () => undefined;
   act(() => {
     target.dispatchEvent(new MouseEvent(type, { clientX, clientY, bubbles: true }));
   });
