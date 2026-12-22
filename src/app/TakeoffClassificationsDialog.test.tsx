@@ -264,6 +264,22 @@ describe("TakeoffClassificationsDialog", () => {
     expect(props.onRenameValue).toHaveBeenCalledExactlyOnceWith("house", "living", "Dining");
   });
 
+  it.each([
+    ["Rename dimension", undefined],
+    ["Rename value", "Living"],
+  ])("cancels only the edit when Escape is pressed in %s", (label, row) => {
+    const props = createProps({ initialTab: "classifications" });
+    act(() => root.render(<TakeoffClassificationsDialog {...props} />));
+    clickAction("Rename", row);
+    const input = container.querySelector<HTMLInputElement>(`input[aria-label="${label}"]`)!;
+    const escape = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
+    act(() => input.dispatchEvent(escape));
+    // Unprevented, the browser would go on to cancel the whole native dialog.
+    expect(escape.defaultPrevented).toBe(true);
+    expect(props.onClose).not.toHaveBeenCalled();
+    expect(container.querySelector(`input[aria-label="${label}"]`)).toBeNull();
+  });
+
   it("routes archive and restore to the right IDs when the catalog changes", () => {
     const props = createProps({ initialTab: "classifications" });
     const render = (source: ClassificationCatalog) =>

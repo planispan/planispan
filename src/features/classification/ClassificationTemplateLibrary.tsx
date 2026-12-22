@@ -281,6 +281,7 @@ export function ClassificationTemplateLibrary({
                       }}
                       onKeyDown={(event) => {
                         if (event.key === "Escape") {
+                          event.preventDefault();
                           event.stopPropagation();
                           setRenaming(null);
                           setRenameError(null);
