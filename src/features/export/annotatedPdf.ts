@@ -17,6 +17,7 @@ import {
   resolveMeasurementStrokeStyle,
   strokeDashPattern,
 } from "../../utils/measurementStyle";
+import { downloadBlob } from "../../services/exportDownload";
 import { countItemName } from "../../utils/countItems";
 import { getMeasuringCalibration } from "../../utils/calibration";
 import { normalizeRotation } from "../../utils/coordinates";
@@ -592,7 +593,7 @@ export async function createAnnotatedPdf(
 export async function downloadAnnotatedPdf(
   session: CurrentSession,
   sourceDocument: PDFDocumentProxy,
-): Promise<void> {
+): Promise<boolean | void> {
   const bytes = await createAnnotatedPdf(session, sourceDocument);
   // Blob snapshots its input. Give it a view over the exact saved range instead of
   // allocating another full PDF first. Shared buffers still need an ordinary copy.
@@ -601,15 +602,5 @@ export async function downloadAnnotatedPdf(
       ? new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength)
       : new Uint8Array(bytes);
   const blob = new Blob([body], { type: "application/pdf" });
-  const url = URL.createObjectURL(blob);
-  const anchor = document.createElement("a");
-  anchor.href = url;
-  anchor.download = annotatedPdfFileName(session.pdf.name);
-  document.body.append(anchor);
-  try {
-    anchor.click();
-  } finally {
-    anchor.remove();
-    window.setTimeout(() => URL.revokeObjectURL(url), DOWNLOAD_URL_LIFETIME_MS);
-  }
+  return downloadBlob(blob, annotatedPdfFileName(session.pdf.name), DOWNLOAD_URL_LIFETIME_MS);
 }
