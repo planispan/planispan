@@ -148,3 +148,45 @@ describe("color conversions and contrast", () => {
     expect(contrastAgainstWhite("#258a88")).toBeGreaterThan(4);
   });
 });
+
+describe("color conversion", () => {
+  it.each([
+    ["#ff0000", [255, 0, 0], [0, 1, 1], [0, 100, 50]],
+    ["yellow", [255, 255, 0], [60, 1, 1], [60, 100, 50]],
+    ["green", [0, 255, 0], [120, 1, 1], [120, 100, 50]],
+    ["cyan", [0, 255, 255], [180, 1, 1], [180, 100, 50]],
+    ["blue", [0, 0, 255], [240, 1, 1], [240, 100, 50]],
+    ["magenta", [255, 0, 255], [300, 1, 1], [300, 100, 50]],
+    ["white", [255, 255, 255], [0, 0, 1], [0, 0, 100]],
+    ["black", [0, 0, 0], [0, 0, 0], [0, 0, 0]],
+    ["light red", [255, 153, 153], [0, 0.4, 1], [0, 100, 80]],
+  ])("converts %s to HSV and HSL and back", (_, [r, g, b], [h, s, v], [hh, hs, hl]) => {
+    const rgb = { r: r!, g: g!, b: b! };
+    expect(rgbToHsv(rgb)).toEqual({ h, s, v });
+    expect(rgbToHsl(rgb)).toEqual({ h: hh, s: hs, l: hl });
+    expect(hsvToRgb({ h: h!, s: s!, v: v! })).toEqual(rgb);
+    expect(hslToRgb({ h: hh!, s: hs!, l: hl! })).toEqual(rgb);
+  });
+
+  it("keeps grays without hue or saturation", () => {
+    const gray = { r: 128, g: 128, b: 128 };
+    expect(rgbToHsv(gray)).toEqual({ h: 0, s: 0, v: 128 / 255 });
+    expect(rgbToHsl(gray)).toEqual({ h: 0, s: 0, l: 50 });
+    expect(hsvToRgb({ h: 200, s: 0, v: 128 / 255 })).toEqual(gray);
+  });
+
+  it("wraps hues outside 0..360 and clamps the other channels", () => {
+    const blue = { r: 0, g: 0, b: 255 };
+    expect(hsvToRgb({ h: -120, s: 2, v: 9 })).toEqual(blue);
+    expect(hslToRgb({ h: 600, s: 300, l: 50 })).toEqual(blue);
+    expect(rgbToHex({ r: -20, g: 127.5, b: 999 })).toBe("#0080ff");
+    expect(rgbToHsv({ r: -20, g: 0, b: 999 })).toEqual({ h: 240, s: 1, v: 1 });
+  });
+
+  it.each(["", "#", "#12", "#1234", "#1234567", "##fff", "#ggg", "rgb(0,0,0)"])(
+    "rejects %j as a HEX color",
+    (input) => {
+      expect(normalizeHexColor(input)).toBeNull();
+    },
+  );
+});

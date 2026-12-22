@@ -9,6 +9,7 @@ import { scaleDisplayMetadata } from "../viewer/scaleDisplay";
 import { chooseSelectOption } from "../../components/ui/selectTestUtils";
 import { MeasurementDetails, type MeasurementDetailsProps } from "./MeasurementDetails";
 import { getSelectedCountItem, setSelectedCountItem } from "./countItemFocus";
+import { useMeasurementFillOpacityPreview } from "./measurementFocus";
 
 let root: Root | null = null;
 let container: HTMLDivElement | null = null;
@@ -108,6 +109,12 @@ function propertyValue(label: string) {
   const cells = container!.querySelectorAll("dl dt");
   return Array.from(cells).find((cell) => cell.textContent === label)?.nextElementSibling
     ?.textContent;
+}
+
+function key(target: Element, name: string) {
+  act(() => {
+    target.dispatchEvent(new KeyboardEvent("keydown", { key: name, bubbles: true }));
+  });
 }
 
 function openProperties(name = firstMeasurement.name) {
@@ -1095,6 +1102,207 @@ describe("MeasurementDetails", () => {
       expect(onRenameCountItems).toHaveBeenCalledWith(
         Array.from({ length: 12 }, (_, i) => `D-${i + 1}`),
       );
+    });
+  });
+
+  describe("Properties dialog", () => {
+    const slab: Measurement = {
+      ...firstMeasurement,
+      id: "slab",
+      name: "Slab",
+      type: "polygon",
+      classificationValueIds: [],
+      points: [
+        { x: 0, y: 0 },
+        { x: 30, y: 0 },
+        { x: 30, y: 40 },
+      ],
+    };
+    const dialog = () => container!.querySelector("dialog")!;
+    const opacity = () =>
+      container!.querySelector<HTMLInputElement>('input[aria-label="Fill opacity"]')!;
+    const button = (text: string) =>
+      Array.from(dialog().querySelectorAll("button")).find((el) => el.textContent === text);
+    const slide = (value: string) =>
+      act(() => {
+        const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+        setter.call(opacity(), value);
+        opacity().dispatchEvent(new Event("input", { bubbles: true }));
+      });
+
+    function OpacityPreview() {
+      return <output>{useMeasurementFillOpacityPreview("slab") ?? "none"}</output>;
+    }
+
+    it.each([
+      ["pointer release", () => new MouseEvent("pointerup", { bubbles: true })],
+      ["key release", () => new KeyboardEvent("keyup", { key: "ArrowRight", bubbles: true })],
+      ["blur", () => new FocusEvent("focusout", { bubbles: true })],
+    ])("previews fill opacity and commits it once on %s", (_, event) => {
+      const onChangeFillOpacity = vi.fn();
+      const props = createProps({ measurement: slab, onChangeFillOpacity });
+      act(() =>
+        root!.render(
+          <>
+            <MeasurementDetails {...props} />
+            <OpacityPreview />
+          </>,
+        ),
+      );
+      openProperties(slab.name);
+      const preview = () => container!.querySelector(":scope > output")!.textContent;
+
+      slide("70");
+      expect(preview()).toBe("0.7");
+      expect(dialog().textContent).toContain("70%");
+      expect(onChangeFillOpacity).not.toHaveBeenCalled();
+
+      act(() => void opacity().dispatchEvent(event()));
+      act(() => void opacity().dispatchEvent(event()));
+      expect(preview()).toBe("none");
+      expect(onChangeFillOpacity).toHaveBeenCalledExactlyOnceWith(0.7);
+    });
+
+    it("discards an unconfirmed fill opacity when Escape closes the dialog", () => {
+      const onChangeFillOpacity = vi.fn();
+      renderDetails(
+        createProps({
+          measurement: { ...slab, fillOpacity: 0.4 } as Measurement,
+          onChangeFillOpacity,
+        }),
+      );
+      openProperties(slab.name);
+      slide("90");
+
+      key(dialog(), "Escape");
+      expect(dialog().open).toBe(false);
+      openProperties(slab.name);
+
+      expect(opacity().value).toBe("40");
+      expect(onChangeFillOpacity).not.toHaveBeenCalled();
+    });
+
+    it("emits the newly picked stroke style", () => {
+      const onChangeStrokeStyle = vi.fn();
+      renderDetails(createProps({ onChangeStrokeStyle }));
+      openProperties();
+      chooseSelectOption(buttonByLabel("Stroke style"), "Dashed");
+      expect(onChangeStrokeStyle).toHaveBeenCalledExactlyOnceWith("dashed");
+    });
+
+    it("shows default style values as not resettable", () => {
+      renderDetails(
+        createProps({
+          measurement: slab,
+          onChangeColor: vi.fn(),
+          onChangeFillOpacity: vi.fn(),
+          onChangeStrokeStyle: vi.fn(),
+        }),
+      );
+      openProperties(slab.name);
+
+      expect(buttonByLabel("Color: Default")).not.toBeNull();
+      for (const name of ["color", "fill opacity", "stroke style"]) {
+        expect(buttonByLabel(`Reset ${name}`).getAttribute("aria-disabled")).toBe("true");
+      }
+    });
+
+    it("labels a color inherited from the classification as Auto", () => {
+      const [trade] = catalog.dimensions;
+      renderDetails(
+        createProps({
+          measurement: { ...slab, classificationValueIds: ["electrical"] } as Measurement,
+          catalog: {
+            dimensions: [{ ...trade!, values: [{ ...trade!.values[0]!, color: "#aa2233" }] }],
+          },
+          colorClassificationDimensionId: "trade",
+          onChangeColor: vi.fn(),
+        }),
+      );
+      openProperties(slab.name);
+      expect(buttonByLabel("Color: Auto (#aa2233)").textContent).toBe("Auto");
+    });
+
+    it.each([
+      ["Same type", "type"],
+      ["This page", "page"],
+      ["Same class", "classification"],
+    ])("applies %s with custom values and null for the defaults", (label, scope) => {
+      const onApplyStyleBulk = vi.fn();
+      renderDetails(
+        createProps({
+          measurement: {
+            ...slab,
+            classificationValueIds: ["electrical"],
+            color: "#2e9e4f",
+            strokeStyle: "dotted",
+          } as Measurement,
+          onChangeStrokeStyle: vi.fn(),
+          onApplyStyleBulk,
+        }),
+      );
+      openProperties(slab.name);
+      act(() => button(label)!.click());
+      expect(onApplyStyleBulk).toHaveBeenCalledExactlyOnceWith(scope, {
+        color: "#2e9e4f",
+        fillOpacity: null,
+        strokeStyle: "dotted",
+      });
+    });
+
+    it("leaves fill opacity out of an open shape's style and hides Same class without one", () => {
+      const onApplyStyleBulk = vi.fn();
+      renderDetails(
+        createProps({
+          measurement: secondMeasurement,
+          onChangeStrokeStyle: vi.fn(),
+          onApplyStyleBulk,
+        }),
+      );
+      openProperties(secondMeasurement.name);
+      expect(button("Same class")).toBeUndefined();
+      act(() => button("Same type")!.click());
+      expect(onApplyStyleBulk.mock.calls[0]![1]).toStrictEqual({ color: null, strokeStyle: null });
+    });
+
+    it("closes and deletes the measurement", () => {
+      const props = createProps();
+      renderDetails(props);
+      openProperties();
+      act(() => button("Delete")!.click());
+      expect(dialog().open).toBe(false);
+      expect(props.onDelete).toHaveBeenCalledOnce();
+    });
+
+    const stats = () =>
+      Object.fromEntries(
+        Array.from(dialog().querySelectorAll('section[aria-label="Geometry"] dt')).map((term) => [
+          term.textContent,
+          term.nextElementSibling!.textContent,
+        ]),
+      );
+
+    // The linked scale is 100 mm per page unit.
+    it.each<[Measurement["type"], Measurement["points"], Record<string, string>]>([
+      [
+        "line",
+        [
+          { x: 0, y: 0 },
+          { x: 30, y: 40 },
+        ],
+        { ΔX: "3.00 m", ΔY: "4.00 m", Angle: "53.1°" },
+      ],
+      [
+        "polyline",
+        slab.points,
+        { Segments: "2", Longest: "4.00 m", Shortest: "3.00 m", Average: "3.50 m" },
+      ],
+      ["polygon", slab.points, { Vertices: "3", "Bounding box": "3.00 m × 4.00 m" }],
+      ["rectangle", [...slab.points, { x: 0, y: 40 }], { "Width × Height": "3.00 m × 4.00 m" }],
+    ])("lists the geometry of a %s", (type, points, expected) => {
+      renderDetails(createProps({ measurement: { ...slab, type, points } as Measurement }));
+      openProperties(slab.name);
+      expect(stats()).toEqual(expected);
     });
   });
 
