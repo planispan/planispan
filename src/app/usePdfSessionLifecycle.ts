@@ -162,6 +162,8 @@ export function usePdfSessionLifecycle({
   // even if a different project opens while hashing its PDF or closing the writable.
   const fileLinkRef = useRef<DirectSaveLink>({ handle: null });
   const directSaveRef = useRef<Promise<void> | null>(null);
+  // Runs the pending autosave at once; the desktop close guard cannot wait for its timer.
+  const flushAutosaveRef = useRef<(() => void) | null>(null);
   function setLinkedFile(handle: PlatformProjectFileHandle | null) {
     fileLinkRef.current = { handle };
     setLinkedFileName(handle?.name ?? null);
@@ -584,6 +586,11 @@ export function usePdfSessionLifecycle({
         .finally(finishAutosave);
     };
     const timer = window.setTimeout(queueAutosave, getAppPreferences().autosaveDelayMs);
+    const flushAutosave = () => {
+      window.clearTimeout(timer);
+      queueAutosave();
+    };
+    flushAutosaveRef.current = flushAutosave;
     const handleBeforeUnload = () => {
       if (generation !== persistenceGenerationRef.current) return;
       window.clearTimeout(timer);
@@ -630,8 +637,7 @@ export function usePdfSessionLifecycle({
     };
     const handleVisibilityChange = () => {
       if (document.visibilityState !== "hidden") return;
-      window.clearTimeout(timer);
-      queueAutosave();
+      flushAutosave();
       void saveQueueRef.current.finally(() => undoHistoryWriterRef.current?.flushNow());
     };
     if (snapshot !== persistedSessionRef.current) {
@@ -640,6 +646,7 @@ export function usePdfSessionLifecycle({
     }
     document.addEventListener("visibilitychange", handleVisibilityChange);
     return () => {
+      flushAutosaveRef.current = null;
       window.clearTimeout(timer);
       removeBeforeUnload();
       document.removeEventListener("visibilitychange", handleVisibilityChange);
@@ -688,6 +695,35 @@ export function usePdfSessionLifecycle({
     };
     window.addEventListener("beforeunload", handleConfirmClose);
     return () => window.removeEventListener("beforeunload", handleConfirmClose);
+  }, []);
+
+  useEffect(() => {
+    if (!("__TAURI_INTERNALS__" in window)) return;
+    let disposed = false;
+    let uninstall: (() => void) | undefined;
+    void loadPlatformFile().then(({ installCloseGuard }) => {
+      if (disposed) return;
+      uninstall = installCloseGuard({
+        hasUnsavedChanges: () =>
+          shouldConfirmClose(true, currentSessionRef.current, persistedSessionRef.current) &&
+          currentSessionRef.current !== uneditedMemorySessionRef.current,
+        confirmsChanges: () => getAppPreferences().confirmBeforeClosing,
+        flushAutosave: () => flushAutosaveRef.current?.(),
+        pendingSaves: async () => {
+          const results = await Promise.allSettled([
+            activeProjectOperationQueueRef.current,
+            saveQueueRef.current,
+            directSaveRef.current,
+          ]);
+          await undoHistoryWriterRef.current?.flushNow();
+          return results;
+        },
+      });
+    });
+    return () => {
+      disposed = true;
+      uninstall?.();
+    };
   }, []);
 
   async function activatePdf(candidate: PendingPdf, requiresPendingConfirmation = false) {
