@@ -95,6 +95,11 @@ function type(input: HTMLInputElement, value: string) {
   });
 }
 
+/** jsdom never reports badInput, which a browser does with the value "" for unreadable text. */
+function setBadInput(input: HTMLInputElement, badInput: boolean) {
+  Object.defineProperty(input, "validity", { configurable: true, value: { badInput } });
+}
+
 function save() {
   act(() => buttonByText("Save").click());
 }
@@ -460,6 +465,51 @@ describe("ClassificationValueRatesDialog", () => {
 
       expect(selectByLabel("Applied to").textContent).toBe("Area");
       expect(selectByLabel("Unit").textContent).toBe("ft²");
+    });
+  });
+
+  describe("text a number field cannot read", () => {
+    const stored: ClassificationValueRates = {
+      ...rates({ source: "length", factorMm: 2700 }, { amount: 4, basis: "area", unit: "m²" }),
+      wastePercent: 10,
+      slopeFactor: 1.15,
+    };
+
+    it.each([
+      ["Unit price", "Unit price must be a number, zero or more."],
+      ["Waste (%)", "Waste must be a number, zero or more."],
+      ["Slope factor", "Slope factor must be 1 or more."],
+    ])("keeps the stored %s and shows an error", (label, message) => {
+      const props = renderDialog({ rates: stored });
+      const input = inputByLabel(label)!;
+      type(input, "");
+      setBadInput(input, true);
+      save();
+
+      expect(errorTexts()).toEqual([message]);
+      expect(input.getAttribute("aria-invalid")).toBe("true");
+      expect(props.onSave).not.toHaveBeenCalled();
+      expect(props.onClose).not.toHaveBeenCalled();
+    });
+
+    it("rejects it in a field that was empty, where no change event fires", () => {
+      const props = renderDialog();
+      setBadInput(priceInput(), true);
+      save();
+
+      expect(errorText()).toBe("Unit price must be a number, zero or more.");
+      expect(props.onSave).not.toHaveBeenCalled();
+    });
+
+    it("still removes the values once the fields are really empty", () => {
+      const props = renderDialog({ rates: stored });
+      for (const label of ["Unit price", "Waste (%)", "Slope factor"]) {
+        type(inputByLabel(label)!, "");
+        setBadInput(inputByLabel(label)!, false);
+      }
+      save();
+
+      expect(props.onSave).toHaveBeenCalledWith(stored.derivation, null, null);
     });
   });
 
