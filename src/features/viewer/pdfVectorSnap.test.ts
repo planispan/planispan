@@ -1,6 +1,6 @@
-import { PDFDocument, PDFName } from "pdf-lib";
+import { PDFDocument, PDFName, PDFString } from "pdf-lib";
 import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
-import type { PDFPageProxy } from "pdfjs-dist";
+import type { PDFDocumentProxy, PDFPageProxy } from "pdfjs-dist";
 import { describe, expect, it, vi } from "vitest";
 import type { LogicalPageBounds } from "../../types/domain";
 import {
@@ -258,5 +258,117 @@ describe("form XObjects and annotations", () => {
     } finally {
       await task.destroy();
     }
+  });
+});
+
+describe("loadPageVectorSnapTargets", () => {
+  const bounds: LogicalPageBounds = { width: 600, height: 600, rotation: 0 };
+  const transform = [1, 0, 0, -1, 0, 600];
+  const line = (y: number) => [20, [new Float32Array([0, 10, y, 1, 90, y])], null];
+  const segments = async (page: PDFPageProxy, pdfDocument?: PDFDocumentProxy) =>
+    (await loadPageVectorSnapTargets(page, bounds, pdfDocument)).flatMap((target) =>
+      target.kind === "segment"
+        ? [[target.start.x, target.start.y, target.end.x, target.end.y]]
+        : [],
+    );
+  const fakePage = (ops: [number, unknown][]) =>
+    ({
+      getOperatorList: async () => ({
+        fnArray: ops.map(([fn]) => fn),
+        argsArray: ops.map(([, args]) => args),
+      }),
+      getViewport: () => ({ transform }),
+    }) as unknown as PDFPageProxy;
+  const fakeDocument = (getOptionalContentConfig: () => Promise<unknown>) =>
+    ({ getOptionalContentConfig }) as unknown as PDFDocumentProxy;
+
+  it("skips layers that PDF.js hides in a generated PDF", async () => {
+    const source = await PDFDocument.create();
+    const sheet = source.addPage([600, 600]);
+    const { context } = source;
+    const layer = (name: string) =>
+      context.register(context.obj({ Type: "OCG", Name: PDFString.of(name) }));
+    const on = layer("on");
+    const off = layer("off");
+    source.catalog.set(
+      PDFName.of("OCProperties"),
+      context.obj({ OCGs: [on, off], D: { OFF: [off] } }),
+    );
+    sheet.node
+      .normalizedEntries()
+      .Resources.set(PDFName.of("Properties"), context.obj({ On: on, Off: off }));
+    const form = context.register(
+      context.stream("10 40 m 90 40 l S", {
+        Type: "XObject",
+        Subtype: "Form",
+        BBox: [0, 0, 600, 600],
+        OC: off,
+      }),
+    );
+    sheet.node.setXObject(PDFName.of("Fm"), form);
+    sheet.node.addContentStream(
+      context.register(
+        context.stream(
+          [
+            "/OC /On BDC 10 10 m 90 10 l S EMC",
+            "/OC /Off BDC /Tag BMC 10 20 m 90 20 l S EMC 10 30 m 90 30 l S EMC",
+            "/Fm Do",
+            "10 50 m 90 50 l S",
+          ].join("\n"),
+        ),
+      ),
+    );
+    const task = getDocument({ data: await source.save() });
+    try {
+      const pdfDocument = (await task.promise) as unknown as PDFDocumentProxy;
+      const page = await pdfDocument.getPage(1);
+      expect(await segments(page, pdfDocument)).toEqual([
+        [10, 590, 90, 590],
+        [10, 550, 90, 550],
+      ]);
+    } finally {
+      await task.destroy();
+    }
+  });
+
+  it("keeps graphics state operators from hidden content, like the canvas", async () => {
+    const page = fakePage([
+      [70, ["OC", { type: "OCG", id: "off" }]],
+      [10, null],
+      [12, [1, 0, 0, 1, 0, 100]],
+      [91, line(10)],
+      [71, null],
+      [91, line(20)],
+      [11, null],
+    ]);
+    const config = async () => ({ isVisible: () => false });
+    expect(await segments(page, fakeDocument(config))).toEqual([[10, 480, 90, 480]]);
+  });
+
+  it("treats everything as visible when the layer configuration fails", async () => {
+    const page = fakePage([
+      [70, ["OC", { type: "OCG", id: "off" }]],
+      [91, line(10)],
+      [71, null],
+    ]);
+    const failing = fakeDocument(() => Promise.reject(new Error("no config")));
+    expect(await segments(page, failing)).toEqual([[10, 590, 90, 590]]);
+  });
+
+  it("does not load the layer configuration for a page without layers", async () => {
+    const getConfig = vi.fn();
+    await segments(fakePage([[91, line(10)]]), fakeDocument(getConfig));
+    expect(getConfig).not.toHaveBeenCalled();
+  });
+
+  it("extracts again after a failed extraction", async () => {
+    const page = fakePage([[91, line(10)]]);
+    const getOperatorList = vi
+      .spyOn(page, "getOperatorList")
+      .mockRejectedValueOnce(new Error("transient"));
+    expect(await segments(page)).toEqual([]);
+    expect(await segments(page)).toEqual([[10, 590, 90, 590]]);
+    expect(await segments(page)).toEqual([[10, 590, 90, 590]]);
+    expect(getOperatorList).toHaveBeenCalledTimes(2);
   });
 });
