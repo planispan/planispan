@@ -306,6 +306,30 @@ describe("SymbolCountOverlay error recovery", () => {
     expect(getSymbolCount().active).toBe(false);
   });
 
+  it("leaves Escape to a text field and to IME composition", () => {
+    mount();
+    const field = document.createElement("input");
+    document.body.append(field);
+    const received = vi.fn();
+    field.addEventListener("keydown", received);
+    const press = (target: EventTarget, init: KeyboardEventInit = {}) =>
+      act(() => {
+        target.dispatchEvent(
+          new KeyboardEvent("keydown", { key: "Escape", bubbles: true, ...init }),
+        );
+      });
+
+    press(field);
+    expect(received).toHaveBeenCalledOnce();
+    press(window, { isComposing: true });
+    expect(getSymbolCount().active).toBe(true);
+
+    field.type = "checkbox";
+    press(field);
+    expect(getSymbolCount().active).toBe(false);
+    field.remove();
+  });
+
   it("clips a box dragged partly off the page to the page bounds before searching", async () => {
     mocks.renderPageGray.mockResolvedValue({
       data: new Uint8Array(160_000),

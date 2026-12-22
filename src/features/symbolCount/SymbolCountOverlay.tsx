@@ -3,6 +3,7 @@ import { useSessionState } from "../../app/sessionState";
 import { useWorkspaceState } from "../../app/workspaceState";
 import type { PageState, Point, ViewTransform } from "../../types/domain";
 import { screenToPage, pageToScreen } from "../../utils/coordinates";
+import { shouldIgnoreMeasurementClipboardShortcutTarget } from "../../utils/keyboard";
 import { isBlockingOverlayOpen } from "../../utils/shortcuts/dispatcher";
 import { CANVAS_VISUAL_METRICS, useCanvasVisualRoles } from "../viewer/canvasVisualRoles";
 import type { LoadedPageData } from "../viewer/pdfViewerRaster";
@@ -105,7 +106,9 @@ export function SymbolCountOverlay({
   useEffect(() => {
     symbolCountSession.setCommitHandler((points) => live.current.onAddPoints(points));
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== "Escape" || isBlockingOverlayOpen()) return;
+      if (event.key !== "Escape" || event.isComposing || isBlockingOverlayOpen()) return;
+      // A text field keeps its own Escape.
+      if (shouldIgnoreMeasurementClipboardShortcutTarget(event.target)) return;
       if (event.target instanceof Element && event.target.closest('[role="menu"]')) return;
       event.preventDefault();
       event.stopPropagation();
