@@ -2,6 +2,7 @@ import { useEffect, useMemo } from "react";
 import { ToolbarComposite } from "../../app/ToolbarComposite";
 import toolbarStyles from "../../app/ContextToolbar.module.css";
 import { Button, Select } from "../../components/ui";
+import { shouldIgnoreMeasurementClipboardShortcutTarget } from "../../utils/keyboard";
 import { isBlockingOverlayOpen } from "../../utils/shortcuts/dispatcher";
 import { PlanCompareOverlay } from "./PlanCompareOverlay";
 import {
@@ -51,7 +52,9 @@ export function PlanCompareBar({ session = planCompareSession }: PlanCompareBarP
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== "Escape" || isBlockingOverlayOpen()) return;
+      if (event.key !== "Escape" || event.isComposing || isBlockingOverlayOpen()) return;
+      // A text field keeps its own Escape.
+      if (shouldIgnoreMeasurementClipboardShortcutTarget(event.target)) return;
       if (event.target instanceof Element && event.target.closest('[role="menu"]')) return;
       event.preventDefault();
       event.stopPropagation();

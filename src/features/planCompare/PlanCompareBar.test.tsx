@@ -170,6 +170,44 @@ describe("PlanCompareBar", () => {
     expect(getPlanCompare().active).toBe(false);
   });
 
+  it("leaves Escape to text fields and IME composition, not to range or checkbox", async () => {
+    await showResult();
+    const press = (type: string | null, init: KeyboardEventInit = {}) => {
+      const target = document.createElement(type ? "input" : "textarea");
+      if (type) target.setAttribute("type", type);
+      document.body.append(target);
+      const event = new KeyboardEvent("keydown", {
+        key: "Escape",
+        bubbles: true,
+        cancelable: true,
+        ...init,
+      });
+      const received = vi.fn();
+      target.addEventListener("keydown", received);
+      act(() => void target.dispatchEvent(event));
+      target.remove();
+      return { event, received };
+    };
+
+    for (const { event, received } of [
+      press("text"),
+      press(null),
+      press("range", { isComposing: true }),
+    ]) {
+      expect(received).toHaveBeenCalledOnce();
+      expect(event.defaultPrevented).toBe(false);
+      expect(getPlanCompare().active).toBe(true);
+    }
+
+    for (const type of ["range", "checkbox"]) {
+      act(() => button("Align").click());
+      press(type);
+      expect(session.getState().align).toBe("off");
+    }
+    press("range");
+    expect(getPlanCompare().active).toBe(false);
+  });
+
   it("Close ends the comparison and releases the other PDF", async () => {
     await showResult();
     act(() => button("Close").click());
