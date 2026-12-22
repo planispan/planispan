@@ -193,6 +193,18 @@ afterEach(() => {
 });
 
 describe("SymbolCountOverlay error recovery", () => {
+  it("does not search the previous page while the current one is still rendering", async () => {
+    mocks.renderPageGray.mockResolvedValue({
+      data: new Uint8Array(40_000),
+      width: 200,
+      height: 200,
+    });
+    mount({ page: { ...pageState, pageNumber: 2 } });
+    await dragBox(20, 20, 60, 60);
+    expect(mocks.renderPageGray).not.toHaveBeenCalled();
+    expect(overlayPhase()).toBe("pick");
+  });
+
   it("keeps the error message after a page render failure and accepts a new box to retry", async () => {
     mocks.renderPageGray
       .mockRejectedValueOnce(new Error("render failed"))

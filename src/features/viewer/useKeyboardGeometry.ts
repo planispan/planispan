@@ -1,5 +1,6 @@
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type {
+  AreaCutout,
   DrawingDraft,
   LogicalPageBounds,
   PageState,
@@ -9,7 +10,11 @@ import type {
 } from "../../types/domain";
 import { keyboardStepScale } from "../../utils/appPreferences";
 import { clampPointToPage, pageToScreen, screenToPage } from "../../utils/coordinates";
-import { hasValidMeasurementPoints, isMeasurementType } from "../../utils/geometry";
+import {
+  hasValidMeasurementPoints,
+  isAreaMeasurement,
+  isMeasurementType,
+} from "../../utils/geometry";
 import { measurementEditTargetCount } from "../../utils/quickShapesCore";
 import {
   keyboardEditPreview,
@@ -60,7 +65,9 @@ export interface KeyboardGeometryOptions {
   revealPoint?: (point: Point) => ViewTransform;
   select: (id: string, additive?: boolean) => void;
   cancelPointerEdit: () => void;
-  commit: (commands: { pageNumber: number; id: string; points: Point[] }[]) => boolean;
+  commit: (
+    commands: { pageNumber: number; id: string; points: Point[]; cutouts?: AreaCutout[] }[],
+  ) => boolean;
   reportError: (message: string) => void;
 }
 
@@ -388,7 +395,16 @@ export function useKeyboardGeometry(options: KeyboardGeometryOptions) {
       );
       if (
         !changed ||
-        options.commit(next.map(({ id, points }) => ({ pageNumber: page.pageNumber, id, points })))
+        options.commit(
+          next.map((measurement) => ({
+            pageNumber: page.pageNumber,
+            id: measurement.id,
+            points: measurement.points,
+            ...(isAreaMeasurement(measurement) && measurement.cutouts?.length
+              ? { cutouts: measurement.cutouts }
+              : {}),
+          })),
+        )
       ) {
         cancel();
         setAnnouncement(changed ? "Edit saved." : "Geometry unchanged.");

@@ -312,6 +312,38 @@ describe("keyboard geometry interaction", () => {
     expect(options.commit).not.toHaveBeenCalled();
   });
 
+  it("saves the moved cutouts of an area", () => {
+    const area = {
+      ...line,
+      id: "area",
+      type: "polygon",
+      points: [
+        { x: 10, y: 10 },
+        { x: 50, y: 10 },
+        { x: 50, y: 50 },
+        { x: 10, y: 50 },
+      ],
+      cutouts: [
+        {
+          type: "polygon",
+          points: [
+            { x: 20, y: 20 },
+            { x: 30, y: 20 },
+            { x: 30, y: 30 },
+          ],
+        },
+      ],
+    } as PageState["measurements"][number];
+    render({ page: { ...options.page, measurements: [area] }, selectedIds: ["area"] });
+    press("e");
+    press("ArrowRight");
+    press("Enter");
+    const [command] = vi.mocked(options.commit).mock.calls[0]![0];
+    const moved = command!.points[0]!.x - 10;
+    expect(moved).toBeGreaterThan(0);
+    expect(command!.cutouts![0]!.points[0]).toEqual({ x: 20 + moved, y: 20 });
+  });
+
   it("previews a rigid group and saves its members in one atomic command", () => {
     render({
       page: {

@@ -175,6 +175,11 @@ function sameLabelRect(
   );
 }
 
+/** Right of the marker, flipped to its left when the label would leave the page. */
+function countItemLabelDx(x: number, gap: number, width: number, pageWidth: number): number {
+  return x + gap + width > pageWidth ? -(gap + width) : gap;
+}
+
 /**
  * The label plan is rebuilt on every page edit; equal placements must not re-render the shape.
  * Editing permissions and the view transform only reach handles and gestures of selected shapes
@@ -393,7 +398,8 @@ export const MeasurementShape = memo(function MeasurementShape({
       text: string;
       x: number;
       y: number;
-      dx: number;
+      gap: number;
+      width: number;
       dy: number;
     }[] = [];
     visibleMeasurement.points.forEach((point, index) => {
@@ -402,10 +408,9 @@ export const MeasurementShape = memo(function MeasurementShape({
       const gap = (focused ? ringGap : markerGap) / zoom;
       const text = countItemLabel(visibleMeasurement, index);
       const { width, height } = measureLabelText(text, labelFontSize, zoom);
-      // Right of the marker, flipped to its left when the label would leave the page.
-      const dx = point.x + gap + width > bounds.width ? -(gap + width) : gap;
+      const dx = countItemLabelDx(point.x, gap, width, bounds.width);
       const dy = -height / 2;
-      labels.push({ index, text, x: point.x + dx, y: point.y + dy, dx, dy });
+      labels.push({ index, text, x: point.x + dx, y: point.y + dy, gap, width, dy });
     });
     return labels;
   }, [bounds.width, focusedItemIndex, labelFontSize, showLabel, visibleMeasurement, zoom]);
@@ -612,6 +617,19 @@ export const MeasurementShape = memo(function MeasurementShape({
     preview.layer.destroy();
   }, []);
 
+  function positionItemLabels(labels: KonvaLabelNode[], points: Point[], origin: Point) {
+    labels.forEach((label) => {
+      const point = points[label.getAttr("countItemIndex") as number];
+      if (!point) return;
+      const gap = label.getAttr("labelGap") as number;
+      const width = label.getAttr("labelWidth") as number;
+      label.position({
+        x: point.x + countItemLabelDx(point.x, gap, width, bounds.width) - origin.x,
+        y: point.y + (label.getAttr("labelDy") as number) - origin.y,
+      });
+    });
+  }
+
   function renderDragPreview(points: Point[]) {
     const preview = dragPreviewRef.current;
     if (!preview) {
@@ -626,15 +644,7 @@ export const MeasurementShape = memo(function MeasurementShape({
       if (point) ring.position(point);
     });
     points.forEach((point, index) => preview.handles[index]?.position(point));
-    preview.itemLabels.forEach((label) => {
-      const point = points[label.getAttr("countItemIndex") as number];
-      if (point) {
-        label.position({
-          x: point.x + (label.getAttr("labelDx") as number),
-          y: point.y + (label.getAttr("labelDy") as number),
-        });
-      }
-    });
+    positionItemLabels(preview.itemLabels, points, { x: 0, y: 0 });
     preview.sideHandles.forEach((handle) => {
       const point = measurementEditTargetPoint(
         measurement.type,
@@ -694,6 +704,7 @@ export const MeasurementShape = memo(function MeasurementShape({
       return;
     }
     preview.group.position(result.delta);
+    positionItemLabels(preview.itemLabels, result.points, result.delta);
     if (preview.label && preview.text) {
       const dimensions =
         preview.labelDimensions ??
@@ -1392,7 +1403,15 @@ export const MeasurementShape = memo(function MeasurementShape({
     );
     onVertexDragCancellationChange(measurement.id, drag.owner, null);
     setVertexDragOwned(false);
-    finalDragPointsRef.current = result.outcome === "accepted" ? result.points : null;
+    const unchanged = result.points?.every(
+      (point, i) => point.x === drag.sourcePoints[i]?.x && point.y === drag.sourcePoints[i]?.y,
+    );
+    if (unchanged) {
+      // The reducer publishes no new points for this, so nothing else would drop the local frame.
+      dragPointsRef.current = null;
+      setDragPoints(null);
+    }
+    finalDragPointsRef.current = result.outcome === "accepted" && !unchanged ? result.points : null;
   }
 
   const outlineAttrs =
@@ -1616,6 +1635,9 @@ export const MeasurementShape = memo(function MeasurementShape({
             fill={visualRoles.handleFill}
             stroke={selectionAccent}
             strokeWidth={CANVAS_VISUAL_METRICS.handleStrokeScreenPx / zoom}
+            dash={
+              measurement.type === "count" ? strokeDash?.map((value) => value / zoom) : undefined
+            }
             hitStrokeWidth={
               circularHandleHitStrokeWidthScreenPx(
                 interactionTargetScreenPx,
@@ -1658,7 +1680,8 @@ export const MeasurementShape = memo(function MeasurementShape({
           key={`item-label-${item.index}`}
           name="count-item-label"
           countItemIndex={item.index}
-          labelDx={item.dx}
+          labelGap={item.gap}
+          labelWidth={item.width}
           labelDy={item.dy}
           x={item.x}
           y={item.y}
