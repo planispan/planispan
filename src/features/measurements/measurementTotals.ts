@@ -108,6 +108,11 @@ interface RateIndex {
   positions: ReadonlyMap<string, number>;
 }
 
+// Session validation guarantees one rates entry per value ID.
+function createRateIndex(rates: readonly ClassificationValueRates[]): RateIndex {
+  return { rates, positions: new Map(rates.map(({ valueId }, index) => [valueId, index])) };
+}
+
 /**
  * Accumulate only the rates present in this group. A breakdown can contain thousands
  * of groups with one rate each. Scanning the whole catalog per group is quadratic.
@@ -348,11 +353,7 @@ export function prepareMeasurementTotals({
   measureClouds = false,
   rates = [],
 }: MeasurementTotalsOptions) {
-  // Session validation guarantees one rates entry per value ID.
-  const rateIndex: RateIndex = {
-    rates,
-    positions: new Map(rates.map(({ valueId }, index) => [valueId, index])),
-  };
+  const rateIndex = createRateIndex(rates);
   const orderedPages = Object.values(pages).sort(
     (left, right) => left.pageNumber - right.pageNumber,
   );
@@ -391,6 +392,8 @@ export function prepareMeasurementTotals({
       archived?: boolean;
       measurements: LocatedMeasurement[];
     }> = [];
+    // Page, type and project totals add every dimension; a classification breakdown only its own.
+    let groupRateIndex = rateIndex;
 
     if (grouping === "page") {
       for (const page of orderedPages) {
@@ -420,6 +423,12 @@ export function prepareMeasurementTotals({
         catalog,
         classificationDimensionId,
       );
+      const valueIds = new Set(
+        catalog.dimensions
+          .find((dimension) => dimension.id === classificationDimensionId)
+          ?.values.map((value) => value.id),
+      );
+      groupRateIndex = createRateIndex(rates.filter(({ valueId }) => valueIds.has(valueId)));
       const locationsById = new Map(allMeasurements.map((entry) => [entry.measurement.id, entry]));
       for (const group of grouped) {
         groupInputs.push({
@@ -446,7 +455,7 @@ export function prepareMeasurementTotals({
         input.label,
         input.measurements,
         calculationsByMeasurement,
-        rateIndex,
+        groupRateIndex,
         input.archived,
       ),
     );
