@@ -4,7 +4,9 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ClassificationCatalog, Measurement, PageState } from "../../types/domain";
+import { resetAppPreferences, setAppPreference } from "../../utils/appPreferences";
 import { scaleDisplayMetadata } from "../viewer/scaleDisplay";
+import { chooseSelectOption } from "../../components/ui/selectTestUtils";
 import { MeasurementDetails, type MeasurementDetailsProps } from "./MeasurementDetails";
 import { getSelectedCountItem, setSelectedCountItem } from "./countItemFocus";
 
@@ -872,6 +874,40 @@ describe("MeasurementDetails", () => {
     });
   });
 
+  describe("color and stroke edits", () => {
+    it("does not call the action when the current stroke style is picked again", () => {
+      const onChangeStrokeStyle = vi.fn();
+      renderDetails(createProps({ onChangeStrokeStyle }));
+      openProperties();
+
+      chooseSelectOption(buttonByLabel("Stroke style"), "Solid");
+
+      expect(onChangeStrokeStyle).not.toHaveBeenCalled();
+    });
+
+    it("drops an unconfirmed color when the measurement changes", () => {
+      const first = createProps({ onChangeColor: vi.fn() });
+      const next = createProps({ measurement: secondMeasurement, onChangeColor: vi.fn() });
+      renderDetails(first);
+      openProperties();
+      act(() => document.querySelector<HTMLButtonElement>('[aria-label^="Color: "]')!.click());
+      const hex = document.querySelector<HTMLInputElement>('input[aria-label="Hex color"]')!;
+      act(() => {
+        hex.focus();
+        const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+        setter.call(hex, "#112233");
+        hex.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+
+      renderDetails(next);
+      act(() => void document.body.dispatchEvent(new Event("pointerdown", { bubbles: true })));
+
+      expect(document.querySelector('input[aria-label="Hex color"]')).toBeNull();
+      expect(first.onChangeColor).not.toHaveBeenCalled();
+      expect(next.onChangeColor).not.toHaveBeenCalled();
+    });
+  });
+
   describe("Derived & cost and count batch tools", () => {
     it("shows individual Derived & cost breakdown when assigned value has rates", () => {
       renderDetails(
@@ -890,6 +926,51 @@ describe("MeasurementDetails", () => {
       expect(container!.textContent).toContain("Derived & cost");
       expect(container!.textContent).toContain("Derived area:");
       expect(container!.textContent).toContain("Est. cost:");
+    });
+
+    it.each([
+      ["a sub-cent unit price", "EUR", 0.004, "0.004 EUR/mm", "4.00 EUR"],
+      ["three-decimal currencies", "KWD", 1.234, "1.234 KWD/mm", "1234.000 KWD"],
+      ["currencies without decimals", "JPY", 100.5, "100.5 JPY/mm", "100500 JPY"],
+      ["no currency", null, 0.004, "0.004/mm", "4.00"],
+    ])("formats money like the takeoff for %s", (_, currency, amount, price, cost) => {
+      renderDetails(
+        createProps({
+          rates: [
+            {
+              valueId: "electrical",
+              derivation: null,
+              price: { amount, basis: "length", unit: "mm" },
+            },
+          ],
+          currency,
+        }),
+      );
+      expect(container!.textContent).toContain(price);
+      expect(container!.textContent).toContain(`Est. cost: ${cost}`);
+    });
+
+    it("formats money with the configured separators", () => {
+      setAppPreference("thousandsSeparator", "point");
+      setAppPreference("decimalSeparator", "comma");
+      try {
+        renderDetails(
+          createProps({
+            rates: [
+              {
+                valueId: "electrical",
+                derivation: null,
+                price: { amount: 1234.5, basis: "length", unit: "mm" },
+              },
+            ],
+            currency: "EUR",
+          }),
+        );
+        expect(container!.textContent).toContain("1.234,50 EUR/mm");
+        expect(container!.textContent).toContain("Est. cost: 1.234.500,00 EUR");
+      } finally {
+        resetAppPreferences();
+      }
     });
 
     it("supports inline search when a count has more than 10 items and batch rename", () => {
@@ -997,5 +1078,46 @@ describe("MeasurementDetails", () => {
       expect(summary()?.textContent).toMatch(/m²/);
       expect(scaleCell()?.querySelector("dd")?.textContent).toContain("Original scale");
     });
+  });
+
+  it("opens a measurement that needs repair so its enclosing cutout can be removed", () => {
+    const corners = (min: number, max: number) => [
+      { x: min, y: min },
+      { x: max, y: min },
+      { x: max, y: max },
+      { x: min, y: max },
+    ];
+    const enclosed: Measurement = {
+      ...firstMeasurement,
+      id: "slab",
+      type: "polygon",
+      name: "Slab",
+      points: corners(35, 65),
+      cutouts: [{ type: "ellipse", points: corners(0, 100) }],
+    };
+    const onRemovePolygonCutout = vi.fn();
+    renderDetails(
+      createProps({
+        measurement: enclosed,
+        rates: [
+          {
+            valueId: "electrical",
+            derivation: null,
+            price: { basis: "perimeter", amount: 5, unit: "m" },
+          },
+        ],
+        onRemovePolygonCutout,
+      }),
+    );
+
+    const summary = container!.querySelector('[aria-label="Measurement summary"]')!;
+    expect(summary.textContent).toContain("Repair required");
+    expect(summary.textContent).not.toContain("m²");
+    act(() => buttonByLabel("Remove cutout 1").click());
+    expect(onRemovePolygonCutout).toHaveBeenCalledExactlyOnceWith(0);
+
+    openProperties("Slab");
+    expect(document.querySelector("dialog[open]")?.textContent).toContain("Vertices");
+    expect(document.querySelector("dialog[open]")?.textContent).not.toContain("Est. cost");
   });
 });

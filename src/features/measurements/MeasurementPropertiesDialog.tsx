@@ -18,12 +18,8 @@ import type {
   PageCalibration,
   PageState,
 } from "../../types/domain";
-import {
-  formatAreaValue,
-  formatDisplayNumber,
-  formatLinearValue,
-  formatVolumeValue,
-} from "../../utils/format";
+import { formatAreaValue, formatLinearValue, formatVolumeValue } from "../../utils/format";
+import { formatCost, formatUnitPrice } from "../../utils/currencies";
 import {
   formatFillOpacityPercent,
   MEASUREMENT_STROKE_STYLES,
@@ -79,19 +75,6 @@ export interface MeasurementPropertiesDialogProps {
   ) => void;
   onResetLabelPosition?: () => void;
   onDelete: () => void;
-}
-
-function formatMoney(amount: number, currency: string | null | undefined): string {
-  if (!currency) return formatDisplayNumber(amount, 2);
-  try {
-    return new Intl.NumberFormat(undefined, {
-      style: "currency",
-      currency,
-      maximumFractionDigits: 2,
-    }).format(amount);
-  } catch {
-    return `${formatDisplayNumber(amount, 2)} ${currency}`;
-  }
 }
 
 export function MeasurementPropertiesDialog({
@@ -431,7 +414,9 @@ export function MeasurementPropertiesDialog({
                         value: style,
                         label: strokeStyleLabel(style),
                       }))}
-                      onChange={(nextStyle) => onChangeStrokeStyle(nextStyle)}
+                      onChange={(nextStyle) => {
+                        if (nextStyle !== resolvedStrokeStyle) onChangeStrokeStyle(nextStyle);
+                      }}
                     />
                     <span className={styles.resetAction}>
                       <IconButton
@@ -587,7 +572,7 @@ export function MeasurementPropertiesDialog({
                     </span>
                     {entry.priceAmount !== null && entry.priceUnit && (
                       <span className={styles.derivedMeta}>
-                        {formatMoney(entry.priceAmount, currency)}/{entry.priceUnit}
+                        {formatUnitPrice(entry.priceAmount, currency ?? null)}/{entry.priceUnit}
                       </span>
                     )}
                   </div>
@@ -629,7 +614,7 @@ export function MeasurementPropertiesDialog({
                       </span>
                     )}
                     {entry.estimatedCost !== null && (
-                      <span>Est. cost: {formatMoney(entry.estimatedCost, currency)}</span>
+                      <span>Est. cost: {formatCost(entry.estimatedCost, currency ?? null)}</span>
                     )}
                   </div>
                 </div>

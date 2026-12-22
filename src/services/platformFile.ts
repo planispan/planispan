@@ -161,6 +161,96 @@ export async function prepareProjectWrite(
   };
 }
 
+/** Desktop only: asks where to save an export and writes it there. False means cancelled. */
+export async function saveExportFile(blob: Blob, suggestedName: string): Promise<boolean> {
+  const tauri = tauriInternals();
+  if (!tauri) throw new Error("Native export is only available in the desktop app.");
+  try {
+    const picked = await tauri.invoke<TauriPickedFile | null>("pick_export_path", {
+      suggestedName,
+    });
+    if (!picked) return false;
+    // The handle is used once and dropped: an export never becomes the linked project file.
+    await writeProject(createTauriFileHandle(tauri, picked), blob);
+    return true;
+  } catch (error) {
+    // Rust commands reject with plain strings; the export error UI reads Error messages.
+    throw error instanceof Error ? error : new Error(String(error));
+  }
+}
+
+/** Stays below the native timeout, so a slow save ends in the frontend's own answer. */
+const CLOSE_SAVE_TIMEOUT_MS = 5_000;
+const CLOSE_SAVE_ROUNDS = 5;
+/** Lets React commit what the exit handlers changed, such as an unflushed note. */
+const CLOSE_RENDER_DELAY_MS = 50;
+
+export interface CloseGuardProbe {
+  hasUnsavedChanges(): boolean;
+  confirmsChanges(): boolean;
+  /** Saves a change the autosave timer is still holding. */
+  flushAutosave(): void;
+  /** Resolves once the saves in progress end; rejected entries are failed saves. */
+  pendingSaves(): Promise<PromiseSettledResult<unknown>[]>;
+}
+
+async function needsCloseConfirmation(probe: CloseGuardProbe): Promise<boolean> {
+  let changed = probe.hasUnsavedChanges();
+  let failed = false;
+  let expired = false;
+  let timer: number | undefined;
+  const deadline = new Promise<null>((resolve) => {
+    timer = window.setTimeout(() => resolve(null), CLOSE_SAVE_TIMEOUT_MS);
+  });
+  for (let round = 0; round < CLOSE_SAVE_ROUNDS; round += 1) {
+    // The webview never fires this for a native close: it runs the exit save and note flush.
+    window.dispatchEvent(new Event("beforeunload", { cancelable: true }));
+    await new Promise((resolve) => window.setTimeout(resolve, CLOSE_RENDER_DELAY_MS));
+    changed ||= probe.hasUnsavedChanges();
+    probe.flushAutosave();
+    const results = await Promise.race([probe.pendingSaves(), deadline]);
+    if (!results) {
+      expired = true;
+      break;
+    }
+    failed ||= results.some((result) => result.status === "rejected");
+    if (!probe.hasUnsavedChanges()) break;
+  }
+  window.clearTimeout(timer);
+  return expired || failed || probe.hasUnsavedChanges() || (changed && probe.confirmsChanges());
+}
+
+/** Desktop only: saves pending work when the native window is asked to close. */
+export function installCloseGuard(probe: CloseGuardProbe): () => void {
+  const tauri = tauriInternals();
+  if (!tauri) return () => undefined;
+  let latest = 0;
+  const handleCloseRequest = () => {
+    const request = ++latest;
+    void needsCloseConfirmation(probe)
+      .catch((error) => {
+        console.error("Could not save before closing.", error);
+        return true;
+      })
+      .then(async (needsConfirmation) => {
+        // Only the newest request may answer: the native side has dropped older ones.
+        if (request !== latest) return;
+        await tauri.invoke<void>("finish_close", { needsConfirmation });
+      })
+      .catch((error) => {
+        console.error("Could not answer the close request.", error);
+      });
+  };
+  window.addEventListener("planispan:close-request", handleCloseRequest);
+  void tauri.invoke<void>("set_close_guard").catch((error) => {
+    console.error("Could not register the close guard.", error);
+  });
+  return () => {
+    latest += 1;
+    window.removeEventListener("planispan:close-request", handleCloseRequest);
+  };
+}
+
 /** Connects PWA `launchQueue` or Tauri desktop OS file launches (current and legacy projects, plus PDFs). */
 export function installLaunchQueueConsumer(
   onProjectFile: (file: File, handle: PlatformProjectFileHandle) => void,

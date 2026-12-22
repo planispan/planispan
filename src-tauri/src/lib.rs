@@ -4,16 +4,104 @@ use std::fs::{self, File, OpenOptions};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::Mutex;
-use std::time::UNIX_EPOCH;
+use std::sync::{Mutex, MutexGuard};
+use std::time::{Duration, UNIX_EPOCH};
 use tauri::ipc::{InvokeBody, Request, Response};
-use tauri::{AppHandle, Manager, State};
-use tauri_plugin_dialog::{DialogExt, FilePath};
+use tauri::webview::PageLoadEvent;
+use tauri::{AppHandle, Manager, State, WindowEvent};
+use tauri_plugin_dialog::{DialogExt, FilePath, MessageDialogButtons};
 
 /// Match projectFile.ts: PDF, session JSON and the 16-byte project header.
 const MAX_FILE_BYTES: usize = (256 + 100) * 1024 * 1024 + 16;
 
 static TEMP_FILE_COUNTER: AtomicU64 = AtomicU64::new(0);
+
+/// Longer than the frontend's own wait for pending saves, so this only fires for a hung page.
+const CLOSE_ANSWER_TIMEOUT: Duration = Duration::from_secs(8);
+
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+enum ClosePhase {
+    #[default]
+    Idle,
+    /// Waiting for the frontend to answer the close request with this number.
+    Waiting(u64),
+    Confirming,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum CloseAction {
+    /// No guard is registered, so nothing can answer: close as usual.
+    Close,
+    Ask(u64),
+    /// A request is already in progress.
+    Ignore,
+}
+
+#[derive(Debug, Default)]
+struct CloseState {
+    armed: bool,
+    phase: ClosePhase,
+    requests: u64,
+}
+
+impl CloseState {
+    fn request(&mut self) -> CloseAction {
+        if !self.armed {
+            return CloseAction::Close;
+        }
+        if self.phase != ClosePhase::Idle {
+            return CloseAction::Ignore;
+        }
+        self.requests += 1;
+        self.phase = ClosePhase::Waiting(self.requests);
+        CloseAction::Ask(self.requests)
+    }
+
+    /// Returns what to do with the frontend's answer: `None` when it is stale.
+    fn answer(&mut self, needs_confirmation: bool) -> Option<bool> {
+        if !matches!(self.phase, ClosePhase::Waiting(_)) {
+            return None;
+        }
+        self.phase = if needs_confirmation {
+            ClosePhase::Confirming
+        } else {
+            ClosePhase::Idle
+        };
+        Some(needs_confirmation)
+    }
+
+    /// True when this request is still unanswered and must be confirmed natively.
+    fn expire(&mut self, request: u64) -> bool {
+        if self.phase != ClosePhase::Waiting(request) {
+            return false;
+        }
+        self.phase = ClosePhase::Confirming;
+        true
+    }
+
+    fn keep_open(&mut self) {
+        self.phase = ClosePhase::Idle;
+    }
+
+    /// A new page has to register its guard again. An open dialog stays in charge.
+    fn page_reloaded(&mut self) {
+        self.armed = false;
+        if matches!(self.phase, ClosePhase::Waiting(_)) {
+            self.phase = ClosePhase::Idle;
+        }
+    }
+}
+
+#[derive(Default)]
+struct CloseGuard(Mutex<CloseState>);
+
+impl CloseGuard {
+    fn lock(&self) -> MutexGuard<'_, CloseState> {
+        self.0
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+}
 
 struct PendingWrite {
     temp_path: PathBuf,
@@ -164,7 +252,7 @@ fn write_file_atomically(path: &Path, bytes: &[u8]) -> Result<(), String> {
             File::create(&temp_path).map_err(|err| format!("Could not save file: {err}"))?;
         file.write_all(bytes)
             .map_err(|err| format!("Could not save file: {err}"))?;
-        file.flush()
+        file.sync_all()
             .map_err(|err| format!("Could not save file: {err}"))?;
         drop(file);
         fs::rename(&temp_path, path).map_err(|err| format!("Could not save file: {err}"))
@@ -225,8 +313,13 @@ fn finish_chunked_write(state: &DesktopFileState, path: &Path) -> Result<(), Str
             .remove(path)
             .ok_or_else(|| "No active file write for this destination.".to_string())?
     };
-    let result =
-        fs::rename(&pending.temp_path, path).map_err(|err| format!("Could not save file: {err}"));
+    // Windows only syncs handles opened for writing.
+    let result = OpenOptions::new()
+        .write(true)
+        .open(&pending.temp_path)
+        .and_then(|file| file.sync_all())
+        .and_then(|()| fs::rename(&pending.temp_path, path))
+        .map_err(|err| format!("Could not save file: {err}"));
     if result.is_err() {
         let _ = fs::remove_file(&pending.temp_path);
     }
@@ -289,6 +382,47 @@ async fn pick_save_project_path(
         app.dialog()
             .file()
             .add_filter("Planispan project", &["planispan"])
+            .set_file_name(suggested_name)
+            .blocking_save_file()
+    })
+    .await
+    .map_err(|err| format!("Could not open save dialog: {err}"))?;
+
+    let Some(FilePath::Path(path)) = picked else {
+        return Ok(None);
+    };
+    let normalized = allow_path(&state, &path)?;
+    Ok(Some(picked_file(&normalized)))
+}
+
+fn export_filter(file_name: &str) -> Result<(&'static str, &'static str), String> {
+    let extension = Path::new(file_name)
+        .extension()
+        .and_then(|ext| ext.to_str())
+        .map(str::to_ascii_lowercase);
+    match extension.as_deref() {
+        Some("csv") => Ok(("CSV", "csv")),
+        Some("xlsx") => Ok(("Excel workbook", "xlsx")),
+        Some("ods") => Ok(("OpenDocument spreadsheet", "ods")),
+        Some("json") => Ok(("JSON", "json")),
+        Some("zip") => Ok(("ZIP archive", "zip")),
+        Some("pdf") => Ok(("PDF document", "pdf")),
+        Some("planispan") => Ok(("Planispan project", "planispan")),
+        _ => Err("Unsupported export file type.".to_string()),
+    }
+}
+
+#[tauri::command]
+async fn pick_export_path(
+    app: AppHandle,
+    state: State<'_, DesktopFileState>,
+    suggested_name: String,
+) -> Result<Option<PickedFile>, String> {
+    let (description, extension) = export_filter(&suggested_name)?;
+    let picked = tauri::async_runtime::spawn_blocking(move || {
+        app.dialog()
+            .file()
+            .add_filter(description, &[extension])
             .set_file_name(suggested_name)
             .blocking_save_file()
     })
@@ -382,6 +516,107 @@ fn take_launched_file(state: State<'_, DesktopFileState>) -> Result<Option<Picke
     Ok(path.as_deref().map(picked_file))
 }
 
+fn destroy_main_window(app: &AppHandle) {
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.destroy();
+    }
+}
+
+fn confirm_close(app: &AppHandle) {
+    let Some(window) = app.get_webview_window("main") else {
+        return;
+    };
+    // The dialog is a sheet of this window, which may be minimized or behind others.
+    let _ = window.unminimize();
+    let _ = window.set_focus();
+    let handle = app.clone();
+    app.dialog()
+        .message("Some changes are not saved. Close anyway?")
+        .title("Planispan")
+        .parent(&window)
+        .buttons(MessageDialogButtons::OkCancelCustom(
+            "Close".to_string(),
+            "Cancel".to_string(),
+        ))
+        .show(move |close| {
+            if close {
+                destroy_main_window(&handle);
+            }
+            handle.state::<CloseGuard>().lock().keep_open();
+        });
+}
+
+fn ask_frontend_to_close(app: &AppHandle, request: u64) {
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.eval("window.dispatchEvent(new Event('planispan:close-request'))");
+    }
+    let app = app.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(CLOSE_ANSWER_TIMEOUT);
+        if app.state::<CloseGuard>().lock().expire(request) {
+            confirm_close(&app);
+        }
+    });
+}
+
+#[cfg(target_os = "macos")]
+const QUIT_MENU_ID: &str = "planispan-quit";
+
+/// The default menu, except that Quit goes through the close guard: the predefined item sends
+/// `terminate:`, which ends the process without a close request.
+#[cfg(target_os = "macos")]
+fn app_menu(app: &AppHandle) -> tauri::Result<tauri::menu::Menu<tauri::Wry>> {
+    use tauri::menu::{Menu, MenuItem, MenuItemKind};
+
+    let menu = Menu::default(app)?;
+    if let Some(MenuItemKind::Submenu(app_submenu)) = menu.items()?.into_iter().next() {
+        for item in app_submenu.items()? {
+            if let MenuItemKind::Predefined(predefined) = &item {
+                if predefined.text()?.starts_with("Quit") {
+                    app_submenu.remove(predefined)?;
+                }
+            }
+        }
+        app_submenu.append(&MenuItem::with_id(
+            app,
+            QUIT_MENU_ID,
+            "Quit Planispan",
+            true,
+            Some("CmdOrCtrl+Q"),
+        )?)?;
+    }
+    Ok(menu)
+}
+
+#[cfg(target_os = "macos")]
+fn quit_from_menu(app: &AppHandle) {
+    if app.get_webview_window("main").is_none() {
+        app.exit(0);
+        return;
+    }
+    let action = app.state::<CloseGuard>().lock().request();
+    match action {
+        CloseAction::Close => destroy_main_window(app),
+        CloseAction::Ask(request) => ask_frontend_to_close(app, request),
+        CloseAction::Ignore => {}
+    }
+}
+
+#[tauri::command]
+fn set_close_guard(guard: State<'_, CloseGuard>) {
+    guard.lock().armed = true;
+}
+
+#[tauri::command]
+fn finish_close(app: AppHandle, guard: State<'_, CloseGuard>, needs_confirmation: bool) {
+    let answer = guard.lock().answer(needs_confirmation);
+    match answer {
+        Some(true) => confirm_close(&app),
+        Some(false) => destroy_main_window(&app),
+        None => {}
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let file_state = DesktopFileState::default();
@@ -391,12 +626,34 @@ pub fn run() {
         }
     }
 
-    let app = tauri::Builder::default()
+    let builder = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .manage(file_state)
+        .manage(CloseGuard::default())
+        .on_page_load(|webview, payload| {
+            if webview.label() == "main" && payload.event() == PageLoadEvent::Started {
+                webview.state::<CloseGuard>().lock().page_reloaded();
+            }
+        })
+        .on_window_event(|window, event| {
+            let WindowEvent::CloseRequested { api, .. } = event else {
+                return;
+            };
+            if window.label() != "main" {
+                return;
+            }
+            let action = window.state::<CloseGuard>().lock().request();
+            if action != CloseAction::Close {
+                api.prevent_close();
+            }
+            if let CloseAction::Ask(request) = action {
+                ask_frontend_to_close(window.app_handle(), request);
+            }
+        })
         .invoke_handler(tauri::generate_handler![
             open_project_file,
             pick_save_project_path,
+            pick_export_path,
             read_allowed_file,
             write_allowed_file,
             begin_write_allowed_file,
@@ -404,7 +661,18 @@ pub fn run() {
             finish_write_allowed_file,
             abort_write_allowed_file,
             take_launched_file,
-        ])
+            set_close_guard,
+            finish_close,
+        ]);
+
+    #[cfg(target_os = "macos")]
+    let builder = builder.menu(app_menu).on_menu_event(|app, event| {
+        if event.id() == QUIT_MENU_ID {
+            quit_from_menu(app);
+        }
+    });
+
+    let app = builder
         .build(tauri::generate_context!())
         .expect("error while building Planispan desktop shell");
 
@@ -434,6 +702,56 @@ pub fn run() {
 mod tests {
     use super::*;
 
+    fn armed_close_state() -> CloseState {
+        CloseState {
+            armed: true,
+            ..CloseState::default()
+        }
+    }
+
+    #[test]
+    fn closes_normally_until_the_frontend_registers_its_guard() {
+        let mut state = CloseState::default();
+        assert_eq!(state.request(), CloseAction::Close);
+        state.armed = true;
+        assert_eq!(state.request(), CloseAction::Ask(1));
+    }
+
+    #[test]
+    fn keeps_a_single_close_request_in_progress() {
+        let mut state = armed_close_state();
+        assert_eq!(state.request(), CloseAction::Ask(1));
+        assert_eq!(state.request(), CloseAction::Ignore);
+        assert_eq!(state.answer(true), Some(true));
+        assert_eq!(state.request(), CloseAction::Ignore);
+        assert_eq!(state.answer(false), None);
+        assert!(!state.expire(1));
+        state.keep_open();
+        assert_eq!(state.request(), CloseAction::Ask(2));
+        assert_eq!(state.answer(false), Some(false));
+    }
+
+    #[test]
+    fn confirms_natively_only_for_the_unanswered_request() {
+        let mut state = armed_close_state();
+        assert_eq!(state.request(), CloseAction::Ask(1));
+        assert_eq!(state.answer(true), Some(true));
+        state.keep_open();
+        assert_eq!(state.request(), CloseAction::Ask(2));
+        assert!(!state.expire(1));
+        assert!(state.expire(2));
+        assert_eq!(state.answer(false), None);
+    }
+
+    #[test]
+    fn requires_a_new_registration_after_a_page_reload() {
+        let mut state = armed_close_state();
+        state.request();
+        state.page_reloaded();
+        assert!(!state.expire(1));
+        assert_eq!(state.request(), CloseAction::Close);
+    }
+
     #[test]
     fn accepts_only_project_and_pdf_extensions() {
         assert!(is_supported_launch_path(Path::new("site.planmeasure")));
@@ -441,6 +759,36 @@ mod tests {
         assert!(is_supported_launch_path(Path::new("FLOOR.PDF")));
         assert!(!is_supported_launch_path(Path::new("notes.txt")));
         assert!(!is_supported_launch_path(Path::new("README")));
+    }
+
+    #[test]
+    fn filters_export_dialogs_by_supported_extension() {
+        for extension in ["csv", "xlsx", "ods", "json", "zip", "pdf", "planispan"] {
+            let name = format!("plan-data.{extension}");
+            assert_eq!(export_filter(&name).unwrap().1, extension);
+        }
+        assert_eq!(export_filter("PLAN.CSV").unwrap().1, "csv");
+        assert!(export_filter("plan.exe").is_err());
+        assert!(export_filter("plan").is_err());
+    }
+
+    #[test]
+    fn keeps_the_destination_when_a_chunked_write_cannot_finish() {
+        let dir = test_dir("unsynced");
+        let target = dir.join("plan.csv");
+        fs::write(&target, b"old").unwrap();
+        let state = DesktopFileState::default();
+        let allowed = allow_path(&state, &target).unwrap();
+
+        begin_chunked_write(&state, &allowed).unwrap();
+        let temp_path = state.pending_writes.lock().unwrap()[&allowed]
+            .temp_path
+            .clone();
+        fs::remove_file(temp_path).unwrap();
+
+        assert!(finish_chunked_write(&state, &allowed).is_err());
+        assert_eq!(fs::read(&target).unwrap(), b"old");
+        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]
