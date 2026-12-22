@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ClassificationCatalog, Measurement, PageState } from "../../types/domain";
 import { resetAppPreferences, setAppPreference } from "../../utils/appPreferences";
 import { scaleDisplayMetadata } from "../viewer/scaleDisplay";
+import { chooseSelectOption } from "../../components/ui/selectTestUtils";
 import { MeasurementDetails, type MeasurementDetailsProps } from "./MeasurementDetails";
 import { getSelectedCountItem, setSelectedCountItem } from "./countItemFocus";
 
@@ -870,6 +871,40 @@ describe("MeasurementDetails", () => {
 
       act(() => buttonByLabel("Reset stroke style").click());
       expect(onChangeStrokeStyle).toHaveBeenCalledWith(null);
+    });
+  });
+
+  describe("color and stroke edits", () => {
+    it("does not call the action when the current stroke style is picked again", () => {
+      const onChangeStrokeStyle = vi.fn();
+      renderDetails(createProps({ onChangeStrokeStyle }));
+      openProperties();
+
+      chooseSelectOption(buttonByLabel("Stroke style"), "Solid");
+
+      expect(onChangeStrokeStyle).not.toHaveBeenCalled();
+    });
+
+    it("drops an unconfirmed color when the measurement changes", () => {
+      const first = createProps({ onChangeColor: vi.fn() });
+      const next = createProps({ measurement: secondMeasurement, onChangeColor: vi.fn() });
+      renderDetails(first);
+      openProperties();
+      act(() => document.querySelector<HTMLButtonElement>('[aria-label^="Color: "]')!.click());
+      const hex = document.querySelector<HTMLInputElement>('input[aria-label="Hex color"]')!;
+      act(() => {
+        hex.focus();
+        const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+        setter.call(hex, "#112233");
+        hex.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+
+      renderDetails(next);
+      act(() => void document.body.dispatchEvent(new Event("pointerdown", { bubbles: true })));
+
+      expect(document.querySelector('input[aria-label="Hex color"]')).toBeNull();
+      expect(first.onChangeColor).not.toHaveBeenCalled();
+      expect(next.onChangeColor).not.toHaveBeenCalled();
     });
   });
 

@@ -414,7 +414,9 @@ export function MeasurementPropertiesDialog({
                         value: style,
                         label: strokeStyleLabel(style),
                       }))}
-                      onChange={(nextStyle) => onChangeStrokeStyle(nextStyle)}
+                      onChange={(nextStyle) => {
+                        if (nextStyle !== resolvedStrokeStyle) onChangeStrokeStyle(nextStyle);
+                      }}
                     />
                     <span className={styles.resetAction}>
                       <IconButton
