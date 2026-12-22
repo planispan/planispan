@@ -724,13 +724,13 @@ describe("workspace initialization", () => {
   }
 
   it("receives launched files only after the saved project is known", async () => {
+    await import("../services/platformFile");
     await seedTwoProjects();
     const setConsumer = vi.fn<(consumer: (params: unknown) => void) => void>();
     vi.stubGlobal("launchQueue", { setConsumer });
     let consumersBeforeCheck = -1;
     const list = persistenceService.listSavedProjects;
     vi.spyOn(persistenceService, "listSavedProjects").mockImplementationOnce(async () => {
-      await import("../services/platformFile");
       for (let i = 0; i < 20; i += 1) await new Promise((resolve) => setImmediate(resolve));
       consumersBeforeCheck = setConsumer.mock.calls.length;
       return list();
