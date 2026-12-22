@@ -92,7 +92,7 @@ Version `7` preserves the preceding fields and applies only when at least one Co
 
 ## Schema version 8: waste percentage and slope factor
 
-Version `8` preserves the preceding fields and applies only when at least one `classificationRates` entry carries a `wastePercent` or `slopeFactor`; without them the output is identical to versions `1`–`7`. Entries with adjustments include optional `wastePercent` (greater than `0`, e.g. `10` for `+10%`) and/or `slopeFactor` (greater than `1`, e.g. `1.15`). In `takeoff`, raw measured quantities (`length`, `perimeter`, `area`, `count`) remain unchanged while `derivedArea`, `derivedVolume`, and `cost` reflect the combined multiplier `(1 + wastePercent / 100) × slopeFactor`.
+Version `8` preserves the preceding fields and applies only when at least one `classificationRates` entry carries a `wastePercent` or `slopeFactor`; without them the output is identical to versions `1`–`7`. Entries with adjustments include optional `wastePercent` (greater than `0`, e.g. `10` for `+10%`) and/or `slopeFactor` (greater than `1`, e.g. `1.15`). In `takeoff`, raw measured quantities (`length`, `perimeter`, `area`, `count`) remain unchanged while `derivedArea`, `derivedVolume`, and `cost` reflect the combined multiplier `(1 + wastePercent / 100) × slopeFactor`, except that a price with basis `count` applies only the waste percentage to its `cost`.
 
 ## Schema version 9: polygon cutouts
 

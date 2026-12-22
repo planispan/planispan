@@ -82,11 +82,16 @@ export function isValidSlopeFactor(value: unknown): value is number | undefined 
   return value === undefined || (typeof value === "number" && Number.isFinite(value) && value > 1);
 }
 
-/** Combined waste and slope multiplier applied to derived quantities and priced quantities. */
+/**
+ * Combined waste and slope multiplier applied to derived quantities and priced quantities.
+ * Counted items have no slope: a `count` basis takes the waste only.
+ */
 export function ratesAdjustmentMultiplier(
   rates: Pick<ClassificationValueRates, "wastePercent" | "slopeFactor">,
+  basis?: PriceBasis,
 ): number {
-  return (1 + (rates.wastePercent ?? 0) / 100) * (rates.slopeFactor ?? 1);
+  const slope = basis === "count" ? 1 : (rates.slopeFactor ?? 1);
+  return (1 + (rates.wastePercent ?? 0) / 100) * slope;
 }
 
 /** A rates entry needs a valid derivation, a valid price, or both; never neither. */
