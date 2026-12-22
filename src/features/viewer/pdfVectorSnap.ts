@@ -1,4 +1,4 @@
-import type { PDFPageProxy } from "pdfjs-dist";
+import type { PDFDocumentProxy, PDFPageProxy } from "pdfjs-dist";
 import type { LogicalPageBounds, Point } from "../../types/domain";
 import { clipSegmentToPage, type SnapTarget } from "./snapping";
 
@@ -11,6 +11,10 @@ const OP_LINE_TO = 14;
 const OP_CLOSE_PATH = 18;
 const OP_RECTANGLE = 19;
 const OP_END_PATH = 28;
+const OP_PAINT_FORM_XOBJECT_BEGIN = 74;
+const OP_PAINT_FORM_XOBJECT_END = 75;
+const OP_BEGIN_ANNOTATION = 80;
+const OP_END_ANNOTATION = 81;
 const OP_CONSTRUCT_PATH = 91;
 
 const DRAW_MOVE_TO = 0;
@@ -48,6 +52,13 @@ function multiplyMatrix(a: Matrix6, b: Matrix6): Matrix6 {
     a[0] * b[4] + a[2] * b[5] + a[4],
     a[1] * b[4] + a[3] * b[5] + a[5],
   ];
+}
+
+/** Applies an operator matrix argument; PDF.js passes plain or typed arrays, or null. */
+function concatMatrix(ctm: Matrix6, matrix: unknown): Matrix6 {
+  if (!matrix) return ctm;
+  const [a, b, c, d, e, f] = Array.from(matrix as ArrayLike<number>) as Matrix6;
+  return multiplyMatrix(ctm, [a, b, c, d, e, f]);
 }
 
 function applyMatrix(m: Matrix6, x: number, y: number): Point {
@@ -103,7 +114,9 @@ export function extractVectorSnapGeometry(
     viewportTransform[5] ?? 0,
   ];
   let ctm: Matrix6 = [...baseMatrix];
-  const stack: Matrix6[] = [];
+  let stack: Matrix6[] = [];
+  // Graphics state outside each open form XObject; inner save/restore cannot reach it.
+  const formStates: { ctm: Matrix6; stack: Matrix6[] }[] = [];
 
   const segmentCoords: number[] = [];
   const vertexCoords: number[] = [];
@@ -225,6 +238,21 @@ export function extractVectorSnapGeometry(
     } else if (fn === OP_RESTORE) {
       const prev = stack.pop();
       if (prev) ctm = prev;
+    } else if (fn === OP_PAINT_FORM_XOBJECT_BEGIN) {
+      formStates.push({ ctm, stack });
+      stack = [];
+      ctm = concatMatrix(ctm, args?.[0]);
+    } else if (fn === OP_PAINT_FORM_XOBJECT_END) {
+      const outer = formStates.pop();
+      if (outer) ({ ctm, stack } = outer);
+    } else if (fn === OP_BEGIN_ANNOTATION) {
+      // Like the PDF.js canvas: annotations start from the viewport, not the page's final state.
+      stack = [];
+      // args: [id, rect, transform, matrix, hasOwnCanvas]
+      ctm = concatMatrix(concatMatrix(baseMatrix, args?.[2]), args?.[3]);
+    } else if (fn === OP_END_ANNOTATION) {
+      stack = [];
+      ctm = baseMatrix;
     } else if (fn === OP_TRANSFORM && Array.isArray(args) && args.length >= 6) {
       ctm = multiplyMatrix(ctm, [
         Number(args[0]),
@@ -362,6 +390,65 @@ export function buildPdfSnapTargets(data: VectorSnapData): SnapTarget[] {
   return targets;
 }
 
+type OptionalContentConfig = Awaited<ReturnType<PDFDocumentProxy["getOptionalContentConfig"]>>;
+
+const OP_BEGIN_MARKED_CONTENT = 69;
+const OP_BEGIN_MARKED_CONTENT_PROPS = 70;
+const OP_END_MARKED_CONTENT = 71;
+// What the PDF.js canvas skips in hidden content. Save, restore and transform still run there.
+const HIDDEN_CONTENT_OPS = new Set([
+  OP_CONSTRUCT_PATH,
+  OP_MOVE_TO,
+  OP_LINE_TO,
+  OP_CLOSE_PATH,
+  OP_RECTANGLE,
+  OP_PAINT_FORM_XOBJECT_BEGIN,
+  OP_PAINT_FORM_XOBJECT_END,
+]);
+
+/** Drops what the canvas would not paint because its optional content (layer) is hidden. */
+async function removeHiddenContent(
+  fnArray: readonly number[],
+  argsArray: readonly unknown[],
+  pdfDocument: PDFDocumentProxy | undefined,
+): Promise<{ fnArray: readonly number[]; argsArray: readonly unknown[] }> {
+  const unfiltered = { fnArray, argsArray };
+  const hasLayers = fnArray.some(
+    (fn, i) => fn === OP_BEGIN_MARKED_CONTENT_PROPS && (argsArray[i] as unknown[])[0] === "OC",
+  );
+  if (!hasLayers || !pdfDocument) return unfiltered;
+  let config: OptionalContentConfig;
+  try {
+    // The same default configuration page.render() uses.
+    config = await pdfDocument.getOptionalContentConfig({ intent: "display" });
+  } catch {
+    return unfiltered;
+  }
+
+  const visibleFns: number[] = [];
+  const visibleArgs: unknown[] = [];
+  const markedContent: boolean[] = [];
+  let hiddenDepth = 0;
+  for (let i = 0; i < fnArray.length; i += 1) {
+    const fn = fnArray[i]!;
+    if (fn === OP_BEGIN_MARKED_CONTENT || fn === OP_BEGIN_MARKED_CONTENT_PROPS) {
+      const [tag, properties] = (argsArray[i] ?? []) as [unknown, unknown];
+      const visible =
+        fn === OP_BEGIN_MARKED_CONTENT ||
+        tag !== "OC" ||
+        config.isVisible(properties as Parameters<OptionalContentConfig["isVisible"]>[0]);
+      markedContent.push(visible);
+      if (!visible) hiddenDepth += 1;
+    } else if (fn === OP_END_MARKED_CONTENT) {
+      if (markedContent.pop() === false) hiddenDepth -= 1;
+    } else if (hiddenDepth === 0 || !HIDDEN_CONTENT_OPS.has(fn)) {
+      visibleFns.push(fn);
+      visibleArgs.push(argsArray[i]);
+    }
+  }
+  return { fnArray: visibleFns, argsArray: visibleArgs };
+}
+
 const pageTargetsCache = new WeakMap<PDFPageProxy, Map<number, Promise<readonly SnapTarget[]>>>();
 
 let sharedWorker: Worker | null = null;
@@ -414,6 +501,10 @@ function runExtractionInWorker(
         fn === OP_SAVE ||
         fn === OP_RESTORE ||
         fn === OP_TRANSFORM ||
+        fn === OP_PAINT_FORM_XOBJECT_BEGIN ||
+        fn === OP_PAINT_FORM_XOBJECT_END ||
+        fn === OP_BEGIN_ANNOTATION ||
+        fn === OP_END_ANNOTATION ||
         fn === OP_CONSTRUCT_PATH ||
         fn === OP_MOVE_TO ||
         fn === OP_LINE_TO ||
@@ -438,6 +529,7 @@ function runExtractionInWorker(
 export function loadPageVectorSnapTargets(
   pdfPage: PDFPageProxy,
   bounds: LogicalPageBounds,
+  pdfDocument?: PDFDocumentProxy,
 ): Promise<readonly SnapTarget[]> {
   if (typeof pdfPage.getOperatorList !== "function") return Promise.resolve([]);
   let byRotation = pageTargetsCache.get(pdfPage);
@@ -451,16 +543,20 @@ export function loadPageVectorSnapTargets(
   const task = Promise.resolve()
     .then(async () => {
       const operatorList = await pdfPage.getOperatorList();
-      const viewport = pdfPage.getViewport({ scale: 1, rotation: bounds.rotation });
-      const data = await runExtractionInWorker(
+      const { fnArray, argsArray } = await removeHiddenContent(
         operatorList.fnArray,
         operatorList.argsArray,
-        viewport.transform,
-        bounds,
+        pdfDocument,
       );
+      const viewport = pdfPage.getViewport({ scale: 1, rotation: bounds.rotation });
+      const data = await runExtractionInWorker(fnArray, argsArray, viewport.transform, bounds);
       return buildPdfSnapTargets(data);
     })
-    .catch(() => [] as readonly SnapTarget[]);
+    .catch(() => {
+      // Do not cache a failed extraction, so the next request tries again.
+      byRotation.delete(bounds.rotation);
+      return [] as readonly SnapTarget[];
+    });
 
   byRotation.set(bounds.rotation, task);
   return task;

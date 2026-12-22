@@ -3947,3 +3947,184 @@ describe("lifecycle error recovery, cancellation, repair guards and StrictMode",
     expect(harnessSession?.pdf.name).toBe("Strict.pdf");
   });
 });
+
+describe("desktop close guard", () => {
+  const tauriWindow = window as unknown as { __TAURI_INTERNALS__?: unknown };
+  let releaseWrite: (() => void) | null = null;
+  let writeError: Error | null = null;
+  const invoke = vi.fn<(command: string, args?: unknown) => Promise<unknown>>(async (command) => {
+    if (command === "take_launched_file") return null;
+    if (command === "pick_save_project_path") {
+      return { path: "/plans/plan.planispan", name: "plan.planispan", mtime: null };
+    }
+    if (command === "write_allowed_file") {
+      await new Promise<void>((resolve) => {
+        releaseWrite = resolve;
+      });
+      if (writeError) throw writeError;
+    }
+    return undefined;
+  });
+
+  beforeEach(() => {
+    releaseWrite = null;
+    writeError = null;
+    invoke.mockClear();
+    setAppPreference("autosaveDelayMs", 10_000);
+    setAppPreference("confirmBeforeClosing", false);
+    tauriWindow.__TAURI_INTERNALS__ = { invoke };
+  });
+
+  afterEach(() => {
+    delete tauriWindow.__TAURI_INTERNALS__;
+    resetAppPreferences();
+  });
+
+  async function openGuardedPlan() {
+    await seedRecoverySession();
+    await renderLifecycleHarness();
+    await act(async () => {
+      await lifecycle!.continueRecovery();
+    });
+    await flushUntil(() => invoke.mock.calls.some(([command]) => command === "set_close_guard"));
+    return (await loadSavedSession())!.session;
+  }
+
+  const edit = (session: CurrentSession, displayUnit: "mm" | "cm"): CurrentSession => ({
+    ...session,
+    settings: { ...session.settings, displayUnit },
+  });
+
+  const answers = () =>
+    invoke.mock.calls.filter(([command]) => command === "finish_close").map(([, args]) => args);
+
+  function requestClose() {
+    act(() => {
+      window.dispatchEvent(new Event("planispan:close-request"));
+    });
+  }
+
+  async function answerClose() {
+    const before = answers().length;
+    requestClose();
+    for (let i = 0; i < 20 && answers().length === before; i += 1) await flushTimers(50);
+    expect(answers()).toHaveLength(before + 1);
+    return answers().at(-1);
+  }
+
+  const savedUnit = async () => (await loadSavedSession())?.session.settings.displayUnit;
+
+  it("saves an edit still waiting for its debounce and closes without asking", async () => {
+    const session = await openGuardedPlan();
+    act(() => setHarnessSession!(edit(session, "mm")));
+
+    expect(await answerClose()).toEqual({ needsConfirmation: false });
+    expect(await savedUnit()).toBe("mm");
+  });
+
+  it("does not ask for an unedited plan", async () => {
+    setAppPreference("confirmBeforeClosing", true);
+    await openGuardedPlan();
+
+    expect(await answerClose()).toEqual({ needsConfirmation: false });
+  });
+
+  it("saves a change that only appears when the exit handlers flush a note", async () => {
+    const session = await openGuardedPlan();
+    const flushNote = () => setHarnessSession!(edit(session, "cm"));
+    window.addEventListener("beforeunload", flushNote);
+    onTestFinished(() => window.removeEventListener("beforeunload", flushNote));
+
+    expect(await answerClose()).toEqual({ needsConfirmation: false });
+    expect(await savedUnit()).toBe("cm");
+  });
+
+  it("asks when the closing preference is on, even if the change was saved", async () => {
+    setAppPreference("confirmBeforeClosing", true);
+    const session = await openGuardedPlan();
+    act(() => setHarnessSession!(edit(session, "mm")));
+
+    expect(await answerClose()).toEqual({ needsConfirmation: true });
+    expect(await savedUnit()).toBe("mm");
+  });
+
+  it("asks when the exit save fails", async () => {
+    const session = await openGuardedPlan();
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    vi.spyOn(persistenceService, "beginSessionMetadataSaveOnPageExit").mockImplementation(() =>
+      Promise.reject(new Error("disk full")),
+    );
+    act(() => setHarnessSession!(edit(session, "mm")));
+
+    expect(await answerClose()).toEqual({ needsConfirmation: true });
+  });
+
+  async function startDirectSave() {
+    let saving!: Promise<void>;
+    act(() => {
+      saving = lifecycle!.exportProject(undefined, true);
+    });
+    await flushUntil(() => releaseWrite !== null);
+    // Wrapped, so awaiting this helper does not wait for the save itself.
+    return { saving };
+  }
+
+  it.each([
+    ["closes once it succeeds", null, false],
+    ["asks if it fails", new Error("denied"), true],
+  ])("waits for Save to file in progress and %s", async (_name, error, needsConfirmation) => {
+    await openGuardedPlan();
+    writeError = error;
+    const { saving } = await startDirectSave();
+
+    requestClose();
+    await flushTimers(500);
+    expect(answers()).toHaveLength(0);
+
+    releaseWrite!();
+    await flushUntil(() => answers().length === 1);
+    expect(answers()[0]).toEqual({ needsConfirmation });
+    await act(() => saving);
+  });
+
+  it("asks when a save does not finish in time", async () => {
+    await openGuardedPlan();
+    const { saving } = await startDirectSave();
+
+    requestClose();
+    await flushTimers(6_000);
+    expect(answers()).toEqual([{ needsConfirmation: true }]);
+
+    releaseWrite!();
+    await act(() => saving);
+  });
+
+  it("keeps autosaving after the user cancels the close", async () => {
+    setAppPreference("confirmBeforeClosing", true);
+    setAppPreference("autosaveDelayMs", 300);
+    const session = await openGuardedPlan();
+    const first = edit(session, "mm");
+    act(() => setHarnessSession!(first));
+    expect(await answerClose()).toEqual({ needsConfirmation: true });
+
+    act(() => setHarnessSession!(edit(first, "cm")));
+    await flushTimers(350);
+    expect(await savedUnit()).toBe("cm");
+
+    act(() => setHarnessSession!(edit(first, "mm")));
+    expect(await answerClose()).toEqual({ needsConfirmation: true });
+    expect(await savedUnit()).toBe("mm");
+  });
+
+  it("registers nothing in the browser", async () => {
+    delete tauriWindow.__TAURI_INTERNALS__;
+    const addEventListener = vi.spyOn(window, "addEventListener");
+    await renderLifecycleHarness();
+    await flushTimers(0);
+
+    expect(addEventListener.mock.calls.map(([type]) => type)).not.toContain(
+      "planispan:close-request",
+    );
+    expect(invoke).not.toHaveBeenCalled();
+  });
+});

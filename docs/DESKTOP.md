@@ -82,6 +82,7 @@ This runs `npm run build:desktop` (building `dist/` at root base `/` with bundle
 ## Native capabilities and security
 
 - **Direct project file open and save**: Opening or saving `.planispan` files (including opening legacy `.planmeasure` files) uses native OS file dialogs (`tauri-plugin-dialog`) and streams raw binary bytes directly over Tauri IPC.
+- **Closing and quitting**: closing the window or choosing Quit Planispan (Cmd+Q) first saves pending edits, and asks for confirmation if something could not be saved. Quit from the Dock, logout and shutdown end the app without this step on macOS.
 - **Exports**: every export (CSV, XLSX, ODS, JSON, ZIP, annotated PDF, project copy and settings) opens a native Save As dialog, because the webview cancels browser downloads.
 - **OS file associations**: `.planispan`, legacy `.planmeasure`, and `.pdf` files are registered in `src-tauri/tauri.conf.json` so opening a file from Finder/Explorer or CLI launches directly into Planispan.
 - **Explicit path allowlist**: Rust only reads or writes file paths explicitly returned by a native file dialog or OS file-open event. Arbitrary filesystem paths are rejected.
