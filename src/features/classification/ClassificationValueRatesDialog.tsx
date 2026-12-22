@@ -185,6 +185,10 @@ function RatesForm({
   const [newCurrency, setNewCurrency] = useState("");
   const [errors, setErrors] = useState<FieldErrors>({});
   const [saveError, setSaveError] = useState<string | null>(null);
+  // A number input reports unreadable text as "", which must not pass for a removed value.
+  const priceRef = useRef<HTMLInputElement>(null);
+  const wasteRef = useRef<HTMLInputElement>(null);
+  const slopeRef = useRef<HTMLInputElement>(null);
   const labelId = useId();
   const basisLabelId = useId();
   const sourceHintId = useId();
@@ -265,7 +269,9 @@ function RatesForm({
       }
     }
     let price: ClassificationValuePrice | null = null;
-    if (hasPriceText) {
+    if (priceRef.current?.validity.badInput) {
+      next.price = "Unit price must be a number, zero or more.";
+    } else if (hasPriceText) {
       const text = priceText.trim();
       const amount = Number(text);
       if (basisLost) {
@@ -279,7 +285,9 @@ function RatesForm({
     }
     let wastePercent: number | undefined;
     const trimmedWaste = wasteText.trim();
-    if (trimmedWaste !== "") {
+    if (wasteRef.current?.validity.badInput) {
+      next.waste = "Waste must be a number, zero or more.";
+    } else if (trimmedWaste !== "") {
       const value = Number(trimmedWaste);
       if (!Number.isFinite(value) || value < 0) {
         next.waste = "Waste must be a number, zero or more.";
@@ -289,7 +297,9 @@ function RatesForm({
     }
     let slopeFactor: number | undefined;
     const trimmedSlope = slopeText.trim();
-    if (trimmedSlope !== "") {
+    if (slopeRef.current?.validity.badInput) {
+      next.slope = "Slope factor must be 1 or more.";
+    } else if (trimmedSlope !== "") {
       const value = Number(trimmedSlope);
       if (!Number.isFinite(value) || value < 1) {
         next.slope = "Slope factor must be 1 or more.";
@@ -377,6 +387,7 @@ function RatesForm({
       <section className={styles.section} aria-label="Pricing">
         <div className={styles.priceRow}>
           <Input
+            ref={priceRef}
             label={shownCurrency ? `Unit price (${shownCurrency})` : "Unit price"}
             type="number"
             step="any"
@@ -453,6 +464,7 @@ function RatesForm({
               <HelpTip label="Waste (%)" help={WASTE_HELP} helpId={wasteHintId} />
             </span>
             <Input
+              ref={wasteRef}
               id={wasteId}
               aria-labelledby={wasteLabelId}
               type="number"
@@ -472,6 +484,7 @@ function RatesForm({
               <HelpTip label="Slope factor" help={SLOPE_HELP} helpId={slopeHintId} />
             </span>
             <Input
+              ref={slopeRef}
               id={slopeId}
               aria-labelledby={slopeLabelId}
               type="number"

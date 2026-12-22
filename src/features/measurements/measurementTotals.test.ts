@@ -938,7 +938,7 @@ describe("derived quantities", () => {
     });
   });
 
-  it("splits derived quantities across any breakdown so the rows add up to the project total", () => {
+  it("adds every dimension by page and type, and only its own by classification", () => {
     const pages = {
       1: page(1, [
         line(125, { id: "wall-line", classificationValueIds: ["wall", "paint"] }),
@@ -971,15 +971,15 @@ describe("derived quantities", () => {
       ["Line", value(37_700_000), absent],
       ["Polygon", absent, value(3_000_000_000)],
     ]);
-    // The Wall row carries both the wall and paint of its lines; the bare line contributes nothing.
+    // The Wall row carries only the wall factor, even though one of its lines is also Paint.
     expect(quantities("classification", "element")).toEqual([
-      ["Wall", value(37_700_000), absent],
+      ["Wall", value(36_450_000), absent],
       ["Slab", absent, value(3_000_000_000)],
       ["Unclassified", absent, absent],
     ]);
     expect(quantities("classification", "finish")).toEqual([
-      ["Paint", value(35_000_000), absent],
-      ["Unclassified", value(2_700_000), value(3_000_000_000)],
+      ["Paint", value(1_250_000), absent],
+      ["Unclassified", absent, absent],
     ]);
   });
 
@@ -1155,11 +1155,12 @@ describe("derived quantities", () => {
         priced("paint", 4, "derived", "m²", factor("paint", "length", 2700).derivation),
       ];
       expect(projectCost(pages, rates)).toEqual(value(978.75));
-      expect(costs(pages, rates, "classification", "element")).toEqual([["Wall", value(978.75)]]);
+      expect(costs(pages, rates, "classification", "element")).toEqual([["Wall", value(843.75)]]);
+      expect(costs(pages, rates, "classification", "finish")).toEqual([["Paint", value(135)]]);
       expect(costs(pages, [rates[1]!], "overall")).toEqual([["All measurements", value(135)]]);
     });
 
-    it("makes the rows of every breakdown add up to the project total", () => {
+    it("adds every dimension by page and type, and only its own by classification", () => {
       // Page 1: Wall 843.75 + Paint 135 + Slab 330; page 2: a hidden 1000 mm wall, 2.7 m² × 25 = 67.5.
       const pages = {
         1: page(1, [
@@ -1186,14 +1187,49 @@ describe("derived quantities", () => {
         ["Polygon", value(330)],
       ]);
       expect(costs(pages, rates, "classification", "element")).toEqual([
-        ["Wall", value(1046.25)],
+        ["Wall", value(expect.closeTo(911.25, 9))],
         ["Slab", value(330)],
         ["Unclassified", absent],
       ]);
       expect(costs(pages, rates, "classification", "finish")).toEqual([
-        ["Paint", value(978.75)],
-        ["Unclassified", value(397.5)],
+        ["Paint", value(135)],
+        ["Unclassified", absent],
       ]);
+    });
+
+    it("prices a 100 m² area in each dimension with that dimension's rate only", () => {
+      // 10 units are 10 000 mm, so the square is 100 m²: Paint 10 per m², Tile 30 per m².
+      const pages = {
+        1: page(
+          1,
+          [
+            measurement("floor", "polygon", box(10, 10), {
+              classificationValueIds: ["wall", "paint"],
+            }),
+          ],
+          10_000,
+        ),
+      };
+      const rates = [
+        priced("wall", 30, "derived", "m²", factor("wall", "perimeter", 1000).derivation),
+        priced("paint", 10, "area", "m²"),
+        factor("socket", "area", 100),
+      ];
+      const tile = [{ ...rates[0]!, price: priced("wall", 30, "area", "m²").price }, rates[1]!];
+      expect(costs(pages, tile, "classification", "element")).toEqual([["Wall", value(3000)]]);
+      expect(costs(pages, tile, "classification", "finish")).toEqual([["Paint", value(1000)]]);
+      expect(costs(pages, tile, "classification", "fixture")).toEqual([["Unclassified", absent]]);
+      expect(projectCost(pages, tile)).toEqual(value(4000));
+      expect(costs(pages, tile, "page")).toEqual([["Page 1", value(4000)]]);
+      expect(costs(pages, tile, "type")).toEqual([["Polygon", value(4000)]]);
+      // Derived quantities follow the same rule: 40 m of perimeter × 1 m = 40 m² of Wall only.
+      const derivedBy = (dimensionId: string) => {
+        const group = derived(pages, rates, "classification", dimensionId).groups[0]!;
+        return [group.derivedArea, group.derivedVolume];
+      };
+      expect(derivedBy("element")).toEqual([value(40_000_000), absent]);
+      expect(derivedBy("finish")).toEqual([absent, absent]);
+      expect(derivedBy("fixture")).toEqual([absent, absent]);
     });
 
     it("has a zero price cost nothing and no price leave the cost absent", () => {

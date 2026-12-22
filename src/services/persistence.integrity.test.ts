@@ -519,13 +519,47 @@ describe("loading, activating and discarding what cannot be used", () => {
     });
   });
 
-  it("leaves a corrupt project out of the list without losing the others", async () => {
+  it.each<[string, string, string]>([
+    ["corrupt JSON", "{not json", "Unreadable project"],
+    ["a future schema", unsupported, "Unreadable project"],
+    [
+      "a future schema with a PDF name",
+      JSON.stringify({ schemaVersion: 99, pdf: { name: "plan.pdf" } }),
+      "plan.pdf",
+    ],
+    ["a blank PDF name", JSON.stringify({ pdf: { name: "  " } }), "Unreadable project"],
+    ["a null session", "null", "Unreadable project"],
+  ])("lists a project with %s as unreadable", async (_label, serialized, name) => {
     await seed();
-    await corruptProject();
+    await editStore("sessions", (sessions) =>
+      sessions.put({ key: "project:first", projectId: "first", serialized, savedAt: 7 }),
+    );
 
     const projects = await listSavedProjects();
 
-    expect(projects.map(({ id }) => id)).toStrictEqual(["second"]);
+    expect(projects.map(({ id }) => id)).toStrictEqual(["second", "first"]);
+    expect(projects[1]).toStrictEqual({
+      id: "first",
+      name,
+      pageCount: null,
+      savedAt: 7,
+      isCurrent: false,
+      pdfAvailable: true,
+    });
+  });
+
+  it("leaves an unreadable active project to the session recovery flow", async () => {
+    await seed();
+    await editStore("sessions", (sessions) =>
+      sessions.put({
+        key: "project:second",
+        projectId: "second",
+        serialized: unsupported,
+        savedAt: 1,
+      }),
+    );
+
+    expect((await listSavedProjects()).map(({ id }) => id)).toStrictEqual(["first"]);
   });
 
   it("can discard a corrupt project", async () => {

@@ -102,6 +102,8 @@ self.addEventListener("activate", (event) => {
   event.waitUntil(
     (async () => {
       for (const name of await caches.keys()) {
+        // A newer version may be filling its precache; the next activation cleans up instead.
+        if (self.registration.installing) break;
         if (name.startsWith(PREFIX) && ![PRECACHE, RUNTIME, PDFJS].includes(name)) {
           await caches.delete(name);
         }

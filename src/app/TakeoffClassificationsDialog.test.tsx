@@ -202,6 +202,31 @@ describe("TakeoffClassificationsDialog", () => {
     expect(container.textContent).toContain("Line");
   });
 
+  it("notes that classification rows may not add up to Total when several dimensions have rates", () => {
+    const note = "may not add up to it";
+    const rates = createProps().rates;
+    act(() => root.render(<TakeoffClassificationsDialog {...createProps()} />));
+    expect(container.textContent).not.toContain(note);
+
+    const twoDimensions: ClassificationCatalog = {
+      dimensions: [
+        ...catalog.dimensions,
+        {
+          id: "finish",
+          name: "Finish",
+          archived: false,
+          values: [{ id: "paint", name: "Paint", archived: false }],
+        },
+      ],
+    };
+    const props = createProps({
+      catalog: twoDimensions,
+      rates: [...rates, { ...rates[0]!, valueId: "paint" }],
+    });
+    act(() => root.render(<TakeoffClassificationsDialog {...props} />));
+    expect(container.textContent).toContain(note);
+  });
+
   it("falls back to Page grouping when the last classification dimension is removed", () => {
     const props = createProps();
     act(() => root.render(<TakeoffClassificationsDialog {...props} />));
