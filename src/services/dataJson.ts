@@ -371,8 +371,8 @@ export function downloadDataJson(
   pageLabels: readonly string[] | null = null,
   takeoffSelection?: TakeoffSelection,
   preparedTakeoff?: TakeoffSummary,
-): void {
-  downloadExportFile(
+): void | Promise<boolean> {
+  return downloadExportFile(
     buildDataJson(session, pageLabels, takeoffSelection, preparedTakeoff),
     exportFileName(session.pdf.name, "data", "json"),
     "application/json;charset=utf-8",

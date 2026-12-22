@@ -91,9 +91,9 @@ export async function downloadSpreadsheet(
   pageLabels: readonly string[] | null = null,
   settings?: CsvExportSettings,
   additionalTables: readonly (readonly [string, ExportTable])[] = [],
-): Promise<void> {
+): Promise<boolean | void> {
   const bytes = await buildSpreadsheet(format, session, pageLabels, settings, additionalTables);
-  downloadExportFile(
+  return downloadExportFile(
     bytes,
     exportFileName(session.pdf.name, "measurements", format),
     format === "xlsx"
