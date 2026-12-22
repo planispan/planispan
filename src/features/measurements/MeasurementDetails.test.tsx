@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ClassificationCatalog, Measurement, PageState } from "../../types/domain";
 import { resetAppPreferences, setAppPreference } from "../../utils/appPreferences";
 import { scaleDisplayMetadata } from "../viewer/scaleDisplay";
+import { chooseSelectOption } from "../../components/ui/selectTestUtils";
 import { MeasurementDetails, type MeasurementDetailsProps } from "./MeasurementDetails";
 import { getSelectedCountItem, setSelectedCountItem } from "./countItemFocus";
 
@@ -702,6 +703,41 @@ describe("MeasurementDetails", () => {
     }
   });
 
+  it.each(["fire ", "fire\n"])(
+    "keeps the typed %j draft when its own autosave returns",
+    (draft) => {
+      vi.useFakeTimers();
+      try {
+        let measurement: Measurement = firstMeasurement;
+        const onSaveNote = vi.fn((note: string) => {
+          measurement = { ...measurement, note: note.trim() };
+          renderDetails(createProps({ measurement, onSaveNote }));
+        });
+        renderDetails(createProps({ measurement, onSaveNote }));
+        const textarea = container!.querySelector<HTMLTextAreaElement>("textarea")!;
+        const setter = Object.getOwnPropertyDescriptor(
+          HTMLTextAreaElement.prototype,
+          "value",
+        )!.set!;
+
+        act(() => {
+          setter.call(textarea, draft);
+          textarea.dispatchEvent(new Event("input", { bubbles: true }));
+        });
+        act(() => vi.advanceTimersByTime(350));
+
+        expect(textarea.value).toBe(draft);
+        expect(container!.querySelector('[role="status"]')?.textContent).toBe("Saved");
+        act(() => vi.advanceTimersByTime(1000));
+        act(() => root!.unmount());
+        root = null;
+        expect(onSaveNote).toHaveBeenCalledExactlyOnceWith(draft);
+      } finally {
+        vi.useRealTimers();
+      }
+    },
+  );
+
   it("flushes note edits on blur and avoids redundant saves when only outer spaces change", () => {
     const props = createProps({ measurement: { ...firstMeasurement, note: "Existing note" } });
     renderDetails(props);
@@ -870,6 +906,40 @@ describe("MeasurementDetails", () => {
 
       act(() => buttonByLabel("Reset stroke style").click());
       expect(onChangeStrokeStyle).toHaveBeenCalledWith(null);
+    });
+  });
+
+  describe("color and stroke edits", () => {
+    it("does not call the action when the current stroke style is picked again", () => {
+      const onChangeStrokeStyle = vi.fn();
+      renderDetails(createProps({ onChangeStrokeStyle }));
+      openProperties();
+
+      chooseSelectOption(buttonByLabel("Stroke style"), "Solid");
+
+      expect(onChangeStrokeStyle).not.toHaveBeenCalled();
+    });
+
+    it("drops an unconfirmed color when the measurement changes", () => {
+      const first = createProps({ onChangeColor: vi.fn() });
+      const next = createProps({ measurement: secondMeasurement, onChangeColor: vi.fn() });
+      renderDetails(first);
+      openProperties();
+      act(() => document.querySelector<HTMLButtonElement>('[aria-label^="Color: "]')!.click());
+      const hex = document.querySelector<HTMLInputElement>('input[aria-label="Hex color"]')!;
+      act(() => {
+        hex.focus();
+        const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+        setter.call(hex, "#112233");
+        hex.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+
+      renderDetails(next);
+      act(() => void document.body.dispatchEvent(new Event("pointerdown", { bubbles: true })));
+
+      expect(document.querySelector('input[aria-label="Hex color"]')).toBeNull();
+      expect(first.onChangeColor).not.toHaveBeenCalled();
+      expect(next.onChangeColor).not.toHaveBeenCalled();
     });
   });
 
@@ -1043,5 +1113,46 @@ describe("MeasurementDetails", () => {
       expect(summary()?.textContent).toMatch(/m²/);
       expect(scaleCell()?.querySelector("dd")?.textContent).toContain("Original scale");
     });
+  });
+
+  it("opens a measurement that needs repair so its enclosing cutout can be removed", () => {
+    const corners = (min: number, max: number) => [
+      { x: min, y: min },
+      { x: max, y: min },
+      { x: max, y: max },
+      { x: min, y: max },
+    ];
+    const enclosed: Measurement = {
+      ...firstMeasurement,
+      id: "slab",
+      type: "polygon",
+      name: "Slab",
+      points: corners(35, 65),
+      cutouts: [{ type: "ellipse", points: corners(0, 100) }],
+    };
+    const onRemovePolygonCutout = vi.fn();
+    renderDetails(
+      createProps({
+        measurement: enclosed,
+        rates: [
+          {
+            valueId: "electrical",
+            derivation: null,
+            price: { basis: "perimeter", amount: 5, unit: "m" },
+          },
+        ],
+        onRemovePolygonCutout,
+      }),
+    );
+
+    const summary = container!.querySelector('[aria-label="Measurement summary"]')!;
+    expect(summary.textContent).toContain("Repair required");
+    expect(summary.textContent).not.toContain("m²");
+    act(() => buttonByLabel("Remove cutout 1").click());
+    expect(onRemovePolygonCutout).toHaveBeenCalledExactlyOnceWith(0);
+
+    openProperties("Slab");
+    expect(document.querySelector("dialog[open]")?.textContent).toContain("Vertices");
+    expect(document.querySelector("dialog[open]")?.textContent).not.toContain("Est. cost");
   });
 });

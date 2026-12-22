@@ -434,7 +434,8 @@ describe("buildTakeoffSummary", () => {
       value(1),
       value(1e16),
     ]);
-    expect(result.breakdowns[3]!.groups[0]!.cost).toEqual(value(1e16 + 2));
+    // Phase has no rates of its own, so the prices of Type are not added to its groups.
+    expect(result.breakdowns[3]!.groups[0]!.cost).toEqual({ kind: "absent" });
   });
 
   it("uses source page labels when no override names the page", () => {

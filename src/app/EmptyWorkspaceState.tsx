@@ -23,6 +23,8 @@ export function EmptyWorkspaceState({
   onShowAllProjects,
 }: EmptyWorkspaceStateProps) {
   const { dateFormat } = useAppPreferences();
+  // Unreadable projects can't be opened; they are only listed (and discarded) under Projects.
+  const recentProjects = projects.filter((project) => project.pageCount !== null).slice(0, 5);
   return (
     <section className={styles.start} aria-labelledby="start-title">
       <div className={styles.open}>
@@ -44,7 +46,7 @@ export function EmptyWorkspaceState({
           <WhatsNew />
         </div>
       </div>
-      {projects.length > 0 && (
+      {recentProjects.length > 0 && (
         <section className={styles.projects} aria-labelledby="start-projects-title">
           <header className={styles.projectsHeader}>
             <h2 id="start-projects-title" className={styles.projectsTitle}>
@@ -55,7 +57,7 @@ export function EmptyWorkspaceState({
             </Button>
           </header>
           <ul className={styles.list}>
-            {projects.slice(0, 5).map((project) => (
+            {recentProjects.map((project) => (
               <li key={project.id}>
                 <button
                   type="button"
