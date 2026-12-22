@@ -3,5 +3,12 @@
   "identifier": "default",
   "description": "Minimal desktop capabilities for Planispan",
   "windows": ["main"],
-  "permissions": ["core:default", "dialog:default"]
+  "permissions": [
+    "core:default",
+    "dialog:default",
+    {
+      "identifier": "opener:allow-open-url",
+      "allow": [{ "url": "https://github.com/planispan/planispan/*" }]
+    }
+  ]
 }

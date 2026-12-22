@@ -16,6 +16,7 @@ import {
 import { buildTakeoffTables, downloadCsvWithTakeoff, downloadTakeoff } from "./takeoffExport";
 import { buildSpreadsheet, buildSpreadsheetTables } from "./spreadsheetExport";
 import { downloadExportFile } from "./exportDownload";
+import { buildDataJson } from "./dataJson";
 
 vi.mock("./exportDownload", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./exportDownload")>()),
@@ -983,4 +984,69 @@ describe("Takeoff export text that spreadsheets cannot store", () => {
       );
     }
   }
+});
+
+describe("Classification breakdowns with rates in several dimensions", () => {
+  it("exports each row with its dimension's price, matching the UI totals, and the full total", () => {
+    const session = fixture();
+    session.settings.currency = "EUR";
+    session.classificationCatalog.dimensions = [
+      { id: "trade", name: "Trade", archived: false, values: [] },
+      { id: "material", name: "Material", archived: false, values: [] },
+    ];
+    session.classificationCatalog.dimensions[0]!.values = [
+      { id: "paint", name: "Paint", archived: false },
+    ];
+    session.classificationCatalog.dimensions[1]!.values = [
+      { id: "tile", name: "Tile", archived: true },
+    ];
+    // 100 units × 100 mm = 10 m per side: 100 m².
+    session.pages[1]!.measurements = [
+      {
+        id: "floor",
+        name: "Floor",
+        type: "polygon",
+        calibrationId: "scale",
+        points: [
+          { x: 0, y: 0 },
+          { x: 100, y: 0 },
+          { x: 100, y: 100 },
+          { x: 0, y: 100 },
+        ],
+        classificationValueIds: ["paint", "tile"],
+        visible: true,
+      },
+    ];
+    session.classificationRates = [
+      { valueId: "paint", derivation: null, price: { amount: 10, basis: "area", unit: "m²" } },
+      { valueId: "tile", derivation: null, price: { amount: 30, basis: "area", unit: "m²" } },
+    ];
+    const both: TakeoffSelection = {
+      breakdowns: ["page", "type"],
+      classificationDimensionIds: ["trade", "material"],
+    };
+    const tables = buildTakeoffTables(session, both);
+    const costs = [tables.project, ...tables.breakdowns.map(([, table]) => table)].map((table) =>
+      objects(table).map((row) => Number(row.cost)),
+    );
+    expect(costs).toEqual([[4000], [4000], [4000], [1000], [3000]]);
+    const ui = (dimensionId: string) =>
+      createMeasurementTotals({
+        pages: session.pages,
+        catalog: session.classificationCatalog,
+        grouping: "classification",
+        classificationDimensionId: dimensionId,
+        pageLabelOverrides: session.pageLabelOverrides,
+        sourcePageLabels: null,
+        rates: session.classificationRates,
+      }).groups;
+    const json = JSON.parse(buildDataJson(session, null, both)) as {
+      takeoff: { breakdowns: { type: string; groups: unknown[] }[] };
+    };
+    expect(
+      json.takeoff.breakdowns
+        .filter((breakdown) => breakdown.type === "classification")
+        .map((breakdown) => breakdown.groups),
+    ).toEqual([ui("trade"), ui("material")]);
+  });
 });

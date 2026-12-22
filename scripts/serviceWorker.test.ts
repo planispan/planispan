@@ -164,6 +164,44 @@ describe("service worker installation", () => {
   });
 });
 
+describe("service worker activation", () => {
+  it.each([
+    ["removes the caches of other versions", null, true],
+    ["keeps the precache of a version that is still installing", {}, false],
+  ])("%s", async (_name, installing, removed) => {
+    const scope = "https://example.test/planispan/";
+    const files = listPrecacheFiles(build({ "index.html": "<html>" }));
+    const source = serviceWorkerSource(template, files, "pdfjs/1/");
+    const version = /VERSION = "(\w+)"/.exec(source)![1];
+    const own = [
+      `planispan-precache-${version}`,
+      `planispan-runtime-${version}`,
+      "planispan-pdfjs",
+    ];
+    const names = new Set([...own, "planispan-precache-other", "unrelated"]);
+    type Activate = (event: { waitUntil: (promise: Promise<void>) => void }) => void;
+    let activate!: Activate;
+    runInNewContext(source, {
+      URL,
+      Request,
+      caches: {
+        keys: async () => [...names],
+        delete: async (name: string) => names.delete(name),
+        open: async () => ({ keys: async () => [] }),
+      },
+      self: {
+        registration: { scope, installing },
+        addEventListener(name: string, listener: Activate) {
+          if (name === "activate") activate = listener;
+        },
+      },
+    });
+    await new Promise<void>((resolve) => activate({ waitUntil: resolve }));
+    expect(names.has("planispan-precache-other")).toBe(!removed);
+    expect([...own, "unrelated"].every((name) => names.has(name))).toBe(true);
+  });
+});
+
 describe("service worker fetch", () => {
   it("uses only the appropriate versioned cache for offline resources", async () => {
     const scope = "https://example.test/planispan/";

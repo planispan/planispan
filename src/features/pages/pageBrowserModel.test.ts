@@ -77,6 +77,9 @@ describe("page search model", () => {
   it("falls back to physical numbers and never guesses numeric labels for direct navigation", () => {
     expect(filterPages(5, null, " 4 ")).toEqual([4]);
     expect(filterPages(4, ["i", "ii", "iii", "iv"], " IV ")).toEqual([4]);
+    // Rows without their own label read "Page 3"; labeled ones show it as secondary text.
+    expect(filterPages(5, null, "Page 3")).toEqual([3]);
+    expect(filterPages(3, ["A1", "A2", "A3"], "page  2")).toEqual([2]);
     expect(parsePhysicalPage("iv", 500)).toBeNull();
     expect(parsePhysicalPage("1e2", 500)).toBeNull();
     expect(pageBrowserLabel(1, ["  Plan A  "])).toBe("  Plan A  ");

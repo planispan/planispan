@@ -1,19 +1,112 @@
 use serde::Serialize;
 use std::collections::{HashMap, HashSet};
 use std::fs::{self, File, OpenOptions};
-use std::io::Write;
+use std::io::{ErrorKind, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::Mutex;
-use std::time::UNIX_EPOCH;
+use std::sync::{Mutex, MutexGuard};
+use std::time::{Duration, UNIX_EPOCH};
 use tauri::ipc::{InvokeBody, Request, Response};
-use tauri::{AppHandle, Manager, State};
-use tauri_plugin_dialog::{DialogExt, FilePath};
+use tauri::webview::PageLoadEvent;
+use tauri::{AppHandle, Manager, State, WindowEvent};
+use tauri_plugin_dialog::{DialogExt, FilePath, MessageDialogButtons};
 
 /// Match projectFile.ts: PDF, session JSON and the 16-byte project header.
 const MAX_FILE_BYTES: usize = (256 + 100) * 1024 * 1024 + 16;
 
+/// The frontend matches this text to unlink a project file whose folder is gone.
+const MISSING_FOLDER_ERROR: &str = "The folder of this file no longer exists.";
+
 static TEMP_FILE_COUNTER: AtomicU64 = AtomicU64::new(0);
+
+/// Longer than the frontend's own wait for pending saves, so this only fires for a hung page.
+const CLOSE_ANSWER_TIMEOUT: Duration = Duration::from_secs(8);
+
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+enum ClosePhase {
+    #[default]
+    Idle,
+    /// Waiting for the frontend to answer the close request with this number.
+    Waiting(u64),
+    Confirming,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum CloseAction {
+    /// No guard is registered, so nothing can answer: close as usual.
+    Close,
+    Ask(u64),
+    /// A request is already in progress.
+    Ignore,
+}
+
+#[derive(Debug, Default)]
+struct CloseState {
+    armed: bool,
+    phase: ClosePhase,
+    requests: u64,
+    /// macOS waits for an answer to end the app (Quit from the Dock, logout or shutdown).
+    terminating: bool,
+}
+
+impl CloseState {
+    fn request(&mut self) -> CloseAction {
+        if !self.armed {
+            return CloseAction::Close;
+        }
+        if self.phase != ClosePhase::Idle {
+            return CloseAction::Ignore;
+        }
+        self.requests += 1;
+        self.phase = ClosePhase::Waiting(self.requests);
+        CloseAction::Ask(self.requests)
+    }
+
+    /// Returns what to do with the frontend's answer: `None` when it is stale.
+    fn answer(&mut self, needs_confirmation: bool) -> Option<bool> {
+        if !matches!(self.phase, ClosePhase::Waiting(_)) {
+            return None;
+        }
+        self.phase = if needs_confirmation {
+            ClosePhase::Confirming
+        } else {
+            ClosePhase::Idle
+        };
+        Some(needs_confirmation)
+    }
+
+    /// True when this request is still unanswered and must be confirmed natively.
+    fn expire(&mut self, request: u64) -> bool {
+        if self.phase != ClosePhase::Waiting(request) {
+            return false;
+        }
+        self.phase = ClosePhase::Confirming;
+        true
+    }
+
+    fn keep_open(&mut self) {
+        self.phase = ClosePhase::Idle;
+    }
+
+    /// A new page has to register its guard again. An open dialog stays in charge.
+    fn page_reloaded(&mut self) {
+        self.armed = false;
+        if matches!(self.phase, ClosePhase::Waiting(_)) {
+            self.phase = ClosePhase::Idle;
+        }
+    }
+}
+
+#[derive(Default)]
+struct CloseGuard(Mutex<CloseState>);
+
+impl CloseGuard {
+    fn lock(&self) -> MutexGuard<'_, CloseState> {
+        self.0
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+}
 
 struct PendingWrite {
     temp_path: PathBuf,
@@ -64,8 +157,10 @@ fn normalize_path(path: &Path) -> Result<PathBuf, String> {
     let file_name = path
         .file_name()
         .ok_or_else(|| "File path has no file name.".to_string())?;
-    let canonical_parent =
-        fs::canonicalize(parent).map_err(|err| format!("Invalid directory path: {err}"))?;
+    let canonical_parent = fs::canonicalize(parent).map_err(|err| match err.kind() {
+        ErrorKind::NotFound => MISSING_FOLDER_ERROR.to_string(),
+        _ => format!("Invalid directory path: {err}"),
+    })?;
     Ok(canonical_parent.join(file_name))
 }
 
@@ -150,11 +245,8 @@ fn request_bytes<'a>(request: &'a Request<'_>) -> Result<&'a [u8], String> {
 
 fn temp_path_for(path: &Path) -> PathBuf {
     let counter = TEMP_FILE_COUNTER.fetch_add(1, Ordering::Relaxed);
-    let name = path
-        .file_name()
-        .and_then(|name| name.to_str())
-        .unwrap_or("project");
-    path.with_file_name(format!(".{name}.{}.{counter}.tmp", std::process::id()))
+    // Without the destination name: a long one would push this past the 255-byte limit.
+    path.with_file_name(format!(".planispan-{}-{counter}.tmp", std::process::id()))
 }
 
 fn write_file_atomically(path: &Path, bytes: &[u8]) -> Result<(), String> {
@@ -428,6 +520,210 @@ fn take_launched_file(state: State<'_, DesktopFileState>) -> Result<Option<Picke
     Ok(path.as_deref().map(picked_file))
 }
 
+/// Ends the close request: closes the app or leaves it open.
+fn resolve_close(app: &AppHandle, close: bool) {
+    let terminating = {
+        let guard = app.state::<CloseGuard>();
+        let mut state = guard.lock();
+        state.keep_open();
+        std::mem::take(&mut state.terminating)
+    };
+    #[cfg(target_os = "macos")]
+    if terminating {
+        // AppKit ends the process itself, so a logout or shutdown can go on.
+        macos_quit::answer(app, close);
+        return;
+    }
+    let _ = terminating;
+    if close {
+        destroy_main_window(app);
+    }
+}
+
+fn destroy_main_window(app: &AppHandle) {
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.destroy();
+    }
+}
+
+fn confirm_close(app: &AppHandle) {
+    let Some(window) = app.get_webview_window("main") else {
+        return;
+    };
+    // The dialog is a sheet of this window, which may be minimized or behind others.
+    let _ = window.unminimize();
+    let _ = window.set_focus();
+    let handle = app.clone();
+    app.dialog()
+        .message("Some changes are not saved. Close anyway?")
+        .title("Planispan")
+        .parent(&window)
+        .buttons(MessageDialogButtons::OkCancelCustom(
+            "Close".to_string(),
+            "Cancel".to_string(),
+        ))
+        .show(move |close| resolve_close(&handle, close));
+}
+
+fn ask_frontend_to_close(app: &AppHandle, request: u64) {
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.eval("window.dispatchEvent(new Event('planispan:close-request'))");
+    }
+    let app = app.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(CLOSE_ANSWER_TIMEOUT);
+        if app.state::<CloseGuard>().lock().expire(request) {
+            confirm_close(&app);
+        }
+    });
+}
+
+#[cfg(target_os = "macos")]
+const QUIT_MENU_ID: &str = "planispan-quit";
+
+/// The default menu, except that Quit goes through the close guard: the predefined item sends
+/// `terminate:`, which ends the process without a close request.
+#[cfg(target_os = "macos")]
+fn app_menu(app: &AppHandle) -> tauri::Result<tauri::menu::Menu<tauri::Wry>> {
+    use tauri::menu::{Menu, MenuItem, MenuItemKind};
+
+    let menu = Menu::default(app)?;
+    if let Some(MenuItemKind::Submenu(app_submenu)) = menu.items()?.into_iter().next() {
+        for item in app_submenu.items()? {
+            if let MenuItemKind::Predefined(predefined) = &item {
+                if predefined.text()?.starts_with("Quit") {
+                    app_submenu.remove(predefined)?;
+                }
+            }
+        }
+        app_submenu.append(&MenuItem::with_id(
+            app,
+            QUIT_MENU_ID,
+            "Quit Planispan",
+            true,
+            Some("CmdOrCtrl+Q"),
+        )?)?;
+    }
+    Ok(menu)
+}
+
+#[cfg(target_os = "macos")]
+fn quit_from_menu(app: &AppHandle) {
+    if app.get_webview_window("main").is_none() {
+        app.exit(0);
+        return;
+    }
+    let action = app.state::<CloseGuard>().lock().request();
+    match action {
+        CloseAction::Close => destroy_main_window(app),
+        CloseAction::Ask(request) => ask_frontend_to_close(app, request),
+        CloseAction::Ignore => {}
+    }
+}
+
+#[tauri::command]
+fn set_close_guard(guard: State<'_, CloseGuard>) {
+    guard.lock().armed = true;
+}
+
+#[tauri::command]
+fn finish_close(app: AppHandle, guard: State<'_, CloseGuard>, needs_confirmation: bool) {
+    let answer = guard.lock().answer(needs_confirmation);
+    match answer {
+        Some(true) => confirm_close(&app),
+        Some(false) => resolve_close(&app, true),
+        None => {}
+    }
+}
+
+/// Quit from the Dock, logout and shutdown send `terminate:`, which ends the process without a
+/// close request. The event loop's delegate has no `applicationShouldTerminate:`, so add one that
+/// goes through the close guard.
+#[cfg(target_os = "macos")]
+mod macos_quit {
+    use super::{ask_frontend_to_close, CloseAction, CloseGuard};
+    use objc2::runtime::{AnyClass, AnyObject, Imp, Sel};
+    use objc2::{ffi, msg_send, sel, MainThreadMarker};
+    use objc2_app_kit::{NSApplication, NSApplicationTerminateReply};
+    use std::sync::OnceLock;
+    use tauri::{AppHandle, Manager};
+
+    static APP: OnceLock<AppHandle> = OnceLock::new();
+
+    extern "C-unwind" fn should_terminate(
+        _delegate: &AnyObject,
+        _selector: Sel,
+        _sender: *mut AnyObject,
+    ) -> NSApplicationTerminateReply {
+        let Some(app) = APP.get() else {
+            return NSApplicationTerminateReply::TerminateNow;
+        };
+        if app.get_webview_window("main").is_none() {
+            return NSApplicationTerminateReply::TerminateNow;
+        }
+        let action = {
+            let guard = app.state::<CloseGuard>();
+            let mut state = guard.lock();
+            let action = state.request();
+            state.terminating = action != CloseAction::Close;
+            action
+        };
+        match action {
+            CloseAction::Close => return NSApplicationTerminateReply::TerminateNow,
+            CloseAction::Ask(request) => ask_frontend_to_close(app, request),
+            // The request in progress also answers this one.
+            CloseAction::Ignore => {}
+        }
+        NSApplicationTerminateReply::TerminateLater
+    }
+
+    pub fn install(app: &AppHandle) {
+        let Some(mtm) = MainThreadMarker::new() else {
+            return;
+        };
+        let Some(delegate) = NSApplication::sharedApplication(mtm).delegate() else {
+            return;
+        };
+        if APP.set(app.clone()).is_err() {
+            return;
+        }
+        // SAFETY: the signature matches `applicationShouldTerminate:` (NSUInteger, self, _cmd,
+        // id), and `class_addMethod` leaves the class alone if it already has the method.
+        unsafe {
+            let class: *const AnyClass = msg_send![&*delegate, class];
+            let method: extern "C-unwind" fn(
+                &AnyObject,
+                Sel,
+                *mut AnyObject,
+            ) -> NSApplicationTerminateReply = should_terminate;
+            let added = ffi::class_addMethod(
+                class.cast_mut(),
+                sel!(applicationShouldTerminate:),
+                std::mem::transmute::<
+                    extern "C-unwind" fn(
+                        &AnyObject,
+                        Sel,
+                        *mut AnyObject,
+                    ) -> NSApplicationTerminateReply,
+                    Imp,
+                >(method),
+                c"Q@:@".as_ptr(),
+            );
+            if !added.as_bool() {
+                eprintln!("Could not guard Quit from the Dock, logout and shutdown.");
+            }
+        }
+    }
+
+    pub fn answer(app: &AppHandle, close: bool) {
+        let _ = app.run_on_main_thread(move || {
+            if let Some(mtm) = MainThreadMarker::new() {
+                NSApplication::sharedApplication(mtm).replyToApplicationShouldTerminate(close);
+            }
+        });
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let file_state = DesktopFileState::default();
@@ -437,9 +733,32 @@ pub fn run() {
         }
     }
 
-    let app = tauri::Builder::default()
+    let builder = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        // Opens target="_blank" links in the browser; the capability allows only this repository.
+        .plugin(tauri_plugin_opener::init())
         .manage(file_state)
+        .manage(CloseGuard::default())
+        .on_page_load(|webview, payload| {
+            if webview.label() == "main" && payload.event() == PageLoadEvent::Started {
+                webview.state::<CloseGuard>().lock().page_reloaded();
+            }
+        })
+        .on_window_event(|window, event| {
+            let WindowEvent::CloseRequested { api, .. } = event else {
+                return;
+            };
+            if window.label() != "main" {
+                return;
+            }
+            let action = window.state::<CloseGuard>().lock().request();
+            if action != CloseAction::Close {
+                api.prevent_close();
+            }
+            if let CloseAction::Ask(request) = action {
+                ask_frontend_to_close(window.app_handle(), request);
+            }
+        })
         .invoke_handler(tauri::generate_handler![
             open_project_file,
             pick_save_project_path,
@@ -451,11 +770,26 @@ pub fn run() {
             finish_write_allowed_file,
             abort_write_allowed_file,
             take_launched_file,
-        ])
+            set_close_guard,
+            finish_close,
+        ]);
+
+    #[cfg(target_os = "macos")]
+    let builder = builder.menu(app_menu).on_menu_event(|app, event| {
+        if event.id() == QUIT_MENU_ID {
+            quit_from_menu(app);
+        }
+    });
+
+    let app = builder
         .build(tauri::generate_context!())
         .expect("error while building Planispan desktop shell");
 
     app.run(|_app_handle, _event| {
+        #[cfg(target_os = "macos")]
+        if matches!(_event, tauri::RunEvent::Ready) {
+            macos_quit::install(_app_handle);
+        }
         #[cfg(target_os = "macos")]
         if let tauri::RunEvent::Opened { urls } = _event {
             let state = _app_handle.state::<DesktopFileState>();
@@ -480,6 +814,56 @@ pub fn run() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn armed_close_state() -> CloseState {
+        CloseState {
+            armed: true,
+            ..CloseState::default()
+        }
+    }
+
+    #[test]
+    fn closes_normally_until_the_frontend_registers_its_guard() {
+        let mut state = CloseState::default();
+        assert_eq!(state.request(), CloseAction::Close);
+        state.armed = true;
+        assert_eq!(state.request(), CloseAction::Ask(1));
+    }
+
+    #[test]
+    fn keeps_a_single_close_request_in_progress() {
+        let mut state = armed_close_state();
+        assert_eq!(state.request(), CloseAction::Ask(1));
+        assert_eq!(state.request(), CloseAction::Ignore);
+        assert_eq!(state.answer(true), Some(true));
+        assert_eq!(state.request(), CloseAction::Ignore);
+        assert_eq!(state.answer(false), None);
+        assert!(!state.expire(1));
+        state.keep_open();
+        assert_eq!(state.request(), CloseAction::Ask(2));
+        assert_eq!(state.answer(false), Some(false));
+    }
+
+    #[test]
+    fn confirms_natively_only_for_the_unanswered_request() {
+        let mut state = armed_close_state();
+        assert_eq!(state.request(), CloseAction::Ask(1));
+        assert_eq!(state.answer(true), Some(true));
+        state.keep_open();
+        assert_eq!(state.request(), CloseAction::Ask(2));
+        assert!(!state.expire(1));
+        assert!(state.expire(2));
+        assert_eq!(state.answer(false), None);
+    }
+
+    #[test]
+    fn requires_a_new_registration_after_a_page_reload() {
+        let mut state = armed_close_state();
+        state.request();
+        state.page_reloaded();
+        assert!(!state.expire(1));
+        assert_eq!(state.request(), CloseAction::Close);
+    }
 
     #[test]
     fn accepts_only_project_and_pdf_extensions() {
@@ -584,6 +968,38 @@ mod tests {
         ));
         let _ = fs::create_dir_all(&dir);
         dir
+    }
+
+    #[test]
+    fn saves_files_whose_name_is_at_the_length_limit() {
+        let dir = test_dir("long-name");
+        // Mostly single-byte: APFS counts characters rather than bytes.
+        let name = format!("\u{e9}{}.planispan", "a".repeat(243));
+        assert_eq!(name.len(), 255);
+        let target = dir.join(name);
+
+        write_file_atomically(&target, b"small").unwrap();
+        assert_eq!(fs::read(&target).unwrap(), b"small");
+
+        let state = DesktopFileState::default();
+        begin_chunked_write(&state, &target).unwrap();
+        append_chunk(&state, &target, b"chunked").unwrap();
+        finish_chunked_write(&state, &target).unwrap();
+        assert_eq!(fs::read(&target).unwrap(), b"chunked");
+        assert_eq!(fs::read_dir(&dir).unwrap().count(), 1);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn reports_a_missing_folder_with_the_text_the_frontend_matches() {
+        let dir = test_dir("missing-folder");
+        let target = dir.join("gone").join("house.planispan");
+        let state = DesktopFileState::default();
+        assert_eq!(
+            ensure_allowed(&state, target.to_str().unwrap()),
+            Err(MISSING_FOLDER_ERROR.to_string())
+        );
+        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]

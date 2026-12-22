@@ -2048,3 +2048,65 @@ describe("Snap interaction scope", () => {
     }
   });
 });
+
+describe("composite snap target index", () => {
+  let seed = 0x2468ace;
+  const random = () => {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    return seed / 0x100000000;
+  };
+  // A coarse grid makes exact distance ties and shared points common.
+  const coordinate = (max: number) => Math.round(random() * (max / 4)) * 4;
+  const point = () => ({ x: coordinate(bounds.width), y: coordinate(bounds.height) });
+  const targetsOf = (count: number, measurementId: string): SnapTarget[] =>
+    Array.from({ length: count }, (_, primitiveIndex): SnapTarget => {
+      const base = { measurementId, measurementIndex: primitiveIndex % 3, primitiveIndex };
+      const start = point();
+      return random() < 0.5
+        ? { ...base, kind: "vertex", point: start }
+        : { ...base, kind: "segment", start, end: point(), endVertexIndex: -2 };
+    });
+
+  it.each([
+    [0, 600],
+    [5, 600],
+    [400, 7],
+    [20, 20],
+    [500, 900],
+  ])("matches the linear scan with %i primary and %i extra targets", (primaryCount, extraCount) => {
+    const primary = targetsOf(primaryCount, "measurement");
+    const extra = targetsOf(extraCount, "pdf");
+    const indexed = combineSnapTargets(primary, extra);
+    const linear = combineSnapTargets(primary, extra, false);
+
+    expect(indexed).toEqual(linear);
+    for (let i = 0; i < 400; i += 1) {
+      const raw = point();
+      const anchor = point();
+      const zoom = [0.1, 0.5, 1, 2.7, 8][i % 5]!;
+      expect(resolveSnapCandidate(raw, zoom, indexed, bounds)).toEqual(
+        resolveSnapCandidate(raw, zoom, linear, bounds),
+      );
+      expect(resolveSnapWithOrtho(anchor, raw, zoom, indexed, bounds)).toEqual(
+        resolveSnapWithOrtho(anchor, raw, zoom, linear, bounds),
+      );
+    }
+  });
+
+  it("indexes the extra targets only once while the primary targets change", () => {
+    const extra = targetsOf(100, "pdf");
+    let reads = 0;
+    Object.defineProperty(extra[0]!, "measurementIndex", {
+      get: () => {
+        reads += 1;
+        return 0;
+      },
+    });
+    combineSnapTargets(targetsOf(40, "a"), extra);
+    const afterFirst = reads;
+    combineSnapTargets(targetsOf(41, "b"), extra);
+
+    expect(afterFirst).toBeGreaterThan(0);
+    expect(reads).toBe(afterFirst);
+  });
+});

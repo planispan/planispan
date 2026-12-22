@@ -18,6 +18,7 @@ import {
   strokeDashPattern,
 } from "../../utils/measurementStyle";
 import { downloadBlob } from "../../services/exportDownload";
+import { getAppPreferences } from "../../utils/appPreferences";
 import { countItemName } from "../../utils/countItems";
 import { getMeasuringCalibration } from "../../utils/calibration";
 import { normalizeRotation } from "../../utils/coordinates";
@@ -361,7 +362,12 @@ function drawMeasurementGeometry(
   const unitScale = logicalUnitScale(viewport);
 
   // Respect each measurement's custom or auto-classification color, fill opacity, and stroke style.
-  const effectiveHex = resolveMeasurementColor(measurement, { autoColorDimension });
+  const { defaultMeasurementColor, defaultCloudColor } = getAppPreferences();
+  const effectiveHex = resolveMeasurementColor(measurement, {
+    autoColorDimension,
+    defaultMeasurementColor,
+    defaultCloudColor,
+  });
   const effectiveOpacity = resolveMeasurementFillOpacity(measurement);
   const strokeDash = strokeDashPattern(resolveMeasurementStrokeStyle(measurement));
   const dashArray = strokeDash ? strokeDash.map((value) => value * unitScale) : undefined;
