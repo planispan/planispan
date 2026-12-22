@@ -1,4 +1,4 @@
-import type { PDFPageProxy } from "pdfjs-dist";
+import type { PDFDocumentProxy, PDFPageProxy } from "pdfjs-dist";
 import type { LogicalPageBounds, Point } from "../../types/domain";
 import { clipSegmentToPage, type SnapTarget } from "./snapping";
 
@@ -11,6 +11,10 @@ const OP_LINE_TO = 14;
 const OP_CLOSE_PATH = 18;
 const OP_RECTANGLE = 19;
 const OP_END_PATH = 28;
+const OP_PAINT_FORM_XOBJECT_BEGIN = 74;
+const OP_PAINT_FORM_XOBJECT_END = 75;
+const OP_BEGIN_ANNOTATION = 80;
+const OP_END_ANNOTATION = 81;
 const OP_CONSTRUCT_PATH = 91;
 
 const DRAW_MOVE_TO = 0;
@@ -19,16 +23,23 @@ const DRAW_CURVE_TO = 2;
 const DRAW_QUADRATIC_CURVE_TO = 3;
 const DRAW_CLOSE_PATH = 4;
 
-export const MAX_PDF_SEGMENTS = 6000;
-export const MAX_PDF_VERTICES = 8000;
-export const MAX_PDF_INTERSECTIONS = 2000;
+export const MAX_PDF_SEGMENTS = 30_000;
+export const MAX_PDF_VERTICES = 60_000;
+export const MAX_PDF_INTERSECTIONS = 10_000;
+/** Memory ceiling for segments collected before the longest ones are selected. */
+const MAX_COLLECTED_SEGMENTS = 300_000;
 const MIN_SEGMENT_LENGTH = 0.5;
 const MIN_MIDPOINT_SEGMENT_LENGTH = 8;
 const VERTEX_QUANTIZE = 10; // 0.1 page-unit grid for deduplicating shared corners.
 const INTERSECTION_GRID_CELL = 40;
 const MAX_INTERSECTION_CELL_SEGMENTS = 48;
+/** Time and memory ceiling for the cells visited while filling the intersection grid. */
+const MAX_INTERSECTION_CELL_VISITS = 500_000;
+/** Widens the grid walk so that a crossing on a cell border is not lost to rounding. */
+const INTERSECTION_CELL_MARGIN = 1e-3;
 const PDF_SNAP_MEASUREMENT_ID = "__pdf__";
 const PDF_SNAP_MEASUREMENT_INDEX = 1_000_000;
+const MAX_CACHED_PAGE_TARGETS = 3;
 
 type Matrix6 = [number, number, number, number, number, number];
 
@@ -48,6 +59,13 @@ function multiplyMatrix(a: Matrix6, b: Matrix6): Matrix6 {
     a[0] * b[4] + a[2] * b[5] + a[4],
     a[1] * b[4] + a[3] * b[5] + a[5],
   ];
+}
+
+/** Applies an operator matrix argument; PDF.js passes plain or typed arrays, or null. */
+function concatMatrix(ctm: Matrix6, matrix: unknown): Matrix6 {
+  if (!matrix) return ctm;
+  const [a, b, c, d, e, f] = Array.from(matrix as ArrayLike<number>) as Matrix6;
+  return multiplyMatrix(ctm, [a, b, c, d, e, f]);
 }
 
 function applyMatrix(m: Matrix6, x: number, y: number): Point {
@@ -84,9 +102,71 @@ function segmentIntersection(
   return Number.isFinite(x) && Number.isFinite(y) ? { x, y } : null;
 }
 
+/** Segment indices from longest to shortest; equal lengths keep drawing order. */
+function rankByLength(coords: readonly number[]): Uint32Array {
+  const lengths = new Float64Array(coords.length / 4);
+  const order = new Uint32Array(lengths.length);
+  for (let i = 0; i < lengths.length; i += 1) {
+    const base = i * 4;
+    lengths[i] = Math.hypot(
+      coords[base + 2]! - coords[base]!,
+      coords[base + 3]! - coords[base + 1]!,
+    );
+    order[i] = i;
+  }
+  return order.sort((a, b) => lengths[b]! - lengths[a]! || a - b);
+}
+
+/** Keeps the longest segments, still in drawing order. */
+function keepLongestSegments(coords: number[], limit: number): number[] {
+  if (coords.length / 4 <= limit) return coords;
+  const selected = rankByLength(coords).subarray(0, limit).sort();
+  const kept: number[] = [];
+  for (const s of selected) {
+    const base = s * 4;
+    kept.push(coords[base]!, coords[base + 1]!, coords[base + 2]!, coords[base + 3]!);
+  }
+  return kept;
+}
+
+/** Visits every grid cell that an on-page segment passes through or touches. */
+function forEachCrossedCell(
+  x0: number,
+  y0: number,
+  x1: number,
+  y1: number,
+  visit: (cx: number, cy: number) => void,
+): void {
+  const cellOf = (value: number) => Math.max(0, Math.floor(value / INTERSECTION_GRID_CELL));
+  const minX = Math.min(x0, x1);
+  const maxX = Math.max(x0, x1);
+  const lastCx = cellOf(maxX + INTERSECTION_CELL_MARGIN);
+  for (let cx = cellOf(minX - INTERSECTION_CELL_MARGIN); cx <= lastCx; cx += 1) {
+    let fromY = y0;
+    let toY = y1;
+    if (x0 !== x1) {
+      // The part of the segment inside this column.
+      const left = cx * INTERSECTION_GRID_CELL - INTERSECTION_CELL_MARGIN;
+      const right = (cx + 1) * INTERSECTION_GRID_CELL + INTERSECTION_CELL_MARGIN;
+      const slope = (y1 - y0) / (x1 - x0);
+      fromY = y0 + (Math.max(minX, left) - x0) * slope;
+      toY = y0 + (Math.min(maxX, right) - x0) * slope;
+    }
+    const lastCy = cellOf(Math.max(fromY, toY) + INTERSECTION_CELL_MARGIN);
+    for (let cy = cellOf(Math.min(fromY, toY) - INTERSECTION_CELL_MARGIN); cy <= lastCy; cy += 1) {
+      visit(cx, cy);
+    }
+  }
+}
+
+function quantizedKey(x: number, y: number): string {
+  return `${Math.round(x * VERTEX_QUANTIZE)},${Math.round(y * VERTEX_QUANTIZE)}`;
+}
+
 /**
  * Extracts vector line segments, endpoints, midpoints, and interior crossings from a PDF page's
- * operator list in logical page coordinates, bounded for dense CAD drawings.
+ * operator list in logical page coordinates, bounded for dense CAD drawings: exact duplicate
+ * segments are dropped and, beyond the limit, the longest ones are kept.
  */
 export function extractVectorSnapGeometry(
   fnArray: readonly number[],
@@ -103,42 +183,54 @@ export function extractVectorSnapGeometry(
     viewportTransform[5] ?? 0,
   ];
   let ctm: Matrix6 = [...baseMatrix];
-  const stack: Matrix6[] = [];
+  let stack: Matrix6[] = [];
+  // Graphics state outside each open form XObject; inner save/restore cannot reach it.
+  const formStates: { ctm: Matrix6; stack: Matrix6[] }[] = [];
 
-  const segmentCoords: number[] = [];
+  const collectedCoords: number[] = [];
+  const seenSegments = new Set<string>();
+  const curveCoords: number[] = [];
   const vertexCoords: number[] = [];
   const seenVertices = new Set<string>();
 
-  function addVertex(x: number, y: number): void {
-    if (vertexCoords.length / 2 >= MAX_PDF_VERTICES) return;
+  function collectionFull(): boolean {
+    return collectedCoords.length / 4 >= MAX_COLLECTED_SEGMENTS;
+  }
+
+  function addCurveEnd(point: Point): void {
+    if (curveCoords.length / 2 < MAX_PDF_VERTICES) curveCoords.push(point.x, point.y);
+  }
+
+  function addVertex(x: number, y: number, limit: number): void {
+    if (vertexCoords.length / 2 >= limit) return;
     if (!Number.isFinite(x) || !Number.isFinite(y)) return;
     if (x < 0 || y < 0 || x > bounds.width || y > bounds.height) return;
-    const key = `${Math.round(x * VERTEX_QUANTIZE)},${Math.round(y * VERTEX_QUANTIZE)}`;
+    const key = quantizedKey(x, y);
     if (seenVertices.has(key)) return;
     seenVertices.add(key);
     vertexCoords.push(x, y);
   }
 
   function addSegment(p0: Point, p1: Point): void {
-    if (segmentCoords.length / 4 >= MAX_PDF_SEGMENTS) return;
+    if (collectionFull()) return;
     const clipped = clipSegmentToPage(p0, p1, bounds);
     if (!clipped) return;
     const { start, end } = clipped;
     const length = Math.hypot(end.x - start.x, end.y - start.y);
     if (!(length >= MIN_SEGMENT_LENGTH)) return;
-    segmentCoords.push(start.x, start.y, end.x, end.y);
-    addVertex(start.x, start.y);
-    addVertex(end.x, end.y);
-    if (length >= MIN_MIDPOINT_SEGMENT_LENGTH) {
-      addVertex((start.x + end.x) / 2, (start.y + end.y) / 2);
-    }
+    const startKey = quantizedKey(start.x, start.y);
+    const endKey = quantizedKey(end.x, end.y);
+    const key = startKey < endKey ? `${startKey};${endKey}` : `${endKey};${startKey}`;
+    if (seenSegments.has(key)) return;
+    seenSegments.add(key);
+    collectedCoords.push(start.x, start.y, end.x, end.y);
   }
 
   function consumeDrawOps(data: ArrayLike<number>): void {
     let start: Point | null = null;
     let current: Point | null = null;
     let index = 0;
-    while (index < data.length && segmentCoords.length / 4 < MAX_PDF_SEGMENTS) {
+    while (index < data.length && !collectionFull()) {
       const cmd = data[index++]!;
       if (cmd === DRAW_MOVE_TO) {
         const pt = applyMatrix(ctm, data[index++] ?? 0, data[index++] ?? 0);
@@ -151,14 +243,14 @@ export function extractVectorSnapGeometry(
       } else if (cmd === DRAW_CURVE_TO) {
         const end = applyMatrix(ctm, data[index + 4] ?? 0, data[index + 5] ?? 0);
         index += 6;
-        if (current) addVertex(current.x, current.y);
-        addVertex(end.x, end.y);
+        if (current) addCurveEnd(current);
+        addCurveEnd(end);
         current = end;
       } else if (cmd === DRAW_QUADRATIC_CURVE_TO) {
         const end = applyMatrix(ctm, data[index + 2] ?? 0, data[index + 3] ?? 0);
         index += 4;
-        if (current) addVertex(current.x, current.y);
-        addVertex(end.x, end.y);
+        if (current) addCurveEnd(current);
+        addCurveEnd(end);
         current = end;
       } else if (cmd === DRAW_CLOSE_PATH) {
         if (current && start) addSegment(current, start);
@@ -173,7 +265,7 @@ export function extractVectorSnapGeometry(
     let start: Point | null = null;
     let current: Point | null = null;
     let ci = 0;
-    for (let i = 0; i < ops.length && segmentCoords.length / 4 < MAX_PDF_SEGMENTS; i += 1) {
+    for (let i = 0; i < ops.length && !collectionFull(); i += 1) {
       const op = ops[i];
       if (op === OP_MOVE_TO) {
         const pt = applyMatrix(ctm, coords[ci++] ?? 0, coords[ci++] ?? 0);
@@ -225,6 +317,21 @@ export function extractVectorSnapGeometry(
     } else if (fn === OP_RESTORE) {
       const prev = stack.pop();
       if (prev) ctm = prev;
+    } else if (fn === OP_PAINT_FORM_XOBJECT_BEGIN) {
+      formStates.push({ ctm, stack });
+      stack = [];
+      ctm = concatMatrix(ctm, args?.[0]);
+    } else if (fn === OP_PAINT_FORM_XOBJECT_END) {
+      const outer = formStates.pop();
+      if (outer) ({ ctm, stack } = outer);
+    } else if (fn === OP_BEGIN_ANNOTATION) {
+      // Like the PDF.js canvas: annotations start from the viewport, not the page's final state.
+      stack = [];
+      // args: [id, rect, transform, matrix, hasOwnCanvas]
+      ctm = concatMatrix(concatMatrix(baseMatrix, args?.[2]), args?.[3]);
+    } else if (fn === OP_END_ANNOTATION) {
+      stack = [];
+      ctm = baseMatrix;
     } else if (fn === OP_TRANSFORM && Array.isArray(args) && args.length >= 6) {
       ctm = multiplyMatrix(ctm, [
         Number(args[0]),
@@ -272,40 +379,47 @@ export function extractVectorSnapGeometry(
     }
   }
 
-  // Extract interior segment-segment intersections using a bounded spatial hash grid.
+  const segmentCoords = keepLongestSegments(collectedCoords, MAX_PDF_SEGMENTS);
   const segmentCount = segmentCoords.length / 4;
+  // When the vertex or grid-cell budgets can run out, spend them on the longest segments first.
+  const priority =
+    segmentCount * 3 > MAX_PDF_VERTICES - MAX_PDF_INTERSECTIONS
+      ? rankByLength(segmentCoords)
+      : Uint32Array.from({ length: segmentCount }, (_, s) => s);
+
+  // Extract interior segment-segment intersections using a bounded spatial hash grid.
+  // They are found first so that endpoints cannot use up their share of the vertex budget.
+  const hits: number[] = [];
+  const seenHits = new Set<string>();
   if (segmentCount >= 2) {
-    const grid = new Map<string, number[]>();
-    for (let s = 0; s < segmentCount; s += 1) {
+    const grid = new Map<number, number[]>();
+    let visits = 0;
+    for (const s of priority) {
+      if (visits >= MAX_INTERSECTION_CELL_VISITS) break;
       const base = s * 4;
-      const x0 = segmentCoords[base]!;
-      const y0 = segmentCoords[base + 1]!;
-      const x1 = segmentCoords[base + 2]!;
-      const y1 = segmentCoords[base + 3]!;
-      const minCx = Math.floor(Math.min(x0, x1) / INTERSECTION_GRID_CELL);
-      const maxCx = Math.floor(Math.max(x0, x1) / INTERSECTION_GRID_CELL);
-      const minCy = Math.floor(Math.min(y0, y1) / INTERSECTION_GRID_CELL);
-      const maxCy = Math.floor(Math.max(y0, y1) / INTERSECTION_GRID_CELL);
-      // Skip oversized grid spans (e.g. diagonal border lines across huge pages) from hashing into hundreds of cells.
-      if ((maxCx - minCx + 1) * (maxCy - minCy + 1) > 64) continue;
-      for (let cx = minCx; cx <= maxCx; cx += 1) {
-        for (let cy = minCy; cy <= maxCy; cy += 1) {
-          const key = `${cx},${cy}`;
+      forEachCrossedCell(
+        segmentCoords[base]!,
+        segmentCoords[base + 1]!,
+        segmentCoords[base + 2]!,
+        segmentCoords[base + 3]!,
+        (cx, cy) => {
+          visits += 1;
+          // Exact and collision-free: on-page cell coordinates are small and non-negative.
+          const key = cx * 0x1_000_000 + cy;
           let cell = grid.get(key);
           if (!cell) {
             cell = [];
             grid.set(key, cell);
           }
           if (cell.length < MAX_INTERSECTION_CELL_SEGMENTS) cell.push(s);
-        }
-      }
+        },
+      );
     }
-    let intersectionsAdded = 0;
     for (const cell of grid.values()) {
-      if (intersectionsAdded >= MAX_PDF_INTERSECTIONS) break;
-      for (let i = 0; i < cell.length && intersectionsAdded < MAX_PDF_INTERSECTIONS; i += 1) {
+      if (hits.length / 2 >= MAX_PDF_INTERSECTIONS) break;
+      for (let i = 0; i < cell.length && hits.length / 2 < MAX_PDF_INTERSECTIONS; i += 1) {
         const a = cell[i]! * 4;
-        for (let j = i + 1; j < cell.length && intersectionsAdded < MAX_PDF_INTERSECTIONS; j += 1) {
+        for (let j = i + 1; j < cell.length && hits.length / 2 < MAX_PDF_INTERSECTIONS; j += 1) {
           const b = cell[j]! * 4;
           const hit = segmentIntersection(
             segmentCoords[a]!,
@@ -317,14 +431,34 @@ export function extractVectorSnapGeometry(
             segmentCoords[b + 2]!,
             segmentCoords[b + 3]!,
           );
-          if (hit) {
-            const before = vertexCoords.length;
-            addVertex(hit.x, hit.y);
-            if (vertexCoords.length > before) intersectionsAdded += 1;
-          }
+          if (!hit) continue;
+          const key = quantizedKey(hit.x, hit.y);
+          if (seenHits.has(key)) continue;
+          seenHits.add(key);
+          hits.push(hit.x, hit.y);
         }
       }
     }
+  }
+
+  const endpointLimit = MAX_PDF_VERTICES - hits.length / 2;
+  for (const s of priority) {
+    const base = s * 4;
+    const x0 = segmentCoords[base]!;
+    const y0 = segmentCoords[base + 1]!;
+    const x1 = segmentCoords[base + 2]!;
+    const y1 = segmentCoords[base + 3]!;
+    addVertex(x0, y0, endpointLimit);
+    addVertex(x1, y1, endpointLimit);
+    if (Math.hypot(x1 - x0, y1 - y0) >= MIN_MIDPOINT_SEGMENT_LENGTH) {
+      addVertex((x0 + x1) / 2, (y0 + y1) / 2, endpointLimit);
+    }
+  }
+  for (let i = 0; i < curveCoords.length; i += 2) {
+    addVertex(curveCoords[i]!, curveCoords[i + 1]!, endpointLimit);
+  }
+  for (let i = 0; i < hits.length; i += 2) {
+    addVertex(hits[i]!, hits[i + 1]!, MAX_PDF_VERTICES);
   }
 
   return {
@@ -362,7 +496,96 @@ export function buildPdfSnapTargets(data: VectorSnapData): SnapTarget[] {
   return targets;
 }
 
-const pageTargetsCache = new WeakMap<PDFPageProxy, Map<number, Promise<readonly SnapTarget[]>>>();
+type OptionalContentConfig = Awaited<ReturnType<PDFDocumentProxy["getOptionalContentConfig"]>>;
+
+const OP_BEGIN_MARKED_CONTENT = 69;
+const OP_BEGIN_MARKED_CONTENT_PROPS = 70;
+const OP_END_MARKED_CONTENT = 71;
+// What the PDF.js canvas skips in hidden content. Save, restore and transform still run there.
+const HIDDEN_CONTENT_OPS = new Set([
+  OP_CONSTRUCT_PATH,
+  OP_MOVE_TO,
+  OP_LINE_TO,
+  OP_CLOSE_PATH,
+  OP_RECTANGLE,
+  OP_PAINT_FORM_XOBJECT_BEGIN,
+  OP_PAINT_FORM_XOBJECT_END,
+]);
+
+/** Drops what the canvas would not paint because its optional content (layer) is hidden. */
+async function removeHiddenContent(
+  fnArray: readonly number[],
+  argsArray: readonly unknown[],
+  pdfDocument: PDFDocumentProxy | undefined,
+): Promise<{ fnArray: readonly number[]; argsArray: readonly unknown[] }> {
+  const unfiltered = { fnArray, argsArray };
+  const hasLayers = fnArray.some(
+    (fn, i) => fn === OP_BEGIN_MARKED_CONTENT_PROPS && (argsArray[i] as unknown[])[0] === "OC",
+  );
+  if (!hasLayers || !pdfDocument) return unfiltered;
+  let config: OptionalContentConfig;
+  try {
+    // The same default configuration page.render() uses.
+    config = await pdfDocument.getOptionalContentConfig({ intent: "display" });
+  } catch {
+    return unfiltered;
+  }
+
+  const visibleFns: number[] = [];
+  const visibleArgs: unknown[] = [];
+  const markedContent: boolean[] = [];
+  let hiddenDepth = 0;
+  for (let i = 0; i < fnArray.length; i += 1) {
+    const fn = fnArray[i]!;
+    if (fn === OP_BEGIN_MARKED_CONTENT || fn === OP_BEGIN_MARKED_CONTENT_PROPS) {
+      const [tag, properties] = (argsArray[i] ?? []) as [unknown, unknown];
+      const visible =
+        fn === OP_BEGIN_MARKED_CONTENT ||
+        tag !== "OC" ||
+        config.isVisible(properties as Parameters<OptionalContentConfig["isVisible"]>[0]);
+      markedContent.push(visible);
+      if (!visible) hiddenDepth += 1;
+    } else if (fn === OP_END_MARKED_CONTENT) {
+      if (markedContent.pop() === false) hiddenDepth -= 1;
+    } else if (hiddenDepth === 0 || !HIDDEN_CONTENT_OPS.has(fn)) {
+      visibleFns.push(fn);
+      visibleArgs.push(argsArray[i]);
+    }
+  }
+  return { fnArray: visibleFns, argsArray: visibleArgs };
+}
+
+interface PageTargetsEntry {
+  task: Promise<readonly SnapTarget[]>;
+  pending: boolean;
+}
+
+const pageTargetsCache = new WeakMap<PDFPageProxy, Map<number, PageTargetsEntry>>();
+// Least recently used first. Weak, so a closed document's pages stay collectable.
+let recentPageTargets: { page: WeakRef<PDFPageProxy>; rotation: number }[] = [];
+
+function markPageTargetsUsed(pdfPage: PDFPageProxy, rotation: number): void {
+  recentPageTargets = recentPageTargets.filter((recent) => {
+    const page = recent.page.deref();
+    return page !== undefined && (page !== pdfPage || recent.rotation !== rotation);
+  });
+  recentPageTargets.push({ page: new WeakRef(pdfPage), rotation });
+  trimPageTargetsCache();
+}
+
+/** Evicts the least recently used pages/rotations; running extractions are never dropped. */
+function trimPageTargetsCache(): void {
+  let excess = recentPageTargets.length - MAX_CACHED_PAGE_TARGETS;
+  recentPageTargets = recentPageTargets.filter(({ page, rotation }) => {
+    if (excess <= 0) return true;
+    const pdfPage = page.deref();
+    const byRotation = pdfPage && pageTargetsCache.get(pdfPage);
+    if (byRotation?.get(rotation)?.pending) return true;
+    byRotation?.delete(rotation);
+    excess -= 1;
+    return false;
+  });
+}
 
 let sharedWorker: Worker | null = null;
 let nextRequestId = 1;
@@ -414,6 +637,10 @@ function runExtractionInWorker(
         fn === OP_SAVE ||
         fn === OP_RESTORE ||
         fn === OP_TRANSFORM ||
+        fn === OP_PAINT_FORM_XOBJECT_BEGIN ||
+        fn === OP_PAINT_FORM_XOBJECT_END ||
+        fn === OP_BEGIN_ANNOTATION ||
+        fn === OP_END_ANNOTATION ||
         fn === OP_CONSTRUCT_PATH ||
         fn === OP_MOVE_TO ||
         fn === OP_LINE_TO ||
@@ -438,6 +665,7 @@ function runExtractionInWorker(
 export function loadPageVectorSnapTargets(
   pdfPage: PDFPageProxy,
   bounds: LogicalPageBounds,
+  pdfDocument?: PDFDocumentProxy,
 ): Promise<readonly SnapTarget[]> {
   if (typeof pdfPage.getOperatorList !== "function") return Promise.resolve([]);
   let byRotation = pageTargetsCache.get(pdfPage);
@@ -446,22 +674,35 @@ export function loadPageVectorSnapTargets(
     pageTargetsCache.set(pdfPage, byRotation);
   }
   const existing = byRotation.get(bounds.rotation);
-  if (existing) return existing;
+  if (existing) {
+    markPageTargetsUsed(pdfPage, bounds.rotation);
+    return existing.task;
+  }
 
-  const task = Promise.resolve()
+  const entry = { pending: true } as PageTargetsEntry;
+  entry.task = Promise.resolve()
     .then(async () => {
       const operatorList = await pdfPage.getOperatorList();
-      const viewport = pdfPage.getViewport({ scale: 1, rotation: bounds.rotation });
-      const data = await runExtractionInWorker(
+      const { fnArray, argsArray } = await removeHiddenContent(
         operatorList.fnArray,
         operatorList.argsArray,
-        viewport.transform,
-        bounds,
+        pdfDocument,
       );
+      const viewport = pdfPage.getViewport({ scale: 1, rotation: bounds.rotation });
+      const data = await runExtractionInWorker(fnArray, argsArray, viewport.transform, bounds);
       return buildPdfSnapTargets(data);
     })
-    .catch(() => [] as readonly SnapTarget[]);
+    .catch(() => {
+      // Do not cache a failed extraction, so the next request tries again.
+      byRotation.delete(bounds.rotation);
+      return [] as readonly SnapTarget[];
+    })
+    .finally(() => {
+      entry.pending = false;
+      trimPageTargetsCache();
+    });
 
-  byRotation.set(bounds.rotation, task);
-  return task;
+  byRotation.set(bounds.rotation, entry);
+  markPageTargetsUsed(pdfPage, bounds.rotation);
+  return entry.task;
 }

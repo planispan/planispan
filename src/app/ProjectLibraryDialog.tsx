@@ -26,6 +26,7 @@ interface ProjectLibraryDialogProps {
 }
 
 const PDF_UNAVAILABLE_REASON = "The PDF of this project is no longer on this device.";
+const UNREADABLE_REASON = "This version can't read this project.";
 
 function Icon({ children }: { children: ReactNode }) {
   return (
@@ -202,6 +203,12 @@ export function ProjectLibraryDialog({
                   ? project.id === activeProjectId
                   : project.isCurrent;
                 const isOpen = isCurrent && currentSessionLoaded;
+                const unavailableReason =
+                  project.pageCount === null
+                    ? UNREADABLE_REASON
+                    : project.pdfAvailable
+                      ? undefined
+                      : PDF_UNAVAILABLE_REASON;
                 return (
                   <li className={styles.project} key={project.id}>
                     <div className={styles.projectInfo}>
@@ -209,7 +216,9 @@ export function ProjectLibraryDialog({
                         <h3 title={project.name}>{project.name}</h3>
                       </div>
                       <p>
-                        {project.pageCount} {project.pageCount === 1 ? "page" : "pages"}
+                        {project.pageCount === null
+                          ? "Can't be read by this version"
+                          : `${project.pageCount} ${project.pageCount === 1 ? "page" : "pages"}`}
                         <span aria-hidden="true"> · </span>
                         Saved {formatSavedDate(project.savedAt, dateFormat)}
                       </p>
@@ -219,13 +228,9 @@ export function ProjectLibraryDialog({
                       {!project.pdfAvailable && <Badge variant="warning">PDF unavailable</Badge>}
                       <IconButton
                         icon={openIcon}
-                        disabled={opening || isOpen || !project.pdfAvailable}
+                        disabled={opening || isOpen || unavailableReason !== undefined}
                         disabledReason={
-                          isOpen
-                            ? "This project is already open."
-                            : project.pdfAvailable
-                              ? undefined
-                              : PDF_UNAVAILABLE_REASON
+                          isOpen ? "This project is already open." : unavailableReason
                         }
                         tooltip={isCurrent && !isOpen ? "Continue" : "Open"}
                         aria-label={`${isOpen ? "Current project" : isCurrent ? "Continue project" : "Open project"} ${project.name}`}
@@ -237,8 +242,8 @@ export function ProjectLibraryDialog({
                       />
                       <IconButton
                         icon={exportIcon}
-                        disabled={opening || !project.pdfAvailable}
-                        disabledReason={project.pdfAvailable ? undefined : PDF_UNAVAILABLE_REASON}
+                        disabled={opening || unavailableReason !== undefined}
+                        disabledReason={unavailableReason}
                         tooltip="Export"
                         aria-label={`Export project ${project.name}`}
                         onClick={() => onExportProject(project.id)}

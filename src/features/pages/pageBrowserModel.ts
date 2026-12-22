@@ -18,7 +18,7 @@ export function filterPages(
     (number) =>
       !query ||
       normalizePageSearch(pageBrowserLabel(number, labels)).includes(query) ||
-      String(number).includes(query),
+      `page ${number}`.includes(query),
   );
 }
 export function pageWindow(count: number, scrollTop: number, height: number) {

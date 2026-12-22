@@ -306,6 +306,30 @@ describe("SymbolCountOverlay error recovery", () => {
     expect(getSymbolCount().active).toBe(false);
   });
 
+  it("leaves Escape to a text field and to IME composition", () => {
+    mount();
+    const field = document.createElement("input");
+    document.body.append(field);
+    const received = vi.fn();
+    field.addEventListener("keydown", received);
+    const press = (target: EventTarget, init: KeyboardEventInit = {}) =>
+      act(() => {
+        target.dispatchEvent(
+          new KeyboardEvent("keydown", { key: "Escape", bubbles: true, ...init }),
+        );
+      });
+
+    press(field);
+    expect(received).toHaveBeenCalledOnce();
+    press(window, { isComposing: true });
+    expect(getSymbolCount().active).toBe(true);
+
+    field.type = "checkbox";
+    press(field);
+    expect(getSymbolCount().active).toBe(false);
+    field.remove();
+  });
+
   it("clips a box dragged partly off the page to the page bounds before searching", async () => {
     mocks.renderPageGray.mockResolvedValue({
       data: new Uint8Array(160_000),
@@ -609,5 +633,57 @@ describe("SymbolCountOverlay bounds, lifecycle, and review", () => {
 
     expect(completePath).toHaveBeenCalledWith("count", [{ x: 140, y: 90 }]);
     expect(mocks.updateMeasurement).not.toHaveBeenCalled();
+  });
+});
+
+describe("SymbolCountOverlay duplicates", () => {
+  it("skips the symbols of the count the items are added to when Add is pressed", async () => {
+    mocks.renderPageGray.mockResolvedValue({
+      data: new Uint8Array(40_000),
+      width: 200,
+      height: 200,
+    });
+    mocks.updateMeasurement.mockReturnValue(false);
+    const pageWith = (points: { x: number; y: number }[]): PageState => ({
+      ...pageState,
+      measurements: [
+        { id: "a", type: "count", visible: true, points } as PageState["measurements"][number],
+      ],
+    });
+    const counted = pageWith([{ x: 30, y: 30 }]);
+    const addButton = () =>
+      Array.from(container.querySelectorAll("button")).find((candidate) =>
+        candidate.textContent?.startsWith("Add "),
+      )!;
+
+    mount({ page: counted });
+    await dragBox(20, 20, 40, 40);
+    act(() => {
+      callbacks!.onResult({
+        matches: [
+          { x: 60, y: 60, width: 20, height: 20, score: 0.95 },
+          { x: 120, y: 120, width: 20, height: 20, score: 0.9 },
+        ],
+      });
+    });
+    expect(addButton().textContent).toBe("Add 2 items");
+
+    // Selecting a count that already holds one of the symbols.
+    mount({ page: counted, selectedId: "a" });
+    expect(addButton().textContent).toBe("Add 1 item");
+    act(() => addButton().click());
+    expect(mocks.updateMeasurement).toHaveBeenLastCalledWith({
+      pageNumber: 1,
+      id: "a",
+      points: [
+        { x: 30, y: 30 },
+        { x: 60, y: 60 },
+      ],
+    });
+
+    // Undoing that item makes its symbol available again, without a new search.
+    mount({ page: pageWith([]), selectedId: "a" });
+    expect(addButton().textContent).toBe("Add 2 items");
+    expect(workerSearch).toHaveBeenCalledTimes(1);
   });
 });

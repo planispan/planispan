@@ -113,7 +113,6 @@ export interface SymbolSearchStart {
   scale: number;
   /** The boxed symbol, in raster pixels. */
   box: PixelRect;
-  existing: readonly Point[];
 }
 
 export function createSymbolCountSession(createSearch: CreateSymbolSearch = createSymbolSearch) {
@@ -185,7 +184,6 @@ export function createSymbolCountSession(createSearch: CreateSymbolSearch = crea
         message: null,
         matches: [],
         excluded: new Set(),
-        existing: request.existing,
       });
       try {
         const created = createSearch(request.image, {
@@ -244,6 +242,10 @@ export function createSymbolCountSession(createSearch: CreateSymbolSearch = crea
       } catch {
         fail(SYMBOL_SEARCH_UNAVAILABLE);
       }
+    },
+    /** Follows the count the items will be added to, which can change during the search. */
+    setExisting(existing: readonly Point[]) {
+      if (existing !== state.existing) set({ existing });
     },
     toggleExcluded(index: number) {
       if (!state.matches[index]) return;

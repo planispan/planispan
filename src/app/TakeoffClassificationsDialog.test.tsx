@@ -202,6 +202,31 @@ describe("TakeoffClassificationsDialog", () => {
     expect(container.textContent).toContain("Line");
   });
 
+  it("notes that classification rows may not add up to Total when several dimensions have rates", () => {
+    const note = "may not add up to it";
+    const rates = createProps().rates;
+    act(() => root.render(<TakeoffClassificationsDialog {...createProps()} />));
+    expect(container.textContent).not.toContain(note);
+
+    const twoDimensions: ClassificationCatalog = {
+      dimensions: [
+        ...catalog.dimensions,
+        {
+          id: "finish",
+          name: "Finish",
+          archived: false,
+          values: [{ id: "paint", name: "Paint", archived: false }],
+        },
+      ],
+    };
+    const props = createProps({
+      catalog: twoDimensions,
+      rates: [...rates, { ...rates[0]!, valueId: "paint" }],
+    });
+    act(() => root.render(<TakeoffClassificationsDialog {...props} />));
+    expect(container.textContent).toContain(note);
+  });
+
   it("falls back to Page grouping when the last classification dimension is removed", () => {
     const props = createProps();
     act(() => root.render(<TakeoffClassificationsDialog {...props} />));
@@ -262,6 +287,22 @@ describe("TakeoffClassificationsDialog", () => {
     expect(props.onRenameValue).not.toHaveBeenCalled();
     submitName("Rename value", " Dining ");
     expect(props.onRenameValue).toHaveBeenCalledExactlyOnceWith("house", "living", "Dining");
+  });
+
+  it.each([
+    ["Rename dimension", undefined],
+    ["Rename value", "Living"],
+  ])("cancels only the edit when Escape is pressed in %s", (label, row) => {
+    const props = createProps({ initialTab: "classifications" });
+    act(() => root.render(<TakeoffClassificationsDialog {...props} />));
+    clickAction("Rename", row);
+    const input = container.querySelector<HTMLInputElement>(`input[aria-label="${label}"]`)!;
+    const escape = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
+    act(() => input.dispatchEvent(escape));
+    // Unprevented, the browser would go on to cancel the whole native dialog.
+    expect(escape.defaultPrevented).toBe(true);
+    expect(props.onClose).not.toHaveBeenCalled();
+    expect(container.querySelector(`input[aria-label="${label}"]`)).toBeNull();
   });
 
   it("routes archive and restore to the right IDs when the catalog changes", () => {

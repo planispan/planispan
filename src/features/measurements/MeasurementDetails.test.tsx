@@ -4,9 +4,12 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ClassificationCatalog, Measurement, PageState } from "../../types/domain";
+import { resetAppPreferences, setAppPreference } from "../../utils/appPreferences";
 import { scaleDisplayMetadata } from "../viewer/scaleDisplay";
+import { chooseSelectOption } from "../../components/ui/selectTestUtils";
 import { MeasurementDetails, type MeasurementDetailsProps } from "./MeasurementDetails";
 import { getSelectedCountItem, setSelectedCountItem } from "./countItemFocus";
+import { useMeasurementFillOpacityPreview } from "./measurementFocus";
 
 let root: Root | null = null;
 let container: HTMLDivElement | null = null;
@@ -106,6 +109,12 @@ function propertyValue(label: string) {
   const cells = container!.querySelectorAll("dl dt");
   return Array.from(cells).find((cell) => cell.textContent === label)?.nextElementSibling
     ?.textContent;
+}
+
+function key(target: Element, name: string) {
+  act(() => {
+    target.dispatchEvent(new KeyboardEvent("keydown", { key: name, bubbles: true }));
+  });
 }
 
 function openProperties(name = firstMeasurement.name) {
@@ -701,6 +710,41 @@ describe("MeasurementDetails", () => {
     }
   });
 
+  it.each(["fire ", "fire\n"])(
+    "keeps the typed %j draft when its own autosave returns",
+    (draft) => {
+      vi.useFakeTimers();
+      try {
+        let measurement: Measurement = firstMeasurement;
+        const onSaveNote = vi.fn((note: string) => {
+          measurement = { ...measurement, note: note.trim() };
+          renderDetails(createProps({ measurement, onSaveNote }));
+        });
+        renderDetails(createProps({ measurement, onSaveNote }));
+        const textarea = container!.querySelector<HTMLTextAreaElement>("textarea")!;
+        const setter = Object.getOwnPropertyDescriptor(
+          HTMLTextAreaElement.prototype,
+          "value",
+        )!.set!;
+
+        act(() => {
+          setter.call(textarea, draft);
+          textarea.dispatchEvent(new Event("input", { bubbles: true }));
+        });
+        act(() => vi.advanceTimersByTime(350));
+
+        expect(textarea.value).toBe(draft);
+        expect(container!.querySelector('[role="status"]')?.textContent).toBe("Saved");
+        act(() => vi.advanceTimersByTime(1000));
+        act(() => root!.unmount());
+        root = null;
+        expect(onSaveNote).toHaveBeenCalledExactlyOnceWith(draft);
+      } finally {
+        vi.useRealTimers();
+      }
+    },
+  );
+
   it("flushes note edits on blur and avoids redundant saves when only outer spaces change", () => {
     const props = createProps({ measurement: { ...firstMeasurement, note: "Existing note" } });
     renderDetails(props);
@@ -765,6 +809,38 @@ describe("MeasurementDetails", () => {
       }
     },
   );
+
+  it("writes the angle and the cutout share with the chosen decimal separator", () => {
+    setAppPreference("decimalSeparator", "comma");
+    try {
+      const points = [
+        { x: 0, y: 0 },
+        { x: 20, y: 0 },
+        { x: 20, y: 10 },
+        { x: 0, y: 10 },
+      ];
+      renderDetails(createProps());
+      expect(container!.textContent).toContain("0,0°");
+      renderDetails(
+        createProps({
+          measurement: {
+            ...firstMeasurement,
+            type: "polygon",
+            points,
+            cutouts: [
+              {
+                type: "polygon",
+                points: points.map(({ x, y }) => ({ x: 2 + x / 4, y: 2 + y / 4 })),
+              },
+            ],
+          },
+        }),
+      );
+      expect(container!.textContent).toContain("(6,3%)");
+    } finally {
+      setAppPreference("decimalSeparator", "point");
+    }
+  });
 
   it("flushes a pending note to its original measurement on an in-place switch", () => {
     const first = createProps();
@@ -872,6 +948,40 @@ describe("MeasurementDetails", () => {
     });
   });
 
+  describe("color and stroke edits", () => {
+    it("does not call the action when the current stroke style is picked again", () => {
+      const onChangeStrokeStyle = vi.fn();
+      renderDetails(createProps({ onChangeStrokeStyle }));
+      openProperties();
+
+      chooseSelectOption(buttonByLabel("Stroke style"), "Solid");
+
+      expect(onChangeStrokeStyle).not.toHaveBeenCalled();
+    });
+
+    it("drops an unconfirmed color when the measurement changes", () => {
+      const first = createProps({ onChangeColor: vi.fn() });
+      const next = createProps({ measurement: secondMeasurement, onChangeColor: vi.fn() });
+      renderDetails(first);
+      openProperties();
+      act(() => document.querySelector<HTMLButtonElement>('[aria-label^="Color: "]')!.click());
+      const hex = document.querySelector<HTMLInputElement>('input[aria-label="Hex color"]')!;
+      act(() => {
+        hex.focus();
+        const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+        setter.call(hex, "#112233");
+        hex.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+
+      renderDetails(next);
+      act(() => void document.body.dispatchEvent(new Event("pointerdown", { bubbles: true })));
+
+      expect(document.querySelector('input[aria-label="Hex color"]')).toBeNull();
+      expect(first.onChangeColor).not.toHaveBeenCalled();
+      expect(next.onChangeColor).not.toHaveBeenCalled();
+    });
+  });
+
   describe("Derived & cost and count batch tools", () => {
     it("shows individual Derived & cost breakdown when assigned value has rates", () => {
       renderDetails(
@@ -890,6 +1000,51 @@ describe("MeasurementDetails", () => {
       expect(container!.textContent).toContain("Derived & cost");
       expect(container!.textContent).toContain("Derived area:");
       expect(container!.textContent).toContain("Est. cost:");
+    });
+
+    it.each([
+      ["a sub-cent unit price", "EUR", 0.004, "0.004 EUR/mm", "4.00 EUR"],
+      ["three-decimal currencies", "KWD", 1.234, "1.234 KWD/mm", "1234.000 KWD"],
+      ["currencies without decimals", "JPY", 100.5, "100.5 JPY/mm", "100500 JPY"],
+      ["no currency", null, 0.004, "0.004/mm", "4.00"],
+    ])("formats money like the takeoff for %s", (_, currency, amount, price, cost) => {
+      renderDetails(
+        createProps({
+          rates: [
+            {
+              valueId: "electrical",
+              derivation: null,
+              price: { amount, basis: "length", unit: "mm" },
+            },
+          ],
+          currency,
+        }),
+      );
+      expect(container!.textContent).toContain(price);
+      expect(container!.textContent).toContain(`Est. cost: ${cost}`);
+    });
+
+    it("formats money with the configured separators", () => {
+      setAppPreference("thousandsSeparator", "point");
+      setAppPreference("decimalSeparator", "comma");
+      try {
+        renderDetails(
+          createProps({
+            rates: [
+              {
+                valueId: "electrical",
+                derivation: null,
+                price: { amount: 1234.5, basis: "length", unit: "mm" },
+              },
+            ],
+            currency: "EUR",
+          }),
+        );
+        expect(container!.textContent).toContain("1.234,50 EUR/mm");
+        expect(container!.textContent).toContain("Est. cost: 1.234.500,00 EUR");
+      } finally {
+        resetAppPreferences();
+      }
     });
 
     it("supports inline search when a count has more than 10 items and batch rename", () => {
@@ -950,6 +1105,207 @@ describe("MeasurementDetails", () => {
     });
   });
 
+  describe("Properties dialog", () => {
+    const slab: Measurement = {
+      ...firstMeasurement,
+      id: "slab",
+      name: "Slab",
+      type: "polygon",
+      classificationValueIds: [],
+      points: [
+        { x: 0, y: 0 },
+        { x: 30, y: 0 },
+        { x: 30, y: 40 },
+      ],
+    };
+    const dialog = () => container!.querySelector("dialog")!;
+    const opacity = () =>
+      container!.querySelector<HTMLInputElement>('input[aria-label="Fill opacity"]')!;
+    const button = (text: string) =>
+      Array.from(dialog().querySelectorAll("button")).find((el) => el.textContent === text);
+    const slide = (value: string) =>
+      act(() => {
+        const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+        setter.call(opacity(), value);
+        opacity().dispatchEvent(new Event("input", { bubbles: true }));
+      });
+
+    function OpacityPreview() {
+      return <output>{useMeasurementFillOpacityPreview("slab") ?? "none"}</output>;
+    }
+
+    it.each([
+      ["pointer release", () => new MouseEvent("pointerup", { bubbles: true })],
+      ["key release", () => new KeyboardEvent("keyup", { key: "ArrowRight", bubbles: true })],
+      ["blur", () => new FocusEvent("focusout", { bubbles: true })],
+    ])("previews fill opacity and commits it once on %s", (_, event) => {
+      const onChangeFillOpacity = vi.fn();
+      const props = createProps({ measurement: slab, onChangeFillOpacity });
+      act(() =>
+        root!.render(
+          <>
+            <MeasurementDetails {...props} />
+            <OpacityPreview />
+          </>,
+        ),
+      );
+      openProperties(slab.name);
+      const preview = () => container!.querySelector(":scope > output")!.textContent;
+
+      slide("70");
+      expect(preview()).toBe("0.7");
+      expect(dialog().textContent).toContain("70%");
+      expect(onChangeFillOpacity).not.toHaveBeenCalled();
+
+      act(() => void opacity().dispatchEvent(event()));
+      act(() => void opacity().dispatchEvent(event()));
+      expect(preview()).toBe("none");
+      expect(onChangeFillOpacity).toHaveBeenCalledExactlyOnceWith(0.7);
+    });
+
+    it("discards an unconfirmed fill opacity when Escape closes the dialog", () => {
+      const onChangeFillOpacity = vi.fn();
+      renderDetails(
+        createProps({
+          measurement: { ...slab, fillOpacity: 0.4 } as Measurement,
+          onChangeFillOpacity,
+        }),
+      );
+      openProperties(slab.name);
+      slide("90");
+
+      key(dialog(), "Escape");
+      expect(dialog().open).toBe(false);
+      openProperties(slab.name);
+
+      expect(opacity().value).toBe("40");
+      expect(onChangeFillOpacity).not.toHaveBeenCalled();
+    });
+
+    it("emits the newly picked stroke style", () => {
+      const onChangeStrokeStyle = vi.fn();
+      renderDetails(createProps({ onChangeStrokeStyle }));
+      openProperties();
+      chooseSelectOption(buttonByLabel("Stroke style"), "Dashed");
+      expect(onChangeStrokeStyle).toHaveBeenCalledExactlyOnceWith("dashed");
+    });
+
+    it("shows default style values as not resettable", () => {
+      renderDetails(
+        createProps({
+          measurement: slab,
+          onChangeColor: vi.fn(),
+          onChangeFillOpacity: vi.fn(),
+          onChangeStrokeStyle: vi.fn(),
+        }),
+      );
+      openProperties(slab.name);
+
+      expect(buttonByLabel("Color: Default")).not.toBeNull();
+      for (const name of ["color", "fill opacity", "stroke style"]) {
+        expect(buttonByLabel(`Reset ${name}`).getAttribute("aria-disabled")).toBe("true");
+      }
+    });
+
+    it("labels a color inherited from the classification as Auto", () => {
+      const [trade] = catalog.dimensions;
+      renderDetails(
+        createProps({
+          measurement: { ...slab, classificationValueIds: ["electrical"] } as Measurement,
+          catalog: {
+            dimensions: [{ ...trade!, values: [{ ...trade!.values[0]!, color: "#aa2233" }] }],
+          },
+          colorClassificationDimensionId: "trade",
+          onChangeColor: vi.fn(),
+        }),
+      );
+      openProperties(slab.name);
+      expect(buttonByLabel("Color: Auto (#aa2233)").textContent).toBe("Auto");
+    });
+
+    it.each([
+      ["Same type", "type"],
+      ["This page", "page"],
+      ["Same class", "classification"],
+    ])("applies %s with custom values and null for the defaults", (label, scope) => {
+      const onApplyStyleBulk = vi.fn();
+      renderDetails(
+        createProps({
+          measurement: {
+            ...slab,
+            classificationValueIds: ["electrical"],
+            color: "#2e9e4f",
+            strokeStyle: "dotted",
+          } as Measurement,
+          onChangeStrokeStyle: vi.fn(),
+          onApplyStyleBulk,
+        }),
+      );
+      openProperties(slab.name);
+      act(() => button(label)!.click());
+      expect(onApplyStyleBulk).toHaveBeenCalledExactlyOnceWith(scope, {
+        color: "#2e9e4f",
+        fillOpacity: null,
+        strokeStyle: "dotted",
+      });
+    });
+
+    it("leaves fill opacity out of an open shape's style and hides Same class without one", () => {
+      const onApplyStyleBulk = vi.fn();
+      renderDetails(
+        createProps({
+          measurement: secondMeasurement,
+          onChangeStrokeStyle: vi.fn(),
+          onApplyStyleBulk,
+        }),
+      );
+      openProperties(secondMeasurement.name);
+      expect(button("Same class")).toBeUndefined();
+      act(() => button("Same type")!.click());
+      expect(onApplyStyleBulk.mock.calls[0]![1]).toStrictEqual({ color: null, strokeStyle: null });
+    });
+
+    it("closes and deletes the measurement", () => {
+      const props = createProps();
+      renderDetails(props);
+      openProperties();
+      act(() => button("Delete")!.click());
+      expect(dialog().open).toBe(false);
+      expect(props.onDelete).toHaveBeenCalledOnce();
+    });
+
+    const stats = () =>
+      Object.fromEntries(
+        Array.from(dialog().querySelectorAll('section[aria-label="Geometry"] dt')).map((term) => [
+          term.textContent,
+          term.nextElementSibling!.textContent,
+        ]),
+      );
+
+    // The linked scale is 100 mm per page unit.
+    it.each<[Measurement["type"], Measurement["points"], Record<string, string>]>([
+      [
+        "line",
+        [
+          { x: 0, y: 0 },
+          { x: 30, y: 40 },
+        ],
+        { ΔX: "3.00 m", ΔY: "4.00 m", Angle: "53.1°" },
+      ],
+      [
+        "polyline",
+        slab.points,
+        { Segments: "2", Longest: "4.00 m", Shortest: "3.00 m", Average: "3.50 m" },
+      ],
+      ["polygon", slab.points, { Vertices: "3", "Bounding box": "3.00 m × 4.00 m" }],
+      ["rectangle", [...slab.points, { x: 0, y: 40 }], { "Width × Height": "3.00 m × 4.00 m" }],
+    ])("lists the geometry of a %s", (type, points, expected) => {
+      renderDetails(createProps({ measurement: { ...slab, type, points } as Measurement }));
+      openProperties(slab.name);
+      expect(stats()).toEqual(expected);
+    });
+  });
+
   describe("revision cloud without measures", () => {
     const cloud: Measurement = {
       id: "cloud-1",
@@ -997,5 +1353,46 @@ describe("MeasurementDetails", () => {
       expect(summary()?.textContent).toMatch(/m²/);
       expect(scaleCell()?.querySelector("dd")?.textContent).toContain("Original scale");
     });
+  });
+
+  it("opens a measurement that needs repair so its enclosing cutout can be removed", () => {
+    const corners = (min: number, max: number) => [
+      { x: min, y: min },
+      { x: max, y: min },
+      { x: max, y: max },
+      { x: min, y: max },
+    ];
+    const enclosed: Measurement = {
+      ...firstMeasurement,
+      id: "slab",
+      type: "polygon",
+      name: "Slab",
+      points: corners(35, 65),
+      cutouts: [{ type: "ellipse", points: corners(0, 100) }],
+    };
+    const onRemovePolygonCutout = vi.fn();
+    renderDetails(
+      createProps({
+        measurement: enclosed,
+        rates: [
+          {
+            valueId: "electrical",
+            derivation: null,
+            price: { basis: "perimeter", amount: 5, unit: "m" },
+          },
+        ],
+        onRemovePolygonCutout,
+      }),
+    );
+
+    const summary = container!.querySelector('[aria-label="Measurement summary"]')!;
+    expect(summary.textContent).toContain("Repair required");
+    expect(summary.textContent).not.toContain("m²");
+    act(() => buttonByLabel("Remove cutout 1").click());
+    expect(onRemovePolygonCutout).toHaveBeenCalledExactlyOnceWith(0);
+
+    openProperties("Slab");
+    expect(document.querySelector("dialog[open]")?.textContent).toContain("Vertices");
+    expect(document.querySelector("dialog[open]")?.textContent).not.toContain("Est. cost");
   });
 });

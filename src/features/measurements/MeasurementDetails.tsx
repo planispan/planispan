@@ -29,7 +29,12 @@ import type {
 } from "../../types/domain";
 import { getMeasurementCalibration, isCloudMeasured } from "../../utils/calibration";
 import { countItemLabel, countItemName } from "../../utils/countItems";
-import { formatAreaValue, formatLinearValue } from "../../utils/format";
+import {
+  formatAreaValue,
+  formatLinearValue,
+  formatMeasurement,
+  localizeNumberString,
+} from "../../utils/format";
 import {
   cutoutResultsMm,
   isAreaMeasurement,
@@ -232,7 +237,8 @@ export function MeasurementDetails({
   const [noteSource, setNoteSource] = useState({ id: measurement.id, note: savedNote });
   if (noteSource.id !== measurement.id || noteSource.note !== savedNote) {
     setNoteSource({ id: measurement.id, note: savedNote });
-    setNote(savedNote);
+    // Saving trims the draft; keep what is being typed when that save comes back.
+    if (noteSource.id !== measurement.id || note.trim() !== savedNote) setNote(savedNote);
   }
   const latestNoteRef = useRef({
     id: measurement.id,
@@ -340,26 +346,35 @@ export function MeasurementDetails({
   const pageLabelText =
     effectivePageLabel(page.pageNumber, pageLabelOverrides ?? {}, sourcePageLabels) ||
     String(page.pageNumber);
+  // Same criterion as the list: what it cannot value is not calculated here either.
+  const repairRequired = useMemo(
+    () =>
+      !unmeasuredCloud &&
+      calibration !== null &&
+      formatMeasurement(
+        measurement,
+        calibration,
+        displayUnit,
+        measurementDecimalPlaces,
+        areaDisplay,
+      ) === "Repair required",
+    [areaDisplay, calibration, displayUnit, measurement, measurementDecimalPlaces, unmeasuredCloud],
+  );
+  const valueCalibration = unmeasuredCloud || repairRequired ? null : calibration;
   const resultsMm = useMemo(
     () =>
-      measurement.type === "count" || unmeasuredCloud || !calibration
+      measurement.type === "count" || !valueCalibration
         ? { lengthMm: null, perimeterMm: null, areaMm2: null }
-        : measurementResultsMm(measurement, calibration),
-    [calibration, measurement, unmeasuredCloud],
+        : measurementResultsMm(measurement, valueCalibration),
+    [measurement, valueCalibration],
   );
   const geometry = useMemo(
-    () => computeGeometryBreakdown(measurement, unmeasuredCloud ? null : calibration),
-    [calibration, measurement, unmeasuredCloud],
+    () => computeGeometryBreakdown(measurement, valueCalibration),
+    [measurement, valueCalibration],
   );
   const derivedEntries = useMemo(
-    () =>
-      computeMeasurementDerivedEntries(
-        measurement,
-        unmeasuredCloud ? null : calibration,
-        catalog,
-        rates,
-      ),
-    [calibration, catalog, measurement, rates, unmeasuredCloud],
+    () => computeMeasurementDerivedEntries(measurement, valueCalibration, catalog, rates),
+    [catalog, measurement, rates, valueCalibration],
   );
   const typeLabel = measurementPathSpecs[measurement.type].label;
 
@@ -412,7 +427,7 @@ export function MeasurementDetails({
         label: "ΔY",
         value: formatLinearValue(geometry.line.dyMm, displayUnit, measurementDecimalPlaces),
       },
-      { label: "Angle", value: `${geometry.line.angleDeg.toFixed(1)}°` },
+      { label: "Angle", value: `${localizeNumberString(geometry.line.angleDeg.toFixed(1))}°` },
     );
   } else if (measurement.type === "polyline" && geometry.segments.length > 0) {
     if (geometry.longestMm !== undefined) {
@@ -439,7 +454,7 @@ export function MeasurementDetails({
 
   const heroPrimaryLabel = unmeasuredCloud
     ? "Markup"
-    : scaleUnavailable
+    : scaleUnavailable || repairRequired
       ? "Status"
       : formattedArea
         ? geometry.cutoutSummary
@@ -451,7 +466,9 @@ export function MeasurementDetails({
     ? "Not measured"
     : scaleUnavailable
       ? "Scale unavailable"
-      : formattedValue;
+      : repairRequired
+        ? "Repair required"
+        : formattedValue;
 
   // ---- Items state (search, batch rename, pagination, focus) ----
   const otherCounts = useMemo(
@@ -632,7 +649,11 @@ export function MeasurementDetails({
         <div className={styles.metrics} data-stats={heroStats.length}>
           <div className={styles.heroPrimary} data-count={showItems}>
             {measurement.type !== "count" && (
-              <span className={scaleUnavailable ? styles.heroLabelWarning : styles.heroLabel}>
+              <span
+                className={
+                  scaleUnavailable || repairRequired ? styles.heroLabelWarning : styles.heroLabel
+                }
+              >
                 {heroPrimaryLabel}
               </span>
             )}
@@ -651,7 +672,7 @@ export function MeasurementDetails({
                 className={[
                   styles.heroValue,
                   unmeasuredCloud ? styles.heroValueMuted : "",
-                  scaleUnavailable ? styles.heroValueWarning : "",
+                  scaleUnavailable || repairRequired ? styles.heroValueWarning : "",
                 ]
                   .filter(Boolean)
                   .join(" ")}
@@ -758,7 +779,7 @@ export function MeasurementDetails({
                   areaDisplay,
                   measurementDecimalPlaces,
                 )}{" "}
-                ({geometry.cutoutSummary.cutoutPercent.toFixed(1)}%)
+                ({localizeNumberString(geometry.cutoutSummary.cutoutPercent.toFixed(1))}%)
               </span>
             </div>
             <div className={styles.ratioTrack} aria-hidden="true">
@@ -792,9 +813,9 @@ export function MeasurementDetails({
               {Boolean(measurement.cutouts?.length) && (
                 <ul className={styles.itemsList} aria-label={`Cutouts in ${measurement.name}`}>
                   {measurement.cutouts?.map((cutout, index) => {
-                    const holeArea = calibration
+                    const holeArea = valueCalibration
                       ? formatAreaValue(
-                          cutoutResultsMm(cutout, calibration).areaMm2,
+                          cutoutResultsMm(cutout, valueCalibration).areaMm2,
                           displayUnit,
                           areaDisplay,
                           measurementDecimalPlaces,

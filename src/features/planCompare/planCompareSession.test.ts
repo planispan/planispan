@@ -114,7 +114,7 @@ describe("plan compare session", () => {
     expect(session.getState().mismatch).toBeNull();
   });
 
-  it("fits the other raster proportionally and resets on page changes", async () => {
+  it("fits the other raster proportionally and keeps fitting on page changes", async () => {
     const { session, renderGray, callbacks, image } = setup();
     session.setPalette(palette);
     session.setCurrentPage({ ...currentPage(1), bounds: { width: 50, height: 50, rotation: 0 } });
@@ -132,7 +132,53 @@ describe("plan compare session", () => {
     callbacks().onResult(image());
     expect(session.getState().fitWidth).toBe(true);
     session.setCurrentPage(currentPage(2));
-    expect(session.getState()).toMatchObject({ fitWidth: false, mismatch: null });
+    expect(session.getState()).toMatchObject({ fitWidth: true, mismatch: null });
+  });
+
+  it("keeps the scale an alignment was made with when the page changes", async () => {
+    const { session, getPage, renderGray, diff, callbacks, image, cleanup } = setup();
+    const half = async (pageNumber: number) => ({
+      pageNumber,
+      getViewport: () => ({ width: 50, height: 25, rotation: 0 }),
+      cleanup,
+    });
+    getPage.mockImplementation(half);
+    const renderedScales = () =>
+      (renderGray.mock.calls as unknown as [unknown, unknown, number][])
+        .slice(-2)
+        .map((call) => call[2]);
+    const settle = async () => {
+      await flush();
+      callbacks().onResult(image());
+    };
+    session.setPalette(palette);
+    session.setCurrentPage(currentPage(1));
+    await session.open(pdfFile());
+    await settle();
+    session.toggleFitWidth();
+    await settle();
+    session.beginAlign();
+    session.pickAlignPoint({ x: 0, y: 0 });
+    session.pickAlignPoint({ x: 4, y: 3 });
+    const aligned = diff.mock.calls.at(-1);
+
+    session.setCurrentPage(currentPage(2));
+    await settle();
+    const [base, other] = renderedScales();
+    expect(other).toBe(base! * 2);
+    expect(session.getState()).toMatchObject({ fitWidth: true, offset: { x: 4, y: 3 } });
+    expect(diff.mock.calls.at(-1)).toEqual(aligned);
+
+    // A pair of the same size is left at its own scale, even within the 1% tolerance.
+    getPage.mockImplementation(async (pageNumber: number) => ({
+      pageNumber,
+      getViewport: () => ({ width: 99.5, height: 50, rotation: 0 }),
+      cleanup,
+    }));
+    session.selectPage(3);
+    await settle();
+    const [same, sameOther] = renderedScales();
+    expect(sameOther).toBe(same);
   });
 
   it("cleans up the other PDF page after rendering it", async () => {

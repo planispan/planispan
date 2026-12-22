@@ -111,6 +111,9 @@ interface PdfSessionLifecycleOptions {
   setError: (message: string | null) => void;
 }
 
+/** Must match MISSING_FOLDER_ERROR in src-tauri/src/lib.rs. */
+const MISSING_FOLDER_ERROR = "The folder of this file no longer exists.";
+
 type AutosaveStatus = "inactive" | "available" | "repair-required" | "unavailable";
 
 const HISTORICAL_REPAIR_WARNING =
@@ -162,11 +165,15 @@ export function usePdfSessionLifecycle({
   // even if a different project opens while hashing its PDF or closing the writable.
   const fileLinkRef = useRef<DirectSaveLink>({ handle: null });
   const directSaveRef = useRef<Promise<void> | null>(null);
+  // Runs the pending autosave at once; the desktop close guard cannot wait for its timer.
+  const flushAutosaveRef = useRef<(() => void) | null>(null);
   function setLinkedFile(handle: PlatformProjectFileHandle | null) {
     fileLinkRef.current = { handle };
     setLinkedFileName(handle?.name ?? null);
   }
   const persistedSessionRef = useRef<CurrentSession | null>(null);
+  // As opened in memory after storage failed: closing it untouched loses no work.
+  const uneditedMemorySessionRef = useRef<CurrentSession | null>(null);
   const pdfLoadLifecycleRef = useRef(new PdfLoadLifecycle());
   const activePdfRef = useRef<LoadedPdf | null>(null);
   const retiredPdfsRef = useRef<LoadedPdf[]>([]);
@@ -541,6 +548,16 @@ export function usePdfSessionLifecycle({
     };
     const queueAutosave = () => {
       if (queued) return;
+      // Opening a project is not an edit. Writing it back would publish a new revision and stop
+      // autosave in another tab that has it open. A write in progress may still replace it.
+      if (
+        snapshot === persistedSessionRef.current &&
+        !repairedHistoricalSession &&
+        !pendingWritesRef.current
+      ) {
+        preparedSnapshot = undefined;
+        return;
+      }
       queued = true;
       pendingWritesRef.current += 1;
       saveQueueRef.current = enqueueAutosave(
@@ -582,6 +599,11 @@ export function usePdfSessionLifecycle({
         .finally(finishAutosave);
     };
     const timer = window.setTimeout(queueAutosave, getAppPreferences().autosaveDelayMs);
+    const flushAutosave = () => {
+      window.clearTimeout(timer);
+      queueAutosave();
+    };
+    flushAutosaveRef.current = flushAutosave;
     const handleBeforeUnload = () => {
       if (generation !== persistenceGenerationRef.current) return;
       window.clearTimeout(timer);
@@ -628,8 +650,7 @@ export function usePdfSessionLifecycle({
     };
     const handleVisibilityChange = () => {
       if (document.visibilityState !== "hidden") return;
-      window.clearTimeout(timer);
-      queueAutosave();
+      flushAutosave();
       void saveQueueRef.current.finally(() => undoHistoryWriterRef.current?.flushNow());
     };
     if (snapshot !== persistedSessionRef.current) {
@@ -638,6 +659,7 @@ export function usePdfSessionLifecycle({
     }
     document.addEventListener("visibilitychange", handleVisibilityChange);
     return () => {
+      flushAutosaveRef.current = null;
       window.clearTimeout(timer);
       removeBeforeUnload();
       document.removeEventListener("visibilitychange", handleVisibilityChange);
@@ -655,8 +677,24 @@ export function usePdfSessionLifecycle({
   ]);
 
   useEffect(() => {
+    // Changes autosave can still write are flushed on exit instead of prompting.
+    const hasChangesAutosaveCannotKeep = () => {
+      const current = currentSessionRef.current;
+      if (
+        !shouldConfirmClose(true, current, persistedSessionRef.current) ||
+        current === uneditedMemorySessionRef.current
+      ) {
+        return false;
+      }
+      const status = autosaveStatusRef.current;
+      return (
+        (status !== "available" && status !== "repair-required") || !isSessionPersistable(current!)
+      );
+    };
     const handleConfirmClose = (event: BeforeUnloadEvent) => {
       if (
+        !directSaveRef.current &&
+        !hasChangesAutosaveCannotKeep() &&
         !shouldConfirmClose(
           getAppPreferences().confirmBeforeClosing,
           currentSessionRef.current,
@@ -670,6 +708,35 @@ export function usePdfSessionLifecycle({
     };
     window.addEventListener("beforeunload", handleConfirmClose);
     return () => window.removeEventListener("beforeunload", handleConfirmClose);
+  }, []);
+
+  useEffect(() => {
+    if (!("__TAURI_INTERNALS__" in window)) return;
+    let disposed = false;
+    let uninstall: (() => void) | undefined;
+    void loadPlatformFile().then(({ installCloseGuard }) => {
+      if (disposed) return;
+      uninstall = installCloseGuard({
+        hasUnsavedChanges: () =>
+          shouldConfirmClose(true, currentSessionRef.current, persistedSessionRef.current) &&
+          currentSessionRef.current !== uneditedMemorySessionRef.current,
+        confirmsChanges: () => getAppPreferences().confirmBeforeClosing,
+        flushAutosave: () => flushAutosaveRef.current?.(),
+        pendingSaves: async () => {
+          const results = await Promise.allSettled([
+            activeProjectOperationQueueRef.current,
+            saveQueueRef.current,
+            directSaveRef.current,
+          ]);
+          await undoHistoryWriterRef.current?.flushNow();
+          return results;
+        },
+      });
+    });
+    return () => {
+      disposed = true;
+      uninstall?.();
+    };
   }, []);
 
   async function activatePdf(candidate: PendingPdf, requiresPendingConfirmation = false) {
@@ -743,8 +810,11 @@ export function usePdfSessionLifecycle({
             // open the PDF in memory (the user already chose to continue without recovery).
             throw new StorageUnreadableError();
           }
+          // The active saved project is another one while this session exists only in memory.
           const persistablePrevious =
-            previousSession && isSessionPersistable(previousSession) ? previousSession : undefined;
+            previousSession && persistedSessionRef.current && isSessionPersistable(previousSession)
+              ? previousSession
+              : undefined;
           if (candidate.recoverySerializedSession === undefined) {
             initialSnapshot = prepareSessionSnapshot(candidate.session);
           }
@@ -819,6 +889,7 @@ export function usePdfSessionLifecycle({
             ? { session: candidate.session, prepared: initialSnapshot }
             : null;
         currentSessionRef.current = candidate.session;
+        uneditedMemorySessionRef.current = saved ? null : candidate.session;
         loadSession(candidate.session);
         if (pdfLoadLifecycleRef.current.isCurrent(candidate.loadGeneration)) setError(null);
         resetWorkspace();
@@ -1002,13 +1073,21 @@ export function usePdfSessionLifecycle({
   const openLaunchedFile = useEffectEvent((file: File, handle?: PlatformProjectFileHandle) => {
     void (handle ? importProject(file, handle) : chooseFile(file));
   });
+  const reportLaunchError = useEffectEvent((message: string) => setError(message));
 
   useEffect(() => {
+    // The saved project must be known first, or a launched file could be stored as part of it.
+    // Files launched before this consumer exists stay queued.
+    if (!recoveryChecked) return;
     if ("launchQueue" in window || "__TAURI_INTERNALS__" in window) {
       let unsubscribe: (() => void) | null = null;
       let disposed = false;
       void loadPlatformFile().then(({ installLaunchQueueConsumer }) => {
-        const cleanup = installLaunchQueueConsumer(openLaunchedFile, openLaunchedFile);
+        const cleanup = installLaunchQueueConsumer(
+          openLaunchedFile,
+          openLaunchedFile,
+          reportLaunchError,
+        );
         if (disposed) cleanup();
         else unsubscribe = cleanup;
       });
@@ -1017,7 +1096,7 @@ export function usePdfSessionLifecycle({
         unsubscribe?.();
       };
     }
-  }, []);
+  }, [recoveryChecked]);
 
   function assertExportable(sessionToExport: CurrentSession) {
     if (!isSessionPersistable(sessionToExport)) {
@@ -1035,12 +1114,12 @@ export function usePdfSessionLifecycle({
   }
 
   async function exportProject(projectId?: string, direct = false) {
+    const link = fileLinkRef.current;
     try {
       const current = currentSessionRef.current;
       if ((!projectId || projectId === activeProjectIdRef.current) && current && pdfBlob) {
         if (direct) {
           assertExportable(current);
-          const link = fileLinkRef.current;
           const saving = saveDirectProjectFile(
             async () => (await importProjectFile()).createProjectFile(current, pdfBlob),
             projectFileName(current.pdf.name),
@@ -1065,7 +1144,15 @@ export function usePdfSessionLifecycle({
         throw new Error("No project is open to export.");
       }
     } catch (error) {
-      setError(error instanceof Error ? error.message : "The project could not be exported.");
+      if (direct && error === MISSING_FOLDER_ERROR) {
+        // Only a missing folder unlinks: the next save then asks for a new location.
+        if (fileLinkRef.current === link) setLinkedFile(null);
+        setError(`${MISSING_FOLDER_ERROR} Save again to choose a new location.`);
+        return;
+      }
+      // Desktop commands reject with plain strings.
+      const reason = error instanceof Error ? error.message : error;
+      setError(typeof reason === "string" ? reason : "The project could not be exported.");
     }
   }
 
@@ -1145,7 +1232,9 @@ export function usePdfSessionLifecycle({
           const activated = await activateSavedProject(
             projectId,
             expectedRevision,
-            currentSession && isSessionPersistable(currentSession) ? currentSession : undefined,
+            currentSession && persistedSessionRef.current && isSessionPersistable(currentSession)
+              ? currentSession
+              : undefined,
             preparedPdfBlob,
           );
           // Another tab can open, edit and close this project while the PDF loads,

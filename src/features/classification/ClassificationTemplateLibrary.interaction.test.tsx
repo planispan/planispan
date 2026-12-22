@@ -243,6 +243,18 @@ describe("template library interactions", () => {
     expect(readClassificationTemplates().templates).toEqual([other]);
   });
 
+  it("cancels only the edit when Escape is pressed while renaming a template", () => {
+    render();
+    save("Residential");
+    click("Rename template Residential");
+    const selector = 'input[aria-label="Rename template Residential"]';
+    const escape = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
+    act(() => container.querySelector(selector)!.dispatchEvent(escape));
+    // Unprevented, the browser would go on to cancel the whole native dialog.
+    expect(escape.defaultPrevented).toBe(true);
+    expect(container.querySelector(selector)).toBeNull();
+  });
+
   it("renames a saved template inline and rejects duplicate names", () => {
     render();
     save("Residential");
@@ -475,6 +487,28 @@ describe("template library interactions", () => {
       expect(dialogButton("Replace").className).toMatch(/primary/);
       expect(dialog()!.textContent).toContain("Trade: Wall");
       expect(dialog()!.getAttribute("aria-describedby")).toBeTruthy();
+    });
+
+    it("warns which unit prices Replace removes", () => {
+      const removes = "Replace removes the unit price of Trade: Wall.";
+      applyWalls();
+      expect(dialog()!.textContent).not.toContain(removes);
+      act(() => dialogButton("Cancel").click());
+      const priced = [{ valueId: "wall", ...wallRates }];
+      const unpriced = { ...wallRates, derivation: { source: "area", factorMm: 200 }, price: null };
+      writeClassificationTemplates([
+        {
+          ...wallTemplate,
+          name: "Slabs",
+          dimensions: [{ name: "Trade", values: ["Wall"], rates: [unpriced] }],
+        } as ClassificationTemplate,
+      ]);
+      act(() => root.unmount());
+      root = createRoot(container);
+      render(wallCatalog, false, priced, "EUR");
+      click("Apply template Slabs");
+      expect(dialog()!.textContent).toContain(removes);
+      expect(apply).not.toHaveBeenCalled();
     });
 
     it("applies nothing when the question is cancelled with the button or Escape", () => {

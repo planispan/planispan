@@ -37,7 +37,6 @@ function startReview(matches: { x: number; y: number; score: number }[]) {
       image: { data: new Uint8Array(1), width: 1, height: 1 },
       scale: 1,
       box: { x: 0, y: 0, width: 1, height: 1 },
-      existing: [],
     });
     callbacks.onResult({ matches: matches.map((match) => ({ ...match, width: 10, height: 10 })) });
   });
@@ -78,7 +77,6 @@ describe("SymbolCountBar", () => {
         image: { data: new Uint8Array(1), width: 1, height: 1 },
         scale: 1,
         box: { x: 0, y: 0, width: 1, height: 1 },
-        existing: [],
       });
       callbacks.onProgress(0.42);
     });
@@ -127,7 +125,6 @@ describe("SymbolCountBar", () => {
         image: { data: new Uint8Array(1), width: 1, height: 1 },
         scale: 1,
         box: { x: 0, y: 0, width: 1, height: 1 },
-        existing: [],
       });
       callbacks.onResult({ matches: [], failure: "empty" });
     });

@@ -192,6 +192,8 @@ describe("installOverlayScrollbars", () => {
 
     const [thumb] = thumbs("y");
     setMetrics(thumb!, { offsetHeight: 50 });
+    // A synthetic event has no active pointer, so a real `setPointerCapture` would throw.
+    thumb!.setPointerCapture = () => undefined;
     thumb!.dispatchEvent(
       new MouseEvent("pointerdown", { bubbles: true, cancelable: true, button: 0, clientY: 10 }),
     );
