@@ -6,6 +6,7 @@ import type { PDFDocumentProxy, PDFPageProxy } from "pdfjs-dist";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ThemeProvider } from "../../app/themeState";
 import { useWorkspaceState, WorkspaceProvider } from "../../app/workspaceState";
+import { chooseSelectOption } from "../../components/ui/selectTestUtils";
 import { stubMatchMedia } from "../../test/domTestUtils";
 import type { PageState, Tool } from "../../types/domain";
 import type { LoadedPageData } from "../viewer/pdfViewerRaster";
@@ -685,5 +686,159 @@ describe("SymbolCountOverlay duplicates", () => {
     mount({ page: pageWith([]), selectedId: "a" });
     expect(addButton().textContent).toBe("Add 2 items");
     expect(workerSearch).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("SymbolCountOverlay candidates and input guards", () => {
+  const image = { data: new Uint8Array(40_000), width: 200, height: 200 };
+
+  function match(x: number, score: number) {
+    return { x, y: 50, width: 20, height: 20, score };
+  }
+
+  async function review(matches: ReturnType<typeof match>[]) {
+    await dragBox(20, 20, 60, 60);
+    act(() => callbacks!.onResult({ matches }));
+  }
+
+  function similarity(label: string) {
+    chooseSelectOption(
+      container.querySelector<HTMLButtonElement>('button[aria-label="Similarity"]')!,
+      label,
+    );
+  }
+
+  function click(x: number) {
+    act(() => {
+      host.dispatchEvent(
+        new MouseEvent("click", { bubbles: true, cancelable: true, clientX: x, clientY: 50 }),
+      );
+    });
+  }
+
+  function barButton(start: string) {
+    return [...container.querySelectorAll("button")].find((item) =>
+      item.textContent?.startsWith(start),
+    )!;
+  }
+
+  function pressEscape(target: EventTarget = window) {
+    act(() => {
+      target.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
+      );
+    });
+  }
+
+  beforeEach(() => {
+    mocks.renderPageGray.mockResolvedValue(image);
+  });
+
+  it("adds only matches over the chosen similarity that the user left in", async () => {
+    mount();
+    await review([match(30, 0.95), match(70, 0.85), match(110, 0.75), match(150, 0.65)]);
+
+    similarity("Balanced");
+    expect(statusText()).toBe("3 matches");
+    similarity("Exact");
+    expect(statusText()).toBe("1 match");
+    // A match below the threshold cannot be toggled.
+    click(70);
+    similarity("High");
+    expect(statusText()).toBe("2 matches");
+
+    click(30);
+    expect(statusText()).toBe("1 match");
+    click(30);
+    expect(statusText()).toBe("2 matches");
+    click(70);
+
+    act(() => barButton("Add 1 item").click());
+    expect(completePath).toHaveBeenCalledExactlyOnceWith("count", [{ x: 30, y: 50 }]);
+  });
+
+  it("disables Add when every match is taken out", async () => {
+    mount();
+    await review([match(30, 0.95)]);
+    click(30);
+    expect(barButton("Add 0 items").disabled).toBe(true);
+  });
+
+  it("adds nothing when the search is cancelled from the bar", async () => {
+    mount();
+    await review([match(30, 0.95)]);
+    act(() => barButton("Cancel").click());
+    expect(getSymbolCount().active).toBe(false);
+    expect(completePath).not.toHaveBeenCalled();
+    expect(mocks.updateMeasurement).not.toHaveBeenCalled();
+  });
+
+  it("fills accepted matches and only outlines the ones taken out", async () => {
+    const drawn: string[] = [];
+    let current = "";
+    const context = {
+      setTransform: vi.fn(),
+      clearRect: () => (drawn.length = 0),
+      setLineDash: vi.fn(),
+      beginPath: vi.fn(),
+      rect: (...box: number[]) => (current = box.join(",")),
+      fill: () => drawn.push(`fill ${current}`),
+      stroke: () => drawn.push(`stroke ${current}`),
+    };
+    vi.mocked(HTMLCanvasElement.prototype.getContext).mockReturnValue(
+      context as unknown as CanvasRenderingContext2D,
+    );
+
+    mount();
+    // The third match is below the default threshold and the second is narrower than a marker.
+    await review([match(30, 0.95), { ...match(70, 0.95), width: 4, height: 4 }, match(150, 0.1)]);
+    click(30);
+
+    expect(drawn).toEqual(["stroke 20,40,20,20", "fill 64,44,12,12", "stroke 64,44,12,12"]);
+  });
+
+  it("leaves Escape to an open menu or modal dialog", () => {
+    mount();
+    const menu = document.createElement("div");
+    menu.setAttribute("role", "menu");
+    container.append(menu);
+    pressEscape(menu);
+    expect(getSymbolCount().active).toBe(true);
+    menu.remove();
+
+    const dialog = document.createElement("dialog");
+    dialog.open = true;
+    document.body.append(dialog);
+    pressEscape();
+    expect(getSymbolCount().active).toBe(true);
+    dialog.remove();
+
+    pressEscape();
+    expect(getSymbolCount().active).toBe(false);
+  });
+
+  it("does not start a box from another button, the keyboard controls or a cancelled drag", async () => {
+    mount();
+    const controls = document.createElement("div");
+    controls.setAttribute("data-keyboard-controls", "");
+    host.append(controls);
+    const release = () => window.dispatchEvent(pointerEvent("pointerup", 90, 90));
+
+    await act(async () => {
+      const secondary = new PointerEvent("pointerdown", { bubbles: true, button: 2 });
+      Object.defineProperty(secondary, "isPrimary", { value: true });
+      host.dispatchEvent(secondary);
+      release();
+      controls.dispatchEvent(pointerEvent("pointerdown", 20, 20));
+      release();
+      host.dispatchEvent(pointerEvent("pointerdown", 20, 20));
+      window.dispatchEvent(pointerEvent("pointercancel", 60, 60));
+      release();
+      await Promise.resolve();
+    });
+
+    expect(mocks.renderPageGray).not.toHaveBeenCalled();
+    expect(overlayPhase()).toBe("pick");
+    controls.remove();
   });
 });

@@ -1,15 +1,21 @@
 /* @vitest-environment jsdom */
 
-import { act } from "react";
+import { act, useLayoutEffect } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createEmptySession, SessionProvider, useSessionState } from "../../app/sessionState";
+import { AppProvider } from "../../app/state";
+import { WorkspaceProvider } from "../../app/workspaceState";
+import { rect } from "../../test/domTestUtils";
 import { getSelectedCountItem, setSelectedCountItem } from "../measurements/countItemFocus";
 import type { Measurement } from "../../types/domain";
 import {
   buildViewerContextMenuItems,
   ViewerContextMenu,
+  ViewerContextMenuLayer,
   type ViewerContextMenuModel,
 } from "./ViewerContextMenu";
+import { openViewerContextMenu } from "./viewerContextMenuStore";
 
 (
   globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }
@@ -252,5 +258,160 @@ describe("ViewerContextMenu", () => {
       window.dispatchEvent(new Event("pointerdown", { bubbles: true }));
     });
     expect(props.onClose).toHaveBeenCalledWith(false);
+  });
+});
+
+function SessionLoader() {
+  const { session, loadSession } = useSessionState();
+  useLayoutEffect(() => {
+    if (!session)
+      loadSession(createEmptySession({ name: "plan.pdf", size: 1, lastModified: 1 }, 1));
+  }, [session, loadSession]);
+  return null;
+}
+
+describe("ViewerContextMenu focus, dismissal and placement", () => {
+  function renderMenu(disabled: boolean[], position = { x: 40, y: 50 }) {
+    const onClose = vi.fn();
+    const onSelect = vi.fn();
+    const items = disabled.map((isDisabled, index) => ({
+      id: `item-${index}`,
+      label: `Item ${index}`,
+      disabled: isDisabled,
+      onSelect,
+    }));
+    act(() => {
+      root!.render(<ViewerContextMenu {...position} items={items} onClose={onClose} />);
+    });
+    const menu = document.body.querySelector<HTMLDivElement>('[role="menu"]')!;
+    return { menu, onClose, onSelect };
+  }
+
+  function press(key: string) {
+    const event = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true });
+    act(() => {
+      document.activeElement!.dispatchEvent(event);
+    });
+    return event;
+  }
+
+  const focused = () => document.activeElement?.textContent;
+
+  it("wraps arrow navigation over enabled items and jumps with Home and End", () => {
+    renderMenu([true, false, true, false, true]);
+    press("ArrowUp");
+    expect(focused()).toBe("Item 3");
+    press("ArrowDown");
+    expect(focused()).toBe("Item 1");
+    press("ArrowUp");
+    expect(focused()).toBe("Item 3");
+    press("Home");
+    expect(focused()).toBe("Item 1");
+    press("End");
+    expect(focused()).toBe("Item 3");
+  });
+
+  it("keeps focus on the menu and selects nothing when every item is disabled", () => {
+    const { menu, onClose, onSelect } = renderMenu([true, true]);
+    for (const key of ["ArrowDown", "ArrowUp", "Home", "End"]) press(key);
+    expect(document.activeElement).toBe(menu);
+    act(() => menuItems()[0]!.click());
+    expect(onSelect).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it("closes on Tab without taking focus back and lets the browser move on", () => {
+    const { onClose } = renderMenu([false]);
+    expect(press("Tab").defaultPrevented).toBe(false);
+    expect(onClose).toHaveBeenCalledExactlyOnceWith(false);
+  });
+
+  it("keeps Escape from reaching the viewer shortcuts", () => {
+    const shortcut = vi.fn();
+    window.addEventListener("keydown", shortcut);
+    try {
+      const { onClose } = renderMenu([false]);
+      expect(press("Escape").defaultPrevented).toBe(true);
+      expect(shortcut).not.toHaveBeenCalled();
+      expect(onClose).toHaveBeenCalledExactlyOnceWith(true);
+    } finally {
+      window.removeEventListener("keydown", shortcut);
+    }
+  });
+
+  it("stays open for a press inside and closes on wheel, resize or window blur", () => {
+    const { onClose } = renderMenu([false]);
+    act(() => {
+      menuItems()[0]!.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+    });
+    expect(onClose).not.toHaveBeenCalled();
+    for (const type of ["wheel", "resize", "blur"]) {
+      onClose.mockClear();
+      act(() => {
+        window.dispatchEvent(new Event(type));
+      });
+      expect(onClose, type).toHaveBeenCalledExactlyOnceWith(false);
+    }
+  });
+
+  it.each([
+    { at: "past the bottom right", x: 1000, y: 700, left: "816px", top: "460px" },
+    { at: "past the top left", x: -5, y: 2, left: "8px", top: "8px" },
+    { at: "with room to spare", x: 100, y: 120, left: "100px", top: "120px" },
+  ])("keeps a menu opened $at inside the window", ({ x, y, left, top }) => {
+    vi.stubGlobal("innerWidth", 1024);
+    vi.stubGlobal("innerHeight", 768);
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue(rect(200, 300));
+    const { menu } = renderMenu([false], { x, y });
+    expect([menu.style.left, menu.style.top]).toEqual([left, top]);
+  });
+
+  it("returns focus to the viewer only when the dismissal asks for it", () => {
+    const onFocusViewer = vi.fn();
+    act(() => {
+      root!.render(
+        <AppProvider>
+          <SessionProvider>
+            <WorkspaceProvider>
+              <SessionLoader />
+              <ViewerContextMenuLayer
+                onFocusViewer={onFocusViewer}
+                selectedMeasurements={[]}
+                viewerPageBounds={null}
+                getViewerZoom={() => null}
+                markApplicationCopy={vi.fn()}
+                measurementEditActive={false}
+                duplicateDisabled
+                canSubtractArea={false}
+                onOpenDetails={vi.fn()}
+                onDuplicate={vi.fn()}
+                onSubtractArea={vi.fn()}
+                onDelete={vi.fn()}
+              />
+            </WorkspaceProvider>
+          </SessionProvider>
+        </AppProvider>,
+      );
+    });
+    const open = () =>
+      act(() =>
+        openViewerContextMenu({
+          kind: "canvas",
+          clientX: 10,
+          clientY: 10,
+          onFitPage: vi.fn(),
+          onActualSize: vi.fn(),
+        }),
+      );
+
+    open();
+    press("Tab");
+    expect(document.querySelector('[role="menu"]')).toBeNull();
+    expect(onFocusViewer).not.toHaveBeenCalled();
+
+    open();
+    press("Escape");
+    expect(document.querySelector('[role="menu"]')).toBeNull();
+    expect(onFocusViewer).toHaveBeenCalledOnce();
   });
 });

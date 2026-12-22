@@ -291,3 +291,54 @@ describe("managed application Tab navigation", () => {
     expect(document.activeElement).toBe(first);
   });
 });
+
+describe("managed Tab navigation with traps, portals and radio forms", () => {
+  function appRoot() {
+    return document.querySelector<HTMLElement>("[data-tab-navigation-root]")!;
+  }
+
+  it("keeps focus on an open trap that has nothing to tab to", () => {
+    const trap = document.createElement("dialog");
+    trap.setAttribute("open", "");
+    trap.setAttribute("data-focus-trap", "");
+    trap.tabIndex = -1;
+    appRoot().append(trap);
+
+    act(() => button("Before").focus());
+    expect(pressTab().defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(trap);
+  });
+
+  it.each([
+    ["no owner", "orphan"],
+    ["a portal id that belongs to another element", "stale"],
+  ])("leaves Tab to the browser inside a portal with %s", (_case, id) => {
+    const portal = document.createElement("div");
+    portal.id = id === "stale" ? "other" : id;
+    portal.dataset.focusPortal = id;
+    const inside = document.createElement("button");
+    portal.append(inside);
+    document.body.append(portal);
+    try {
+      act(() => inside.focus());
+      expect(pressTab().defaultPrevented).toBe(false);
+      expect(document.activeElement).toBe(inside);
+    } finally {
+      portal.remove();
+    }
+  });
+
+  it("treats radios with the same name in different forms as separate Tab stops", () => {
+    const wrapper = document.createElement("div");
+    wrapper.innerHTML = `
+      <form><input type="radio" name="unit" aria-label="First form" /></form>
+      <form><input type="radio" name="unit" aria-label="Second form" /></form>
+    `;
+    button("Before").after(wrapper);
+    act(() => button("Before").focus());
+    for (const label of ["First form", "Second form"]) {
+      pressTab();
+      expect(document.activeElement?.getAttribute("aria-label")).toBe(label);
+    }
+  });
+});
