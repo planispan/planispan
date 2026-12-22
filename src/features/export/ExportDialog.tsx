@@ -33,7 +33,7 @@ import styles from "./ExportDialog.module.css";
 export interface ExportDialogProps {
   session: CurrentSession;
   pageLabels: readonly string[] | null;
-  onExportAnnotatedPdf?: () => Promise<void>;
+  onExportAnnotatedPdf?: () => Promise<boolean | void>;
   summaryBlocked?: boolean;
   onReviewMeasurements?: () => void;
   onClose: () => void;
@@ -205,17 +205,20 @@ export function ExportDialog({
     exportInProgressRef.current = true;
     setExportInProgress(true);
     try {
+      // Desktop only: a download resolves to false when the user cancels the save dialog.
+      let saved: boolean | void | Promise<boolean>;
+      let rememberColumns = false;
       if (format === "annotated-pdf") {
         if (!onExportAnnotatedPdf) {
           throw new Error("Wait for the PDF to finish loading before exporting it.");
         }
-        await onExportAnnotatedPdf();
+        saved = await onExportAnnotatedPdf();
       } else if (format === "json") {
         if (includeTakeoff)
-          downloadDataJson(session, pageLabels, selection, summary?.report ?? undefined);
-        else downloadDataJson(session, pageLabels);
+          saved = downloadDataJson(session, pageLabels, selection, summary?.report ?? undefined);
+        else saved = downloadDataJson(session, pageLabels);
       } else if (isSummary && (format === "csv" || format === "xlsx" || format === "ods")) {
-        await downloadTakeoff(
+        saved = await downloadTakeoff(
           format,
           session,
           selection,
@@ -225,14 +228,14 @@ export function ExportDialog({
       } else if (format === "xlsx" || format === "ods") {
         if (includeTakeoff) {
           const tables = summary?.tabular ?? buildTakeoffTables(session, selection, pageLabels);
-          await downloadSpreadsheet(format, session, pageLabels, draft, [
+          saved = await downloadSpreadsheet(format, session, pageLabels, draft, [
             ...(tables.project.rows.length ? [["Project totals", tables.project] as const] : []),
             ...tables.breakdowns,
           ]);
-        } else await downloadSpreadsheet(format, session, pageLabels, draft);
-        updateSettings({ csvExport: normalizeCsvExportSettings(session, draft) });
+        } else saved = await downloadSpreadsheet(format, session, pageLabels, draft);
+        rememberColumns = true;
       } else if (includeTakeoff) {
-        await downloadCsvWithTakeoff(
+        saved = await downloadCsvWithTakeoff(
           session,
           selection,
           pageLabels,
@@ -242,12 +245,11 @@ export function ExportDialog({
             : "measurements",
           summary?.tabular ?? undefined,
         );
-        if (dataset === "measurements")
-          updateSettings({ csvExport: normalizeCsvExportSettings(session, draft) });
+        rememberColumns = dataset === "measurements";
       } else if (dataset === "classification-assignments") {
-        downloadClassificationAssignmentsCsv(session, pageLabels);
+        saved = downloadClassificationAssignmentsCsv(session, pageLabels);
       } else if (dataset === "count-items") {
-        downloadCountItemsCsv(session, pageLabels);
+        saved = downloadCountItemsCsv(session, pageLabels);
       } else {
         if (
           Object.values(session.pages).reduce(
@@ -255,10 +257,19 @@ export function ExportDialog({
             0,
           ) > 500
         )
-          await downloadCsvInBatches(session, pageLabels, draft);
-        else downloadCsv(session, pageLabels, draft);
-        updateSettings({ csvExport: normalizeCsvExportSettings(session, draft) });
+          saved = await downloadCsvInBatches(session, pageLabels, draft);
+        else saved = downloadCsv(session, pageLabels, draft);
+        rememberColumns = true;
       }
+      // Web downloads return synchronously: awaiting only real promises keeps their timing.
+      if (saved instanceof Promise) saved = await saved;
+      if (saved === false) {
+        exportInProgressRef.current = false;
+        setExportInProgress(false);
+        return;
+      }
+      if (rememberColumns)
+        updateSettings({ csvExport: normalizeCsvExportSettings(session, draft) });
       exportInProgressRef.current = false;
       setExportInProgress(false);
       onClose();

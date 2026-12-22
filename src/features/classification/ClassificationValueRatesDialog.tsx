@@ -95,7 +95,8 @@ const DERIVED_TEXT = {
 };
 
 const WASTE_HELP = "Optional overage added to derived quantities and costs, such as 10 for +10%.";
-const SLOPE_HELP = "Optional multiplier for pitched roofs or ramps, such as 1.15.";
+const SLOPE_HELP =
+  "Optional multiplier for pitched roofs or ramps, such as 1.15. Prices per counted item ignore it.";
 /** The linear unit a price unit is built on (`ft²` is `ft`); none for acres and each. */
 function linearOf(unit: PriceUnit): string | null {
   const linear = unit.replace(/[²³]$/, "");

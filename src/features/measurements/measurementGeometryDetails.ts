@@ -247,7 +247,8 @@ export function computeMeasurementDerivedEntries(
                   ? results.perimeterMm
                   : results.areaMm2;
         if (base !== null && Number.isFinite(base)) {
-          const adjusted = basis === "derived" ? base : base * multiplier;
+          const adjusted =
+            basis === "derived" ? base : base * ratesAdjustmentMultiplier(valueRates, basis);
           const cost = valueRates.price.amount * toPriceUnit(adjusted, valueRates.price.unit);
           if (Number.isFinite(cost)) estimatedCost = cost;
         }

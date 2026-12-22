@@ -49,6 +49,7 @@ import { setSymbolCount } from "../features/symbolCount/symbolCountStore";
 import { PdfUserError, validatePdfFile } from "../services/pdfValidation";
 import { loadPlatformFile } from "../services/platformFileEnvironment";
 import type { PlatformProjectFileHandle } from "../services/platformFile";
+import { downloadBlob } from "../services/exportDownload";
 import { saveDirectProjectFile, type DirectSaveLink } from "../services/directProjectSave";
 import { projectFileName } from "../services/projectFileExtensions";
 import type { RecoveredPlanStartupWorkspace } from "./recoveredPlanStartupPreference";
@@ -166,6 +167,8 @@ export function usePdfSessionLifecycle({
     setLinkedFileName(handle?.name ?? null);
   }
   const persistedSessionRef = useRef<CurrentSession | null>(null);
+  // As opened in memory after storage failed: closing it untouched loses no work.
+  const uneditedMemorySessionRef = useRef<CurrentSession | null>(null);
   const pdfLoadLifecycleRef = useRef(new PdfLoadLifecycle());
   const activePdfRef = useRef<LoadedPdf | null>(null);
   const retiredPdfsRef = useRef<LoadedPdf[]>([]);
@@ -654,8 +657,24 @@ export function usePdfSessionLifecycle({
   ]);
 
   useEffect(() => {
+    // Changes autosave can still write are flushed on exit instead of prompting.
+    const hasChangesAutosaveCannotKeep = () => {
+      const current = currentSessionRef.current;
+      if (
+        !shouldConfirmClose(true, current, persistedSessionRef.current) ||
+        current === uneditedMemorySessionRef.current
+      ) {
+        return false;
+      }
+      const status = autosaveStatusRef.current;
+      return (
+        (status !== "available" && status !== "repair-required") || !isSessionPersistable(current!)
+      );
+    };
     const handleConfirmClose = (event: BeforeUnloadEvent) => {
       if (
+        !directSaveRef.current &&
+        !hasChangesAutosaveCannotKeep() &&
         !shouldConfirmClose(
           getAppPreferences().confirmBeforeClosing,
           currentSessionRef.current,
@@ -818,6 +837,7 @@ export function usePdfSessionLifecycle({
             ? { session: candidate.session, prepared: initialSnapshot }
             : null;
         currentSessionRef.current = candidate.session;
+        uneditedMemorySessionRef.current = saved ? null : candidate.session;
         loadSession(candidate.session);
         if (pdfLoadLifecycleRef.current.isCurrent(candidate.loadGeneration)) setError(null);
         resetWorkspace();
@@ -1030,14 +1050,7 @@ export function usePdfSessionLifecycle({
     assertExportable(sessionToExport);
     const { createProjectFile } = await importProjectFile();
     const file = await createProjectFile(sessionToExport, projectPdf);
-    const url = URL.createObjectURL(file);
-    const anchor = document.createElement("a");
-    anchor.href = url;
-    anchor.download = projectFileName(sessionToExport.pdf.name);
-    document.body.append(anchor);
-    anchor.click();
-    anchor.remove();
-    window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    await downloadBlob(file, projectFileName(sessionToExport.pdf.name), 60_000);
   }
 
   async function exportProject(projectId?: string, direct = false) {

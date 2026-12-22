@@ -14,6 +14,7 @@ import type { ReplacePdfPayload } from "./overlayState";
 import * as projectFiles from "../services/projectFile";
 import * as pdfService from "../services/pdf";
 import * as persistenceService from "../services/persistence";
+import * as directProjectSave from "../services/directProjectSave";
 import * as storagePersistence from "../services/storagePersistence";
 import * as persistenceCodec from "../services/persistenceCodec";
 import * as undoHistoryStorage from "../services/undoHistoryStorage";
@@ -81,6 +82,14 @@ async function flushUntil(predicate: () => boolean | Promise<boolean>, attempts 
     await flushTimers(0);
   }
   throw new Error("Condition did not settle in time.");
+}
+
+function closePrompted() {
+  const event = new Event("beforeunload", { cancelable: true });
+  act(() => {
+    window.dispatchEvent(event);
+  });
+  return event.defaultPrevented;
 }
 
 describe("confirmed save status and persistence requests", () => {
@@ -2555,6 +2564,93 @@ describe("autosave delay and closing prompt preferences", () => {
     expect(stored.session).toEqual(saved.session);
   });
 
+  it("stops warning once unsaved changes are saved, and after closing the project", async () => {
+    const { edited } = await openSavedPlan();
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    vi.spyOn(persistenceService, "saveSessionMetadata").mockRejectedValueOnce(
+      new DOMException("Full", "QuotaExceededError"),
+    );
+    act(() => setHarnessSession!(edited));
+    expect(closePrompted()).toBe(false);
+    // The page-exit save above owns this snapshot; the next edit meets the failing write.
+    await flushTimers(350);
+    act(() =>
+      setHarnessSession!({ ...edited, settings: { ...edited.settings, showLabels: false } }),
+    );
+    await flushTimers(350);
+    expect(lifecycle!.autosaveFailed).toBe(true);
+    expect(closePrompted()).toBe(true);
+
+    await act(async () => {
+      await lifecycle!.retryAutosave();
+    });
+    expect(closePrompted()).toBe(false);
+
+    await act(async () => {
+      await lifecycle!.closeProject();
+    });
+    expect(closePrompted()).toBe(false);
+  });
+
+  it("does not warn for a repaired project that autosave can write again", async () => {
+    const { edited } = await openSavedPlan();
+    act(() => setHarnessSession!({ ...edited, pdf: { ...edited.pdf, size: Number.NaN } }));
+    expect(closePrompted()).toBe(true);
+    await flushTimers(0);
+    act(() => setHarnessSession!(edited));
+    expect(closePrompted()).toBe(false);
+  });
+
+  it("warns while a project switch has not yet stored the pending edit", async () => {
+    const { edited } = await openSavedPlan();
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const original = persistenceService.replaceSavedSession;
+    const replace = vi
+      .spyOn(persistenceService, "replaceSavedSession")
+      .mockImplementationOnce(async (...args) => {
+        await gate;
+        return original(...args);
+      });
+    act(() => setHarnessSession!(edited));
+    let opening!: Promise<void>;
+    act(() => {
+      opening = lifecycle!.chooseFile(new File(["pdf"], "next.pdf", { type: "application/pdf" }));
+    });
+    await flushUntil(() => replace.mock.calls.length === 1);
+    expect(closePrompted()).toBe(true);
+    await act(async () => {
+      release();
+      await opening;
+    });
+    expect(closePrompted()).toBe(false);
+  });
+
+  it("warns while a direct Save to file is still writing", async () => {
+    await openSavedPlan();
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    vi.spyOn(directProjectSave, "saveDirectProjectFile").mockImplementationOnce(async () => {
+      await gate;
+      return null;
+    });
+    expect(closePrompted()).toBe(false);
+    let saving!: Promise<void>;
+    act(() => {
+      saving = lifecycle!.exportProject(undefined, true);
+    });
+    expect(closePrompted()).toBe(true);
+    await act(async () => {
+      release();
+      await saving;
+    });
+    expect(closePrompted()).toBe(false);
+  });
+
   it("asks before closing only when enabled and the project has unsaved changes", async () => {
     const { edited } = await openSavedPlan();
     const closeEvent = () => new Event("beforeunload", { cancelable: true });
@@ -3285,9 +3381,23 @@ describe("quota-exceeded errors and close prompts", () => {
         }
       }
 
-      const event = new Event("beforeunload", { cancelable: true });
-      window.dispatchEvent(event);
-      expect(event.defaultPrevented).toBe(true);
+      expect(closePrompted()).toBe(true);
+
+      // With the opt-in preference off, only changes that autosave cannot keep prompt.
+      setAppPreference("confirmBeforeClosing", false);
+      const untouched = state === "unavailable" || state === "memory-only";
+      expect(closePrompted()).toBe(!untouched);
+      if (!untouched) return;
+      const opened = harnessSession!;
+      act(() =>
+        setHarnessSession!({
+          ...opened,
+          settings: { ...opened.settings, displayUnit: "mm" as const },
+        }),
+      );
+      expect(closePrompted()).toBe(true);
+      act(() => setHarnessSession!(opened));
+      expect(closePrompted()).toBe(false);
     },
   );
 });
@@ -3342,7 +3452,7 @@ describe("deterministic debounce, retry guards and non-quota warnings", () => {
     expect((await loadSavedSession())?.session).toEqual(edit3);
   });
 
-  it("reports non-quota autosave failure text, respects confirmBeforeClosing=false while failed, and guards retryAutosave", async () => {
+  it("reports non-quota autosave failure text, warns about unsaved changes while failed, and guards retryAutosave", async () => {
     setAppPreference("confirmBeforeClosing", false);
     const saved = await openSavedPlan();
     vi.spyOn(console, "error").mockImplementation(() => undefined);
@@ -3366,7 +3476,7 @@ describe("deterministic debounce, retry guards and non-quota warnings", () => {
 
     const event = new Event("beforeunload", { cancelable: true });
     window.dispatchEvent(event);
-    expect(event.defaultPrevented).toBe(false);
+    expect(event.defaultPrevented).toBe(true);
 
     await act(async () => {
       await lifecycle!.retryAutosave();
