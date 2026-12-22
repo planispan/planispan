@@ -119,6 +119,19 @@ export function buildDataJson(
     }),
   };
 
+  const hasMeasurementStyles =
+    session.settings.colorClassificationDimensionId !== null ||
+    session.classificationCatalog.dimensions.some((dimension) =>
+      dimension.values.some((value) => value.color !== undefined),
+    ) ||
+    Object.values(session.pages).some((page) =>
+      page.measurements.some(
+        (measurement) =>
+          (measurement.type !== "cloud" && measurement.color !== undefined) ||
+          measurement.fillOpacity !== undefined ||
+          measurement.strokeStyle !== undefined,
+      ),
+    );
   const hasTypedAreaCutouts = Object.values(session.pages).some((page) =>
     page.measurements.some(
       (measurement) =>
@@ -128,6 +141,8 @@ export function buildDataJson(
           measurement.cutouts!.some((cutout) => cutout.type !== "polygon")),
     ),
   );
+  // Each version has a single cutout shape: typed objects from version 10, plain rings in version 9.
+  const writesTypedCutouts = hasTypedAreaCutouts || hasMeasurementStyles;
   const measurementIds = new Set<string>();
   const pages = Array.from({ length: session.pageCount }, (_, index) => {
     const pageNumber = index + 1;
@@ -194,7 +209,7 @@ export function buildDataJson(
         points: measurement.points.map(pointData),
         ...(isAreaMeasurement(measurement) && measurement.cutouts?.length
           ? {
-              cutouts: hasTypedAreaCutouts
+              cutouts: writesTypedCutouts
                 ? measurement.cutouts.map((cutout) => ({
                     type: cutout.type,
                     points: cutout.points.map(pointData),
@@ -222,19 +237,6 @@ export function buildDataJson(
     };
   });
 
-  const hasMeasurementStyles =
-    session.settings.colorClassificationDimensionId !== null ||
-    session.classificationCatalog.dimensions.some((dimension) =>
-      dimension.values.some((value) => value.color !== undefined),
-    ) ||
-    Object.values(session.pages).some((page) =>
-      page.measurements.some(
-        (measurement) =>
-          (measurement.type !== "cloud" && measurement.color !== undefined) ||
-          measurement.fillOpacity !== undefined ||
-          measurement.strokeStyle !== undefined,
-      ),
-    );
   const hasCutouts =
     hasTypedAreaCutouts ||
     Object.values(session.pages).some((page) =>
