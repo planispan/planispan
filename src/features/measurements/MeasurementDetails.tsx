@@ -29,7 +29,12 @@ import type {
 } from "../../types/domain";
 import { getMeasurementCalibration, isCloudMeasured } from "../../utils/calibration";
 import { countItemLabel, countItemName } from "../../utils/countItems";
-import { formatAreaValue, formatLinearValue, formatMeasurement } from "../../utils/format";
+import {
+  formatAreaValue,
+  formatLinearValue,
+  formatMeasurement,
+  localizeNumberString,
+} from "../../utils/format";
 import {
   cutoutResultsMm,
   isAreaMeasurement,
@@ -422,7 +427,7 @@ export function MeasurementDetails({
         label: "ΔY",
         value: formatLinearValue(geometry.line.dyMm, displayUnit, measurementDecimalPlaces),
       },
-      { label: "Angle", value: `${geometry.line.angleDeg.toFixed(1)}°` },
+      { label: "Angle", value: `${localizeNumberString(geometry.line.angleDeg.toFixed(1))}°` },
     );
   } else if (measurement.type === "polyline" && geometry.segments.length > 0) {
     if (geometry.longestMm !== undefined) {
@@ -774,7 +779,7 @@ export function MeasurementDetails({
                   areaDisplay,
                   measurementDecimalPlaces,
                 )}{" "}
-                ({geometry.cutoutSummary.cutoutPercent.toFixed(1)}%)
+                ({localizeNumberString(geometry.cutoutSummary.cutoutPercent.toFixed(1))}%)
               </span>
             </div>
             <div className={styles.ratioTrack} aria-hidden="true">

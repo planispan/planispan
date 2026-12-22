@@ -803,6 +803,38 @@ describe("MeasurementDetails", () => {
     },
   );
 
+  it("writes the angle and the cutout share with the chosen decimal separator", () => {
+    setAppPreference("decimalSeparator", "comma");
+    try {
+      const points = [
+        { x: 0, y: 0 },
+        { x: 20, y: 0 },
+        { x: 20, y: 10 },
+        { x: 0, y: 10 },
+      ];
+      renderDetails(createProps());
+      expect(container!.textContent).toContain("0,0°");
+      renderDetails(
+        createProps({
+          measurement: {
+            ...firstMeasurement,
+            type: "polygon",
+            points,
+            cutouts: [
+              {
+                type: "polygon",
+                points: points.map(({ x, y }) => ({ x: 2 + x / 4, y: 2 + y / 4 })),
+              },
+            ],
+          },
+        }),
+      );
+      expect(container!.textContent).toContain("(6,3%)");
+    } finally {
+      setAppPreference("decimalSeparator", "point");
+    }
+  });
+
   it("flushes a pending note to its original measurement on an in-place switch", () => {
     const first = createProps();
     const next = createProps({ measurement: secondMeasurement });
