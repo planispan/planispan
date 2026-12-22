@@ -264,6 +264,8 @@ export const MeasurementShape = memo(function MeasurementShape({
     source: KonvaGroup;
     group: KonvaGroup;
     line: KonvaLineNode;
+    casing: KonvaLineNode | undefined;
+    countRings: KonvaCircleNode[];
     label: KonvaLabelNode | undefined;
     text: KonvaTextNode | undefined;
     labelDimensions: LabelDimensions | null;
@@ -561,6 +563,11 @@ export const MeasurementShape = memo(function MeasurementShape({
         source,
         group: clone,
         line,
+        casing: clone.findOne<KonvaLineNode>(".measurement-selection-casing"),
+        countRings: [
+          ...clone.find<KonvaCircleNode>(".count-selection-casing"),
+          ...clone.find<KonvaCircleNode>(".count-item-focus-ring"),
+        ],
         label,
         text: label?.findOne<KonvaTextNode>("Text"),
         labelDimensions: null,
@@ -611,7 +618,13 @@ export const MeasurementShape = memo(function MeasurementShape({
       updateDragPoints(points);
       return;
     }
-    preview.line.points(pointsToFlat(points));
+    const flat = pointsToFlat(points);
+    preview.line.points(flat);
+    preview.casing?.points(flat);
+    preview.countRings.forEach((ring) => {
+      const point = points[ring.getAttr("countItemIndex") as number];
+      if (point) ring.position(point);
+    });
     points.forEach((point, index) => preview.handles[index]?.position(point));
     preview.itemLabels.forEach((label) => {
       const point = points[label.getAttr("countItemIndex") as number];
@@ -1557,6 +1570,7 @@ export const MeasurementShape = memo(function MeasurementShape({
           <Circle
             key={`casing-${index}`}
             name="count-selection-casing"
+            countItemIndex={index}
             x={point.x}
             y={point.y}
             radius={
@@ -1573,6 +1587,7 @@ export const MeasurementShape = memo(function MeasurementShape({
       {measurement.type === "count" && visibleMeasurement.points[focusedItemIndex] && (
         <Circle
           name="count-item-focus-ring"
+          countItemIndex={focusedItemIndex}
           x={visibleMeasurement.points[focusedItemIndex]!.x}
           y={visibleMeasurement.points[focusedItemIndex]!.y}
           radius={
