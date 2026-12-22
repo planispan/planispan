@@ -630,6 +630,8 @@ pub fn run() {
 
     let builder = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        // Opens target="_blank" links in the browser; the capability allows only this repository.
+        .plugin(tauri_plugin_opener::init())
         .manage(file_state)
         .manage(CloseGuard::default())
         .on_page_load(|webview, payload| {
