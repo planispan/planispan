@@ -176,6 +176,10 @@ dialog.dialog {
   line-height: var(--line-height-secondary);
 }
 
+.tableNote {
+  composes: bodyMessage from "../features/measurements/TakeoffWorkspace.module.css";
+}
+
 .chartSection {
   flex: none;
   display: flex;

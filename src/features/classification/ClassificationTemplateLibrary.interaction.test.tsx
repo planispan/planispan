@@ -477,6 +477,28 @@ describe("template library interactions", () => {
       expect(dialog()!.getAttribute("aria-describedby")).toBeTruthy();
     });
 
+    it("warns which unit prices Replace removes", () => {
+      const removes = "Replace removes the unit price of Trade: Wall.";
+      applyWalls();
+      expect(dialog()!.textContent).not.toContain(removes);
+      act(() => dialogButton("Cancel").click());
+      const priced = [{ valueId: "wall", ...wallRates }];
+      const unpriced = { ...wallRates, derivation: { source: "area", factorMm: 200 }, price: null };
+      writeClassificationTemplates([
+        {
+          ...wallTemplate,
+          name: "Slabs",
+          dimensions: [{ name: "Trade", values: ["Wall"], rates: [unpriced] }],
+        } as ClassificationTemplate,
+      ]);
+      act(() => root.unmount());
+      root = createRoot(container);
+      render(wallCatalog, false, priced, "EUR");
+      click("Apply template Slabs");
+      expect(dialog()!.textContent).toContain(removes);
+      expect(apply).not.toHaveBeenCalled();
+    });
+
     it("applies nothing when the question is cancelled with the button or Escape", () => {
       applyWalls();
       act(() => dialogButton("Cancel").click());

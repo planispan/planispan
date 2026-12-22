@@ -669,9 +669,11 @@ export function PdfViewer({
     let cancelled = false;
     const loadedPage = pageRenderData;
     void import("./pdfVectorSnap").then(({ loadPageVectorSnapTargets }) =>
-      loadPageVectorSnapTargets(loadedPage.pdfPage, loadedPage.bounds).then((targets) => {
-        if (!cancelled) setPdfSnapEntry({ page: loadedPage, targets });
-      }),
+      loadPageVectorSnapTargets(loadedPage.pdfPage, loadedPage.bounds, loadedPage.document).then(
+        (targets) => {
+          if (!cancelled) setPdfSnapEntry({ page: loadedPage, targets });
+        },
+      ),
     );
     return () => {
       cancelled = true;

@@ -236,6 +236,27 @@ describe("ProjectLibraryDialog", () => {
     expect(callbacks.onRequestDiscard).toHaveBeenCalledWith("other");
   });
 
+  it("only lets a project that can't be read be discarded", () => {
+    const unreadable = { ...projects[1]!, pageCount: null };
+    const callbacks = render({ savedProjects: [projects[0]!, unreadable] });
+    const row = container!.querySelectorAll("li")[1]!;
+    const action = (label: string) =>
+      row.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)!;
+
+    expect(row.textContent).toContain("Can't be read by this version");
+    expect(row.textContent).not.toContain("pages");
+    expect(action("Open project Level 02.pdf").getAttribute("aria-disabled")).toBe("true");
+    expect(action("Export project Level 02.pdf").getAttribute("aria-disabled")).toBe("true");
+
+    act(() => action("Open project Level 02.pdf").click());
+    act(() => action("Export project Level 02.pdf").click());
+    act(() => action("Discard project Level 02.pdf").click());
+
+    expect(callbacks.onOpenProject).not.toHaveBeenCalled();
+    expect(callbacks.onExportProject).not.toHaveBeenCalled();
+    expect(callbacks.onRequestDiscard).toHaveBeenCalledWith("other");
+  });
+
   it("asks before opening a project over one that exists only in memory", () => {
     const callbacks = render({ discardsCurrentProject: true });
     const open = () =>

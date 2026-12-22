@@ -339,6 +339,13 @@ export default function TakeoffClassificationsDialog({
     () => new Map(rates.map((entry) => [entry.valueId, entry])),
     [rates],
   );
+  const ratesAcrossDimensions = useMemo(
+    () =>
+      catalog.dimensions.filter((dimension) =>
+        dimension.values.some((value) => ratesByValueId.has(value.id)),
+      ).length > 1,
+    [catalog, ratesByValueId],
+  );
 
   const normalizedDimSearch = classificationSearchKey(dimSearch.trim());
   const visibleDimensions = useMemo(() => {
@@ -836,6 +843,14 @@ export default function TakeoffClassificationsDialog({
                     )}
                   </table>
                 </div>
+                {effectiveBreakdown === "classification" &&
+                  ratesAcrossDimensions &&
+                  (hasDerived || hasCost) && (
+                    <p className={styles.tableNote}>
+                      Rows use only this dimension’s rates. Total adds every dimension, so derived
+                      quantities and costs may not add up to it.
+                    </p>
+                  )}
               </>
             )}
           </div>
