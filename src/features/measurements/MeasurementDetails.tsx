@@ -232,7 +232,8 @@ export function MeasurementDetails({
   const [noteSource, setNoteSource] = useState({ id: measurement.id, note: savedNote });
   if (noteSource.id !== measurement.id || noteSource.note !== savedNote) {
     setNoteSource({ id: measurement.id, note: savedNote });
-    setNote(savedNote);
+    // Saving trims the draft; keep what is being typed when that save comes back.
+    if (noteSource.id !== measurement.id || note.trim() !== savedNote) setNote(savedNote);
   }
   const latestNoteRef = useRef({
     id: measurement.id,
