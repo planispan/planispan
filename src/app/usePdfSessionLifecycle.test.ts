@@ -1815,6 +1815,39 @@ describe("workspace initialization", () => {
       expect(lifecycle!.linkedFileName).toBe(target.handle.name);
     });
 
+    it("unlinks a destination whose folder is gone so the next save asks again", async () => {
+      await renderLifecycleHarness();
+      const project = await linkedProject("A");
+      const target = await linkedProject("B");
+      await project.open();
+      const saved = (await loadSavedSession())?.session;
+      project.close.mockRejectedValueOnce("The folder of this file no longer exists.");
+      await act(async () => lifecycle!.exportProject(undefined, true));
+      expect(latestLifecycleError).toBe(
+        "The folder of this file no longer exists. Save again to choose a new location.",
+      );
+      expect(lifecycle!.linkedFileName).toBeNull();
+      expect((await loadSavedSession())?.session).toEqual(saved);
+
+      const pick = vi.fn(async () => target.handle);
+      stubProperty(window, "showSaveFilePicker", pick);
+      await act(async () => lifecycle!.exportProject(undefined, true));
+      expect(pick).toHaveBeenCalledOnce();
+      expect(target.writes).toHaveLength(1);
+      expect(lifecycle!.linkedFileName).toBe(target.handle.name);
+    });
+
+    it("keeps the destination and shows the reason after a passing write error", async () => {
+      await renderLifecycleHarness();
+      const project = await linkedProject("A");
+      await project.open();
+      const reason = "Could not save file: No space left on device (os error 28)";
+      project.close.mockRejectedValueOnce(reason);
+      await act(async () => lifecycle!.exportProject(undefined, true));
+      expect(latestLifecycleError).toBe(reason);
+      expect(lifecycle!.linkedFileName).toBe(project.handle.name);
+    });
+
     it("commits overlapping saves in request order and blocks update reload until close", async () => {
       await renderLifecycleHarness();
       const project = await linkedProject("A");
