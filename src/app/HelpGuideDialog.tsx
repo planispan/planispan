@@ -15,18 +15,47 @@ import styles from "./HelpGuideDialog.module.css";
 
 const topics = [
   {
+    id: "open",
+    label: "Open",
+    icon: (
+      <svg viewBox="0 0 20 20">
+        <path d="M2.5 15.5v-11h5l2 2.5h8v8.5z" />
+      </svg>
+    ),
+    title: "Open a plan",
+    duration: 13,
+    steps: [
+      [
+        0,
+        "Choose Open PDF",
+        "On the start screen, click Open PDF. You can also drop the file anywhere on the page.",
+      ],
+      [
+        3,
+        "Pick your drawing",
+        "Choose the file in the window of your system. It stays on this device: nothing is uploaded.",
+      ],
+      [
+        7,
+        "Find the sheet",
+        "Use the arrows in the bottom toolbar to reach the floor plan. Pages shows every sheet at once.",
+      ],
+    ],
+    tip: "No plan at hand? Try a sample opens a finished project you can change freely.",
+  },
+  {
     id: "scale",
     label: "Scale",
     icon: <ScaleCheckIcon />,
     title: "Set a drawing scale",
-    duration: 13,
+    duration: 14,
     steps: [
-      [0, "Find the printed ratio", "Open a PDF. On this floor plan the drawing title says 1:50."],
-      [3, "Match the drawing", "In Scales, click Add scale and choose 1:50 under Standard ratios."],
+      [0, "Find the printed ratio", "On this floor plan the drawing title says 1:50."],
+      [4, "Match the drawing", "In Scales, click Add scale and choose 1:50 under Standard ratios."],
       [
-        9,
+        8,
         "Check the active scale",
-        "Look for Active beside the new scale. Measurements on this sheet will use it.",
+        "Look for Active beside the new scale. The ruler beside it measures a known distance to check it.",
       ],
     ],
     tip: "No printed scale? Choose Uniform and mark both ends of a known distance. Enter its real length.",
@@ -40,7 +69,7 @@ const topics = [
       </svg>
     ),
     title: "Measure a room",
-    duration: 11,
+    duration: 12,
     steps: [
       [
         0,
@@ -53,12 +82,91 @@ const topics = [
         "Click the top left corner, then the opposite corner. Follow the inside edges of the walls.",
       ],
       [
-        8,
+        7,
         "Read the label",
-        "This room has a perimeter (P) of 19.63 m and an area (A) of 21.34 m².",
+        "The kitchen has a perimeter (P) of 17.98 m and an area (A) of 18.76 m².",
       ],
     ],
     tip: "For an irregular room, use Polygon. Click each corner, then click the first point to close the shape.",
+  },
+  {
+    id: "subtract",
+    label: "Subtract",
+    icon: (
+      <svg viewBox="0 0 20 20">
+        <path d="M3 3h14v14H3zM11 3v6h6" />
+      </svg>
+    ),
+    title: "Take a zone out of an area",
+    duration: 12,
+    steps: [
+      [0, "Select the area", "Click the measured room. Its controls appear above the plan."],
+      [
+        3,
+        "Choose Subtract area",
+        "Pick the shape of the zone to take out: Polygon, Rectangle or Ellipse.",
+      ],
+      [
+        6,
+        "Draw the zone",
+        "It may cross the edge: only the part inside counts. The kitchen goes from 18.76 to 17.25 m².",
+      ],
+    ],
+    tip: "A zone inside the area becomes an opening. Remove it later under Details, in Cutouts.",
+  },
+  {
+    id: "count",
+    label: "Count",
+    icon: (
+      <svg viewBox="0 0 20 20">
+        <path d="M10 2.5a7.5 7.5 0 1 0 0 15 7.5 7.5 0 0 0 0-15zM10 6.5v7M6.5 10h7" />
+      </svg>
+    ),
+    title: "Count repeated symbols",
+    duration: 14,
+    steps: [
+      [
+        0,
+        "Choose Find similar",
+        "Select the count tool, then the magnifying glass in its controls.",
+      ],
+      [4, "Box one symbol", "Drag a box around one tree. Every match on the sheet is outlined."],
+      [
+        8,
+        "Add the matches",
+        "Click Add 5 items. Then click any symbol the search left out, such as the tree under the dashed line.",
+      ],
+    ],
+    tip: "Lower Similarity to find more matches. Click an outline to leave that one out.",
+  },
+  {
+    id: "markups",
+    label: "Markups",
+    icon: (
+      <svg viewBox="0 0 20 20">
+        <path d="M3 3.5h14v10h-7L6.5 17v-3.5H3zM6.5 7h7M6.5 10h4" />
+      </svg>
+    ),
+    title: "Leave a note on the plan",
+    duration: 15,
+    steps: [
+      [
+        0,
+        "Choose Markup",
+        "Select the last tool on the left, then Callout in the controls above the plan.",
+      ],
+      [
+        4,
+        "Point and write",
+        "Click what the note is about, click where it goes, and type. Click the plan to finish.",
+      ],
+      [
+        10,
+        "Stamp the sheet",
+        "Choose Stamp and click the plan. Text, arrows and highlights work the same way.",
+      ],
+    ],
+    tip: "Markups never count in the takeoff. They are saved with the project and drawn in the annotated PDF.",
   },
   {
     id: "takeoff",
@@ -69,13 +177,13 @@ const topics = [
       </svg>
     ),
     title: "Trace a project total",
-    duration: 13,
+    duration: 12,
     steps: [
-      [0, "Open Takeoff", "Click Try a sample. From the menu above the scales, choose Takeoff."],
+      [0, "Open Takeoff", "From the menu above the scales, choose Takeoff."],
       [
         4,
         "Review quantities",
-        "Check the totals across all sheets. Choose Open full workspace to see the breakdown by classification.",
+        "Check the totals across all sheets. Choose Open full workspace to see the full breakdown.",
       ],
       [
         8,
@@ -95,12 +203,12 @@ const topics = [
       </svg>
     ),
     title: "Price a floor finish",
-    duration: 17,
+    duration: 14,
     steps: [
       [
         0,
         "Pick a group",
-        "In Takeoff, click Manage beside Classifications. Choose Set rates on the Living row.",
+        "In Takeoff, click Manage classifications beside House. Choose Set rates on the Living row.",
       ],
       [
         5,
@@ -108,7 +216,7 @@ const topics = [
         "Enter 25, keep m² and Area, then choose Euro (EUR) for the project currency.",
       ],
       [
-        11,
+        10,
         "Save the rate",
         "Click Save. The Living row now shows 25.00 EUR/m². Its cost updates as the area changes.",
       ],
@@ -125,7 +233,7 @@ const topics = [
       </svg>
     ),
     title: "Spot a revision",
-    duration: 12,
+    duration: 13,
     steps: [
       [
         0,
@@ -135,12 +243,12 @@ const topics = [
       [
         3,
         "Load the earlier revision",
-        "Choose Compare with another PDF and open the older file. Match the sheet in the page menu.",
+        "Choose Compare with another PDF and pick the older file. Match the sheet in the page menu.",
       ],
       [
-        6,
+        8,
         "Read the changes",
-        "Removed marks the old study walls in red. Added marks new lines in green. Unchanged lines are grey.",
+        "Removed marks the old study in red. Added marks the new kitchen wall in green. The rest is grey.",
       ],
     ],
     tip: "If the plans are offset, choose Align. Pick the same corner on the earlier plan and then on the current one.",
@@ -154,7 +262,7 @@ const topics = [
       </svg>
     ),
     title: "Share a takeoff",
-    duration: 13,
+    duration: 11,
     steps: [
       [
         0,
@@ -162,12 +270,12 @@ const topics = [
         "Click Export. Keep CSV and Measurements to get one row per measurement.",
       ],
       [
-        5,
+        4,
         "Include a summary",
         "Under Takeoff summaries, select Project totals. This adds a second CSV with the overall quantities.",
       ],
       [
-        9,
+        7,
         "Download both files",
         "Click Export ZIP. Unzip the download to open the two tables in a spreadsheet.",
       ],
@@ -177,6 +285,8 @@ const topics = [
 ] as const;
 
 type Topic = (typeof topics)[number];
+// Recorded by scripts/guide/record.mjs, which prints when each step starts.
+const posterUrl = (clip: string) => new URL(`../../assets/guide/${clip}.jpg`, import.meta.url).href;
 const timestamp = (seconds: number) =>
   Math.floor(seconds / 60) + ":" + String(Math.floor(seconds % 60)).padStart(2, "0");
 
@@ -189,6 +299,8 @@ function Lesson({ topic, clip }: { topic: Topic; clip: string }) {
   const [playing, setPlaying] = useState(false);
   const [failed, setFailed] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
+  /** Whether the video has drawn a frame. Browsers drop the poster earlier, which flickers. */
+  const [painted, setPainted] = useState(false);
   const finished = time >= duration;
   const active = topic.steps.filter(([start]) => time >= start).length - 1;
   const action = playing && !finished ? "Pause" : finished ? "Replay" : "Play";
@@ -255,7 +367,7 @@ function Lesson({ topic, clip }: { topic: Topic; clip: string }) {
             playsInline
             muted
             preload="none"
-            poster={new URL(`../../assets/guide/${clip}.jpg`, import.meta.url).href}
+            poster={posterUrl(clip)}
             src={new URL(`../../assets/guide/${clip}.mp4`, import.meta.url).href}
             onError={() => setFailed(true)}
             onLoadedMetadata={(event) => {
@@ -273,14 +385,21 @@ function Lesson({ topic, clip }: { topic: Topic; clip: string }) {
                 setTime(seek);
               }
             }}
-            onPlay={() => setPlaying(true)}
+            onPlay={(event) => {
+              setPlaying(true);
+              event.currentTarget.requestVideoFrameCallback?.(() => setPainted(true));
+            }}
             onPause={() => setPlaying(false)}
             onEnded={(event) => {
               setPlaying(false);
               setTime(event.currentTarget.duration || duration);
             }}
-            onTimeUpdate={(e) => setTime(e.currentTarget.currentTime)}
+            onTimeUpdate={(e) => {
+              setTime(e.currentTarget.currentTime);
+              if (e.currentTarget.currentTime > 0) setPainted(true);
+            }}
           />
+          {!painted && <img className={styles.cover} src={posterUrl(clip)} alt="" />}
         </button>
         <div className={styles.controls}>
           <Button size="compact" variant="ghost" onClick={() => play()}>
@@ -451,6 +570,10 @@ export default function HelpGuideDialog({ onClose }: { onClose: () => void }) {
             aria-controls={id}
             aria-selected={index === i}
             tabIndex={index === i ? 0 : -1}
+            onPointerEnter={() => {
+              // So the picture is ready when the topic opens.
+              new Image().src = posterUrl(topics[i]!.id + "-" + resolvedTheme);
+            }}
             onClick={() => setIndex(i)}
           >
             <span className={styles.tabContent}>

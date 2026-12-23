@@ -301,21 +301,21 @@ describe("AppBar", () => {
     await act(async () => help.click());
     const selected = () =>
       document.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]');
-    expect(selected()?.textContent).toBe("Scale");
+    expect(selected()?.textContent).toBe("Open");
     const video = () => document.querySelector("video")!;
     expect(video().autoplay).toBe(false);
     expect(video().preload).toBe("none");
-    expect(video().src).toContain("scale-light.mp4");
-    expect(video().poster).toContain("scale-light.jpg");
+    expect(video().src).toContain("open-light.mp4");
+    expect(video().poster).toContain("open-light.jpg");
     expect(
       Array.from(document.querySelectorAll("dialog a"), (link) => link.textContent?.trim()),
     ).toEqual(["User guide", "Feedback"]);
-    expect(document.querySelectorAll('[role="tab"]')).toHaveLength(6);
+    expect(document.querySelectorAll('[role="tab"]')).toHaveLength(10);
     const play = vi.spyOn(video(), "play").mockResolvedValue(undefined);
     const steps = document.querySelectorAll<HTMLButtonElement>("dialog ol button");
     act(() => steps[2]!.click());
     expect(play).toHaveBeenCalledOnce();
-    expect(video().currentTime).toBe(9);
+    expect(video().currentTime).toBe(7);
     act(() => {
       video().dispatchEvent(new Event("timeupdate"));
     });
@@ -323,8 +323,8 @@ describe("AppBar", () => {
     expect(document.querySelectorAll('dialog a[rel="noopener noreferrer"]')).toHaveLength(2);
     act(() => selected()?.focus());
     press("ArrowRight");
-    expect(selected()?.textContent).toBe("Measure");
-    expect(video().src).toContain("measure-light.mp4");
+    expect(selected()?.textContent).toBe("Scale");
+    expect(video().src).toContain("scale-light.mp4");
     expect(video().currentTime).toBe(0);
     press("End");
     expect(selected()?.textContent).toBe("Export");

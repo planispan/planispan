@@ -1,5 +1,7 @@
 /* @vitest-environment jsdom */
 
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -78,15 +80,15 @@ describe("HelpGuideDialog playback", () => {
     const steps = document.querySelectorAll<HTMLButtonElement>("dialog ol button");
 
     act(() => steps[2]!.click());
-    expect(video().currentTime).toBe(9);
+    expect(video().currentTime).toBe(7);
     expect(video().preload).toBe("none");
 
     setMediaDuration(12.6);
     act(() => video().dispatchEvent(new Event("loadedmetadata")));
 
-    expect(video().currentTime).toBe(9);
+    expect(video().currentTime).toBe(7);
     expect(document.querySelector<HTMLInputElement>('input[type="range"]')?.max).toBe("12.6");
-    expect(document.querySelector("dialog")?.textContent).toContain("0:09 / 0:12");
+    expect(document.querySelector("dialog")?.textContent).toContain("0:07 / 0:12");
   });
 
   it("switches to Replay at the media duration and restarts from the beginning", () => {
@@ -101,6 +103,27 @@ describe("HelpGuideDialog playback", () => {
     act(() => buttonByText("Replay").click());
     expect(video().currentTime).toBe(0);
     expect(play).toHaveBeenCalledOnce();
+  });
+
+  it("covers the video with its poster until it has drawn a frame", () => {
+    let drawn = () => {};
+    const element = HTMLVideoElement.prototype as { requestVideoFrameCallback?: unknown };
+    const original = element.requestVideoFrameCallback;
+    element.requestVideoFrameCallback = (callback: () => void) => {
+      drawn = callback;
+      return 1;
+    };
+    try {
+      render();
+      const cover = () => document.querySelector<HTMLImageElement>("dialog img");
+      expect(cover()?.src).toBe(video().poster);
+      act(() => video().dispatchEvent(new Event("play")));
+      expect(cover()).not.toBeNull();
+      act(() => drawn());
+      expect(cover()).toBeNull();
+    } finally {
+      element.requestVideoFrameCallback = original;
+    }
   });
 
   it("loads the media before applying a slider seek", () => {
@@ -192,12 +215,29 @@ describe("HelpGuideDialog topics, recovery and actions", () => {
     render();
     expect(press("ArrowLeft")).toBe("Export");
     expect(video().getAttribute("aria-label")).toBe("Share a takeoff");
-    expect(press("ArrowRight")).toBe("Scale");
+    expect(press("ArrowRight")).toBe("Open");
     expect(press("End")).toBe("Export");
-    expect(press("Home")).toBe("Scale");
+    expect(press("Home")).toBe("Open");
     act(() => document.querySelectorAll<HTMLButtonElement>("dialog ol button")[1]!.click());
-    expect(press("ArrowRight")).toBe("Measure");
-    expect(document.querySelector("dialog")?.textContent).toContain("0:00 / 0:11");
+    expect(press("ArrowRight")).toBe("Scale");
+    expect(document.querySelector("dialog")?.textContent).toContain("0:00 / 0:14");
+  });
+
+  it("has a clip of the length it says for every topic, in both themes", () => {
+    render();
+    const tabs = document.querySelectorAll('[role="tab"]');
+    for (let index = 0; index < tabs.length; index += 1) {
+      const clip = /([a-z]+)-light\.mp4/.exec(video().src)![1]!;
+      const said = document.querySelector<HTMLInputElement>('input[type="range"]')!.max;
+      for (const theme of ["light", "dark"]) {
+        const file = readFileSync(path.resolve("assets/guide", `${clip}-${theme}.mp4`));
+        // The movie header holds the time scale and then the duration.
+        const header = file.indexOf("mvhd") + 16;
+        const seconds = file.readUInt32BE(header + 4) / file.readUInt32BE(header);
+        expect(`${clip} ${Math.round(seconds)}`).toBe(`${clip} ${said}`);
+      }
+      press("ArrowRight");
+    }
   });
 
   it("switches topic from the compact selector", () => {
