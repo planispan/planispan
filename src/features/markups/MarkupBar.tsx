@@ -26,7 +26,13 @@ import {
   shownMarkupSize,
 } from "../../utils/markups";
 import { MarkupOverlay } from "./MarkupOverlay";
-import { getMarkupState, selectMarkups, setMarkupState, useMarkupState } from "./markupStore";
+import {
+  getMarkupState,
+  markupWriting,
+  selectMarkups,
+  setMarkupState,
+  useMarkupState,
+} from "./markupStore";
 import styles from "./MarkupBar.module.css";
 
 setMarkupState({ layer: { Overlay: MarkupOverlay } });
@@ -338,6 +344,7 @@ export function MarkupBar() {
         tooltip={drawing ? "Exit Markup" : "Clear selection"}
         tooltipPosition="bottom"
         onClick={() => {
+          markupWriting.confirm?.();
           selectMarkups([]);
           if (drawing) chooseTool("select");
         }}

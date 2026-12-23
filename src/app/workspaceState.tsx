@@ -4,6 +4,7 @@ import {
   updateCalibrationReferenceEdit as updateCalibrationReferenceEditDraft,
   type CalibrationReferenceEdit,
 } from "./calibrationReferenceEdit";
+import { setMarkupState } from "../features/markups/markupStore";
 import { getAppPreferences } from "../utils/appPreferences";
 import { isAreaMeasurement } from "../utils/geometry";
 import type { DrawingDraft, Measurement, PageCalibration, Point, Tool } from "../types/domain";
@@ -362,7 +363,10 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   // Actions only close over the stable dispatch, so consumers' memoization survives state changes.
   const actions = useMemo(
     () => ({
-      resetWorkspace: (module?: WorkspaceModule) => dispatch({ type: "RESET_WORKSPACE", module }),
+      resetWorkspace: (module?: WorkspaceModule) => {
+        setMarkupState({ clipboard: null });
+        dispatch({ type: "RESET_WORKSPACE", module });
+      },
       pageChanged: () => dispatch({ type: "PAGE_CHANGED" }),
       chooseTool: (tool: Tool, options?: { keepSelection?: boolean }) =>
         dispatch({
@@ -373,16 +377,23 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       selectMeasurement: (id: string, additive = false) =>
         dispatch({ type: "SELECT_MEASUREMENT", id, additive }),
       selectMeasurements: (ids: string[]) => dispatch({ type: "SELECT_MEASUREMENTS", ids }),
-      copyMeasurements: (pageNumber: number, measurements: readonly Measurement[]) =>
-        dispatch({ type: "COPY_MEASUREMENTS", pageNumber, measurements }),
+      copyMeasurements: (pageNumber: number, measurements: readonly Measurement[]) => {
+        setMarkupState({ clipboard: null });
+        dispatch({ type: "COPY_MEASUREMENTS", pageNumber, measurements });
+      },
       clearSelection: () => dispatch({ type: "CLEAR_SELECTION" }),
       reconcileSelection: (availableIds: string[]) =>
         dispatch({ type: "RECONCILE_SELECTION", availableIds }),
-      copyMeasurement: (pageNumber: number, measurement: Measurement) =>
-        dispatch({ type: "COPY_MEASUREMENT", pageNumber, measurement }),
+      copyMeasurement: (pageNumber: number, measurement: Measurement) => {
+        setMarkupState({ clipboard: null });
+        dispatch({ type: "COPY_MEASUREMENT", pageNumber, measurement });
+      },
       copyScale: (pageNumber: number, calibration: PageCalibration) =>
         dispatch({ type: "COPY_SCALE", pageNumber, calibration }),
-      clearMeasurementClipboard: () => dispatch({ type: "CLEAR_MEASUREMENT_CLIPBOARD" }),
+      clearMeasurementClipboard: () => {
+        setMarkupState({ clipboard: null });
+        dispatch({ type: "CLEAR_MEASUREMENT_CLIPBOARD" });
+      },
       startDraft: (draft: DrawingDraft) => dispatch({ type: "START_DRAFT", draft }),
       updateDraft: (draft: DrawingDraft) => dispatch({ type: "UPDATE_DRAFT", draft }),
       clearDraft: () => dispatch({ type: "CLEAR_DRAFT" }),

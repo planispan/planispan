@@ -7,6 +7,8 @@ import { createEmptySession, SessionProvider, useSessionState } from "../../app/
 import { AppProvider } from "../../app/state";
 import { WorkspaceProvider } from "../../app/workspaceState";
 import { rect } from "../../test/domTestUtils";
+import { useShortcutHandlers } from "../../utils/shortcuts/dispatcher";
+import { resetMarkupState, setMarkupState } from "../markups/markupStore";
 import { getSelectedCountItem, setSelectedCountItem } from "../measurements/countItemFocus";
 import type { Measurement } from "../../types/domain";
 import {
@@ -395,5 +397,62 @@ describe("ViewerContextMenu focus, dismissal and placement", () => {
     press("Escape");
     expect(document.querySelector('[role="menu"]')).toBeNull();
     expect(onFocusViewer).toHaveBeenCalledOnce();
+  });
+
+  it("pastes the copied markups on the empty plan", () => {
+    const pasted = vi.fn();
+    function Shortcuts() {
+      useShortcutHandlers((action) => {
+        pasted(action);
+        return true;
+      });
+      return null;
+    }
+    act(() => {
+      root!.render(
+        <AppProvider>
+          <SessionProvider>
+            <WorkspaceProvider>
+              <SessionLoader />
+              <Shortcuts />
+              <ViewerContextMenuLayer
+                onFocusViewer={vi.fn()}
+                selectedMeasurements={[]}
+                viewerPageBounds={null}
+                getViewerZoom={() => null}
+                markApplicationCopy={vi.fn()}
+                measurementEditActive={false}
+                duplicateDisabled
+                canSubtractArea={false}
+                onOpenDetails={vi.fn()}
+                onDuplicate={vi.fn()}
+                onSubtractArea={vi.fn()}
+                onDelete={vi.fn()}
+              />
+            </WorkspaceProvider>
+          </SessionProvider>
+        </AppProvider>,
+      );
+    });
+    const open = () =>
+      act(() =>
+        openViewerContextMenu({
+          kind: "canvas",
+          clientX: 10,
+          clientY: 10,
+          onFitPage: vi.fn(),
+          onActualSize: vi.fn(),
+        }),
+      );
+    open();
+    expect(menuItems()[0]!.disabled).toBe(true);
+    act(() => setMarkupState({ clipboard: { pageNumber: 1, markups: [] } }));
+    // As with another tool: nothing would take the shortcut.
+    expect(menuItems()[0]!.disabled).toBe(true);
+    act(() => setMarkupState({ enabled: true }));
+    expect(menuItems()[0]!.disabled).toBe(false);
+    act(() => menuItems()[0]!.click());
+    expect(pasted).toHaveBeenCalledExactlyOnceWith("edit.paste");
+    act(() => resetMarkupState());
   });
 });

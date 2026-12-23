@@ -1,6 +1,5 @@
 import { useSyncExternalStore, type ComponentType } from "react";
 import type { ArrowEnds, Markup, MarkupStamp, MarkupType } from "../../types/domain";
-import type { MeasurementClipboard } from "../../app/workspaceState";
 import type { MarkupOverlayProps } from "./MarkupOverlay";
 
 /**
@@ -22,17 +21,15 @@ interface MarkupState {
   keepAdding: boolean;
   /** Zoom of the plan, in steps that change the automatic size. */
   zoom: number;
+  /** The markups on screen take the pointer and the shortcuts. */
+  enabled: boolean;
   /** The first point of a two-point markup is placed. */
   drafting: boolean;
   selectedIds: readonly string[];
   /** The text or callout being written; it is not in the session until it is confirmed. */
   editing: Markup | null;
-  /** Copied markups, and the copied measurements then: what is copied later replaces them. */
-  clipboard: {
-    pageNumber: number;
-    markups: readonly Markup[];
-    over: MeasurementClipboard | null;
-  } | null;
+  /** Copied markups. Copying anything else, or opening another project, empties it. */
+  clipboard: { pageNumber: number; markups: readonly Markup[] } | null;
   /** What draws the markups, once it has loaded. */
   layer?: { readonly Overlay: ComponentType<MarkupOverlayProps> };
 }
@@ -48,6 +45,7 @@ let state: MarkupState = {
   background: undefined,
   keepAdding: false,
   zoom: 1,
+  enabled: false,
   drafting: false,
   selectedIds: [],
   editing: null,
@@ -70,6 +68,9 @@ export function selectMarkups(ids: readonly string[]) {
 }
 
 export const getMarkupState = () => state;
+
+/** Confirms the text being written, for the controls outside the plan; null while there is none. */
+export const markupWriting: { confirm: (() => void) | null } = { confirm: null };
 
 /** For tests: back to how the app starts, keeping a loaded layer. */
 export const resetMarkupState = () => setMarkupState({ ...initial, layer: state.layer });

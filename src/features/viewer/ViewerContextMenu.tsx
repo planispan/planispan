@@ -14,8 +14,10 @@ import {
 import { useSessionState } from "../../app/sessionState";
 import { useWorkspaceState } from "../../app/workspaceState";
 import type { LogicalPageBounds, Measurement } from "../../types/domain";
+import { useMarkupState } from "../markups/markupStore";
 import { setSelectedCountItem } from "../measurements/countItemFocus";
 import { isAreaMeasurementType } from "../../utils/geometry";
+import { runShortcutAction } from "../../utils/shortcuts/dispatcher";
 import { getShortcutLabel } from "../../utils/shortcuts/store";
 import {
   closeViewerContextMenu,
@@ -455,6 +457,7 @@ export function ViewerContextMenuHost({
     copyMeasurements,
     selectMeasurements,
   } = useWorkspaceState();
+  const canPasteMarkups = useMarkupState((state) => state.enabled && state.clipboard !== null);
   const currentPage = session?.pages[session.currentPage];
   if (!session || !currentPage) return null;
 
@@ -466,7 +469,7 @@ export function ViewerContextMenuHost({
   );
   const destinationBounds =
     viewerPageBounds?.pageNumber === currentPage.pageNumber ? viewerPageBounds.bounds : null;
-  const canPaste = Boolean(
+  const canPasteMeasurements = Boolean(
     measurementClipboard &&
     !isMeasurementClipboardActionBlocked("paste-measurement", {
       measurementEditActive,
@@ -483,7 +486,7 @@ export function ViewerContextMenuHost({
     selectedMeasurements,
     pageMeasurementIds,
     showLabels: session.settings.showLabels,
-    canPaste,
+    canPaste: canPasteMeasurements || canPasteMarkups,
     duplicateDisabled,
     copyDisabled: measurementEditActive || currentPageSelected.length === 0,
     canSubtractArea,
@@ -495,7 +498,9 @@ export function ViewerContextMenuHost({
       copyMeasurements(currentPage.pageNumber, currentPageSelected);
     },
     onPaste: () => {
-      if (!measurementClipboard || !canPaste) return;
+      // The markups are the last thing copied, or there would be none.
+      if (canPasteMarkups) return runShortcutAction("edit.paste");
+      if (!measurementClipboard || !canPasteMeasurements) return;
       pasteMeasurementsClipboard({
         clipboard: measurementClipboard,
         pageNumber: currentPage.pageNumber,

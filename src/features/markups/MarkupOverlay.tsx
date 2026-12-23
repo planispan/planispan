@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
-import { flushSync } from "react-dom";
+import { useAppState } from "../../app/state";
 import { useSessionState } from "../../app/sessionState";
 import { useWorkspaceState } from "../../app/workspaceState";
 import type {
@@ -11,6 +11,7 @@ import type {
   PdfMetadata,
 } from "../../types/domain";
 import { getAppPreferences } from "../../utils/appPreferences";
+import { flushOnExit } from "../../utils/exitFlush";
 import {
   clampPointToPage,
   isPointInPage,
@@ -46,7 +47,13 @@ import {
   reshapeMarkup,
 } from "./markupHit";
 import { MarkupShape } from "./MarkupShape";
-import { getMarkupState, selectMarkups, setMarkupState, useMarkupState } from "./markupStore";
+import {
+  getMarkupState,
+  markupWriting,
+  selectMarkups,
+  setMarkupState,
+  useMarkupState,
+} from "./markupStore";
 import styles from "./MarkupOverlay.module.css";
 
 const HIT_SCREEN_PX = 8;
@@ -128,13 +135,14 @@ export function MarkupOverlay({
   measurementAt,
 }: MarkupOverlayProps) {
   const { session, setMarkups, removeMarkups, arrangeMarkups } = useSessionState();
+  const { setError } = useAppState();
   const {
     activeTool,
     orthogonal,
     selectedMeasurementIds,
-    measurementClipboard,
     chooseTool,
     clearSelection,
+    clearMeasurementClipboard,
   } = useWorkspaceState();
   const kind = useMarkupState((state) => state.kind);
   const editing = useMarkupState((state) => state.editing);
@@ -505,6 +513,15 @@ export function MarkupOverlay({
 
   /** Adds copies a little apart from their originals, selected. */
   function addCopies(sources: readonly Markup[], apart: boolean): readonly Markup[] {
+    const xs = sources.flatMap(({ points }) => points.map(({ x }) => x));
+    const ys = sources.flatMap(({ points }) => points.map(({ y }) => y));
+    if (
+      Math.max(...xs) - Math.min(...xs) > bounds.width ||
+      Math.max(...ys) - Math.min(...ys) > bounds.height
+    ) {
+      setError("The copied markups are larger than this page.", { brief: true });
+      return sources;
+    }
     const offset = apart ? DUPLICATE_OFFSET_SCREEN_PX / zoom : 0;
     const copies = moveMarkups(sources, { x: offset, y: offset }, bounds).map((copy) => ({
       ...copy,
@@ -514,10 +531,14 @@ export function MarkupOverlay({
     return copies;
   }
 
+  /** What is copied last is what "Paste" pastes. */
+  function copy(copied: readonly Markup[]) {
+    clearMeasurementClipboard();
+    setMarkupState({ clipboard: { pageNumber: page.pageNumber, markups: copied } });
+  }
+
   function copySelection() {
-    setMarkupState({
-      clipboard: { pageNumber: page.pageNumber, markups: selection, over: measurementClipboard },
-    });
+    copy(selection);
     setAnnouncement(selection.length === 1 ? "Markup copied." : "Markups copied.");
   }
 
@@ -574,11 +595,7 @@ export function MarkupOverlay({
         label: "Copy",
         shortcut: getShortcutLabel("edit.copy"),
         restoreFocus: true,
-        onSelect: run(() =>
-          setMarkupState({
-            clipboard: { pageNumber: page.pageNumber, markups: chosen, over: measurementClipboard },
-          }),
-        ),
+        onSelect: run(() => copy(chosen)),
       },
       {
         id: "front",
@@ -715,6 +732,10 @@ export function MarkupOverlay({
   const drafting = draft !== null;
   useEffect(() => setMarkupState({ drafting }), [drafting]);
   useEffect(() => {
+    setMarkupState({ enabled });
+    return () => setMarkupState({ enabled: false });
+  }, [enabled]);
+  useEffect(() => {
     // Only the zooms that change an automatic size: the bar need not follow every wheel step.
     const sizes = (at: number) => [autoMarkupSize("text", at), autoMarkupSize("arrow", at)].join();
     if (sizes(zoom) !== sizes(getMarkupState().zoom)) setMarkupState({ zoom });
@@ -791,6 +812,8 @@ export function MarkupOverlay({
     window.addEventListener("keyup", up);
     window.addEventListener("blur", saveNudge);
     return () => {
+      // The key may come up when nothing listens any more.
+      saveNudge();
       window.removeEventListener("keydown", down, true);
       window.removeEventListener("keyup", up);
       window.removeEventListener("blur", saveNudge);
@@ -802,22 +825,26 @@ export function MarkupOverlay({
     const ids = selection.map((markup) => markup.id);
     if (action === "edit.paste") {
       const { clipboard } = getMarkupState();
-      // Measurements copied after the markups are what the user means to paste.
-      if (!clipboard || (measurementClipboard && measurementClipboard !== clipboard.over))
-        return false;
+      if (!clipboard) return false;
       const copies = addCopies(clipboard.markups, clipboard.pageNumber === page.pageNumber);
-      setMarkupState({ clipboard: { ...clipboard, pageNumber: page.pageNumber, markups: copies } });
+      if (copies !== clipboard.markups)
+        setMarkupState({ clipboard: { pageNumber: page.pageNumber, markups: copies } });
     } else if (action === "markup.keepAdding" && drawing) {
       setMarkupState({ keepAdding: !getMarkupState().keepAdding });
     } else if (action === "markup.larger" || action === "markup.smaller") {
       const direction = action === "markup.larger" ? 1 : -1;
-      if (ids.length) resizeSelection(direction);
+      // The text being written is not in the session yet, and what is confirmed replaces it.
+      if (editing)
+        setMarkupState({
+          editing: { ...editing, size: stepMarkupSize(editing.type, editing.size, direction) },
+        });
+      else if (ids.length) resizeSelection(direction);
       else if (drawing && kind !== "highlight") {
         const { sizes } = getMarkupState();
         const size = sizes[kind] ?? autoMarkupSize(kind, zoom);
         setMarkupState({ sizes: { ...sizes, [kind]: stepMarkupSize(kind, size, direction) } });
       } else return false;
-    } else if (ids.length === 0) return false;
+    } else if (ids.length === 0 || editing) return false;
     else if (action === "edit.delete") removeSelection();
     else if (action === "edit.duplicate") addCopies(selection, true);
     else if (action === "edit.copy") {
@@ -848,16 +875,16 @@ export function MarkupOverlay({
   const saveBeforeLeaving = useEffectEvent(confirmText);
   useEffect(() => {
     if (!editingId) return;
-    // Before the app checks for unsaved changes, so it can warn and save them.
-    const leave = () => flushSync(saveBeforeLeaving);
+    const stopFlush = flushOnExit(saveBeforeLeaving);
+    markupWriting.confirm = () => saveBeforeLeaving();
     // From the controls of the markup the focus can go on to the rest of the app.
     const focus = (event: FocusEvent) => {
       if (event.target !== editorRef.current && !isMarkupControl(event.target)) saveBeforeLeaving();
     };
-    window.addEventListener("beforeunload", leave, true);
     window.addEventListener("focusin", focus);
     return () => {
-      window.removeEventListener("beforeunload", leave, true);
+      stopFlush();
+      markupWriting.confirm = null;
       window.removeEventListener("focusin", focus);
     };
   }, [editingId]);

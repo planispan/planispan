@@ -3,20 +3,23 @@
 import { act, useLayoutEffect, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { AppProvider } from "../../app/state";
+import { AppProvider, useAppState } from "../../app/state";
 import { createEmptySession, SessionProvider, useSessionState } from "../../app/sessionState";
 import { ThemeProvider } from "../../app/themeState";
 import { useWorkspaceState, WorkspaceProvider } from "../../app/workspaceState";
-import type { Markup } from "../../types/domain";
+import type { Markup, Measurement } from "../../types/domain";
 import { MarkupBar } from "./MarkupBar";
 import { MarkupOverlay, type MeasurementUnderPoint } from "./MarkupOverlay";
 import { closeViewerContextMenu, getViewerContextMenu } from "../viewer/viewerContextMenuStore";
-import { getMarkupState, resetMarkupState, setMarkupState } from "./markupStore";
+import { runShortcutAction } from "../../utils/shortcuts/dispatcher";
+import type { ActionId } from "../../utils/shortcuts/bindings";
+import { getMarkupState, resetMarkupState, selectMarkups, setMarkupState } from "./markupStore";
 
 let root: Root;
 let container: HTMLDivElement;
 let session: ReturnType<typeof useSessionState>;
 let workspace: ReturnType<typeof useWorkspaceState>;
+let appErrors: ReturnType<typeof useAppState>["state"]["errorNotifications"];
 let reachedCanvas: string[];
 let underPointer: MeasurementUnderPoint | null;
 
@@ -29,9 +32,11 @@ function Harness() {
   const [, setDraws] = useState(0);
   const sessionValue = useSessionState();
   const workspaceValue = useWorkspaceState();
+  const { errorNotifications } = useAppState().state;
   useLayoutEffect(() => {
     session = sessionValue;
     workspace = workspaceValue;
+    appErrors = errorNotifications;
     redraw = () => setDraws((count) => count + 1);
   });
   const page = sessionValue.session?.pages[1];
@@ -776,5 +781,105 @@ describe("the markup bar", () => {
     expect(button("Text").getAttribute("aria-pressed")).toBe("true");
     await act(async () => button("Exit Markup").click());
     expect(workspace.activeTool).toBe("select");
+  });
+});
+
+describe("copies, keys and text that meet something else", () => {
+  const shortcut = async (action: ActionId) => act(async () => runShortcutAction(action));
+  const written: Markup = {
+    id: "written",
+    type: "text",
+    points: [{ x: 60, y: 60 }],
+    color: "#d92d20",
+    size: 10,
+    text: "Written",
+  };
+
+  const wall: Measurement = {
+    id: "wall",
+    name: "Wall",
+    type: "line",
+    calibrationId: "scale",
+    points: arrow.points,
+    classificationValueIds: [],
+    visible: true,
+  };
+
+  it("does not paste into another project", async () => {
+    await add(arrow);
+    await act(async () => selectMarkups(["arrow"]));
+    await shortcut("edit.copy");
+    expect(getMarkupState().clipboard).not.toBeNull();
+    await act(async () => workspace.resetWorkspace());
+    await shortcut("edit.paste");
+    expect(markups()).toHaveLength(1);
+  });
+
+  it("forgets the copied markups when anything else is copied", async () => {
+    const copy = () =>
+      act(async () => setMarkupState({ clipboard: { pageNumber: 1, markups: [arrow] } }));
+    await copy();
+    await act(async () => workspace.copyMeasurements(1, []));
+    expect(getMarkupState().clipboard).toBeNull();
+    await copy();
+    await act(async () => workspace.clearMeasurementClipboard());
+    expect(getMarkupState().clipboard).toBeNull();
+  });
+
+  it("replaces the copied measurements", async () => {
+    await add(arrow);
+    await act(async () => workspace.copyMeasurements(1, [wall]));
+    await act(async () => selectMarkups(["arrow"]));
+    await shortcut("edit.copy");
+    expect(workspace.measurementClipboard).toBeNull();
+    expect(getMarkupState().clipboard?.markups).toEqual([arrow]);
+  });
+
+  it("does not paste what is larger than the page", async () => {
+    const wide = {
+      ...arrow,
+      points: [
+        { x: 0, y: 10 },
+        { x: 900, y: 10 },
+      ],
+    };
+    const clipboard = { pageNumber: 2, markups: [wide] };
+    await act(async () => setMarkupState({ clipboard }));
+    await shortcut("edit.paste");
+    expect(markups()).toEqual([]);
+    expect(getMarkupState().clipboard).toBe(clipboard);
+    expect(appErrors.map(({ message }) => message)).toEqual([
+      "The copied markups are larger than this page.",
+    ]);
+  });
+
+  it("saves a move with the arrows when the tool changes before the key comes up", async () => {
+    await add(arrow);
+    await act(async () => selectMarkups(["arrow"]));
+    await key("ArrowRight");
+    await act(async () => workspace.chooseTool("hand"));
+    await key("ArrowRight", "keyup");
+    expect(markups()[0]!.points[0]!.x).toBeGreaterThan(100);
+  });
+
+  it("confirms the text being written when the bar closes", async () => {
+    await add(written);
+    await act(async () => setMarkupState({ editing: written, selectedIds: ["written"] }));
+    await write("Changed");
+    await act(async () => button("Clear selection").click());
+    expect(editor()).toBeNull();
+    expect(markups()).toMatchObject([{ text: "Changed" }]);
+    expect(getMarkupState().selectedIds).toEqual([]);
+  });
+
+  it("applies the keys to the text being written, not to the one it replaces", async () => {
+    await add(written);
+    await act(async () => setMarkupState({ editing: written, selectedIds: ["written"] }));
+    await shortcut("markup.larger");
+    await shortcut("edit.delete");
+    expect(markups()).toEqual([written]);
+    await key("Escape");
+    expect(markups()).toMatchObject([{ id: "written", text: "Written" }]);
+    expect(markups()[0]!.size).toBeGreaterThan(10);
   });
 });
