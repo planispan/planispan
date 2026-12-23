@@ -1347,6 +1347,11 @@ function PlanispanApp() {
       canRedo,
       canPaste: measurementClipboard !== null,
       toolAvailability,
+      selectionBlocked: {
+        "edit.duplicate": duplicateDisabled ? "The selection cannot be duplicated now" : undefined,
+        "count.addItems": addCountItemsDisabledReason,
+        "area.subtract": polygonCutoutDisabledReason,
+      },
     },
     commands: [
       {
@@ -1418,6 +1423,9 @@ function PlanispanApp() {
       chooseTool: (tool) => {
         chooseTool(tool);
         focusViewer();
+      },
+      prepareCount: () => {
+        if (activeTool !== "count") flushSync(() => chooseTool("count"));
       },
       revealWorkspace,
       onError: setError,

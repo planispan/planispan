@@ -65,8 +65,21 @@ describe("searchEntries", () => {
       ],
       "scale",
     );
-    expect(groups.map(({ kind }) => kind)).toEqual(["help", "scale", "action"]);
-    expect(groups[1]!.entries.map(({ title }) => title)).toEqual(["Scale B", "Scale A"]);
+    expect(groups.map(({ kind }) => kind)).toEqual(["scale", "help", "action"]);
+    expect(groups[0]!.entries.map(({ title }) => title)).toEqual(["Scale B", "Scale A"]);
+  });
+
+  it("puts an action before the guide topic named after it", () => {
+    const entries = [entry("Subtract", "help"), entry("Subtract area", "action")];
+    expect(titles("subtract", entries)).toEqual(["Subtract area", "Subtract"]);
+  });
+
+  it("prefers part of the query in the title to all of it in the other words", () => {
+    const entries = [
+      entry("Check scale", "action", "compare a distance with the scale"),
+      entry("Compare", "action", "compare the plan with another"),
+    ];
+    expect(titles("compare with", entries)).toEqual(["Compare", "Check scale"]);
   });
 
   it("lists what cannot be opened now after the equal matches that can", () => {

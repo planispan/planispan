@@ -33,6 +33,7 @@ function render(measurements = 200) {
           canRedo: false,
           canPaste: false,
           toolAvailability: {},
+          selectionBlocked: {},
         }}
         navigation={navigation as unknown as SearchNavigation}
         onClose={onClose}
@@ -78,6 +79,7 @@ beforeEach(() => {
     openSetting: vi.fn(),
     openHelp: vi.fn(),
     chooseTool: vi.fn(),
+    prepareCount: vi.fn(),
     revealWorkspace: vi.fn(),
     onError: vi.fn(),
   };
@@ -191,6 +193,17 @@ describe("SearchDialog", () => {
     await press("Enter");
     expect(run).toHaveBeenCalledWith("workspace.takeoff");
     expect(navigation.revealWorkspace).toHaveBeenCalledOnce();
+  });
+
+  it("goes to the Count tool before Find similar", async () => {
+    const run = vi.spyOn(dispatcher, "runShortcutAction").mockImplementation(() => {
+      expect(navigation.prepareCount).toHaveBeenCalledOnce();
+      return true;
+    });
+    render();
+    type("find similar");
+    await press("Enter");
+    expect(run).toHaveBeenCalledWith("count.findSimilar");
   });
 
   it("says so when nothing takes an action", async () => {

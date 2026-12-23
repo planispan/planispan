@@ -24,6 +24,7 @@ const getContext = vi.fn(
         canRedo: false,
         canPaste: false,
         toolAvailability: {},
+        selectionBlocked: {},
       },
       navigation: {},
     }) as unknown as SearchContext,

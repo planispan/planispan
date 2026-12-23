@@ -51,6 +51,7 @@ const state = (overrides: Partial<ActionState> = {}): ActionState => ({
   canRedo: false,
   canPaste: false,
   toolAvailability: {},
+  selectionBlocked: {},
   ...overrides,
 });
 
@@ -216,11 +217,38 @@ describe("actionBlockedReason", () => {
     expect(actionBlockedReason("edit.duplicate", line)).toBeNull();
     expect(actionBlockedReason("measurement.toggleDetails", line)).toBeNull();
     expect(actionBlockedReason("area.subtract", line)).toBe("Select an area first");
+    // The key only works for several: one is hidden from its row.
+    expect(actionBlockedReason("measurement.toggleVisibility", line)).toMatch(/^Select two/);
+    const both = state({ selectedMeasurementIds: ["m-0", "m-1"] });
+    expect(actionBlockedReason("measurement.toggleVisibility", both)).toBeNull();
+    expect(actionBlockedReason("edit.rename", both)).toMatch(/^Select one/);
+    expect(actionBlockedReason("edit.rename", line)).toBeNull();
     expect(actionBlockedReason("count.addItems", line)).toBe("Select a count first");
     expect(actionBlockedReason("markup.sendToBack", line)).toBe("Select a markup first");
     setMarkupState({ selectedIds: ["note"] });
     expect(actionBlockedReason("markup.sendToBack", none)).toBeNull();
     expect(actionBlockedReason("edit.delete", none)).toBeNull();
+  });
+
+  it("renames texts and callouts but no other markup", () => {
+    const session = planSession();
+    session.currentPage = 2;
+    setMarkupState({ selectedIds: ["arrow"] });
+    expect(actionBlockedReason("edit.rename", state({ session }))).toMatch(/^Select one/);
+    setMarkupState({ selectedIds: ["note"] });
+    expect(actionBlockedReason("edit.rename", state({ session }))).toBeNull();
+  });
+
+  it("gives the reason of the button of the selected measurement", () => {
+    const blocked = state({
+      selectedMeasurementIds: ["m-0"],
+      selectionBlocked: { "edit.duplicate": "Not now" },
+    });
+    expect(actionBlockedReason("edit.duplicate", blocked)).toBe("Not now");
+    setMarkupState({ selectedIds: ["note"] });
+    expect(
+      actionBlockedReason("edit.duplicate", { ...blocked, selectedMeasurementIds: [] }),
+    ).toBeNull();
   });
 
   it("follows the history, the clipboard, the page, the scale and the tools", () => {

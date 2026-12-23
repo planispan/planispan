@@ -67,20 +67,27 @@ function startsWord(text: string, token: string): boolean {
   return false;
 }
 
-/** Ranks from best to worst: whole title, its start, word starts, inside it, then its other words. */
-const RANKS = 5;
+/**
+ * Ranks from best to worst: whole title, its start, word starts, inside it, part of the query in it
+ * and the rest in the other words, and only in those.
+ */
+const RANKS = 6;
 
 function rank(entry: SearchEntry, tokens: readonly string[], whole: string): number {
   const { titleKey, wordsKey } = entry;
   let worst = 2;
+  let inTitle = false;
   for (const token of tokens) {
     if (titleKey.includes(token)) {
+      inTitle = true;
       if (worst === 2 && !startsWord(titleKey, token)) worst = 3;
     } else if (token.length > 1 && startsWord(wordsKey, token)) worst = 4;
     else return -1;
   }
-  if (worst === 2 && titleKey.startsWith(whole)) return titleKey === whole ? 0 : 1;
-  return worst;
+  // The guide names its topics after what they explain, which goes first.
+  if (worst === 2 && titleKey.startsWith(whole))
+    return titleKey === whole && entry.kind !== "help" ? 0 : 1;
+  return worst === 4 && !inTitle ? 5 : worst;
 }
 
 export interface SearchGroup {
