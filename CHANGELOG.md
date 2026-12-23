@@ -4,6 +4,37 @@ All notable changes to Plan Measure are documented in this file.
 
 This changelog starts with v2.3.0. Earlier releases are documented in GitHub Releases.
 
+## [2.19.0](https://github.com/planispan/planispan/compare/v2.18.1...v2.19.0) (2026-12-23)
+
+
+### Added
+
+* **help:** add ten clearer walkthroughs recorded from the app ([8216439](https://github.com/planispan/planispan/commit/8216439f5f880847736c480c4c00183e15d5335e))
+* **markups:** add texts, callouts, arrows, highlights and stamps to plans, saved with the project and drawn in the annotated PDF ([8216439](https://github.com/planispan/planispan/commit/8216439f5f880847736c480c4c00183e15d5335e))
+* **search:** find actions, pages, measurements, markups, projects, settings and help from one box with `Cmd/Ctrl+K` ([8216439](https://github.com/planispan/planispan/commit/8216439f5f880847736c480c4c00183e15d5335e))
+* **settings:** open recovered plans on Measurements by default ([8216439](https://github.com/planispan/planispan/commit/8216439f5f880847736c480c4c00183e15d5335e))
+* **takeoff:** show the totals and one breakdown in a simpler sidebar ([8216439](https://github.com/planispan/planispan/commit/8216439f5f880847736c480c4c00183e15d5335e))
+* **viewer:** move a scale reference by dragging its line, and use Snap and Ortho when marking or checking a scale ([8216439](https://github.com/planispan/planispan/commit/8216439f5f880847736c480c4c00183e15d5335e))
+* **viewer:** subtract zones that cross the outline of an area or cut it in two ([8216439](https://github.com/planispan/planispan/commit/8216439f5f880847736c480c4c00183e15d5335e))
+
+
+### Fixed
+
+* **session:** keep the last changes when the page closes right after making them ([8216439](https://github.com/planispan/planispan/commit/8216439f5f880847736c480c4c00183e15d5335e))
+* **ui:** keep controls reachable on phones, tablets and touch screens ([8216439](https://github.com/planispan/planispan/commit/8216439f5f880847736c480c4c00183e15d5335e))
+* **ui:** use the same weights, tabs, fields and selection across the app ([8216439](https://github.com/planispan/planispan/commit/8216439f5f880847736c480c4c00183e15d5335e))
+* **viewer:** reach the handles of a selected measurement that lies under another one ([8216439](https://github.com/planispan/planispan/commit/8216439f5f880847736c480c4c00183e15d5335e))
+
+
+### Improved
+
+* **app:** prepare dialogs, menus and panels ahead so their first opening does not wait ([8216439](https://github.com/planispan/planispan/commit/8216439f5f880847736c480c4c00183e15d5335e))
+
+
+### Documentation
+
+* **guide:** explain markups, the current export flow and which characters the annotated PDF can write ([8216439](https://github.com/planispan/planispan/commit/8216439f5f880847736c480c4c00183e15d5335e))
+
 ## [2.18.1](https://github.com/planispan/planispan/compare/v2.18.0...v2.18.1) (2026-12-22)
 
 
