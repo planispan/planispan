@@ -15,10 +15,13 @@ export interface AppState {
 export interface AppErrorNotification {
   id: number;
   message: string;
+  /** Feedback on a gesture just made: it leaves soon by itself and the next one replaces it. */
+  brief?: boolean;
 }
 
 type AppShellAction =
-  { type: "SET_ERROR"; message: string | null } | { type: "DISMISS_ERROR"; id: number };
+  | { type: "SET_ERROR"; message: string | null; brief?: boolean }
+  | { type: "DISMISS_ERROR"; id: number };
 
 export const initialAppState: AppState = {
   error: null,
@@ -35,8 +38,12 @@ export function appReducer(state: AppState, action: AppShellAction): AppState {
             ...state,
             error: action.message,
             errorNotifications: [
-              ...state.errorNotifications,
-              { id: state.nextNotificationId, message: action.message },
+              ...state.errorNotifications.filter(({ brief }) => !(action.brief && brief)),
+              {
+                id: state.nextNotificationId,
+                message: action.message,
+                ...(action.brief ? { brief: true } : {}),
+              },
             ],
             nextNotificationId: state.nextNotificationId + 1,
           };
@@ -51,7 +58,7 @@ export function appReducer(state: AppState, action: AppShellAction): AppState {
 
 interface AppContextValue {
   state: AppState;
-  setError: (message: string | null) => void;
+  setError: (message: string | null, options?: { brief?: boolean }) => void;
   clearError: () => void;
   dismissError: (id: number) => void;
 }
@@ -61,7 +68,8 @@ const AppContext = createContext<AppContextValue | null>(null);
 export function AppProvider({ children }: { children: ReactNode }) {
   const [state, dispatch] = useReducer(appReducer, initialAppState);
   const setError = useCallback(
-    (message: string | null) => dispatch({ type: "SET_ERROR", message }),
+    (message: string | null, { brief }: { brief?: boolean } = {}) =>
+      dispatch({ type: "SET_ERROR", message, brief }),
     [],
   );
   const clearError = useCallback(() => dispatch({ type: "SET_ERROR", message: null }), []);

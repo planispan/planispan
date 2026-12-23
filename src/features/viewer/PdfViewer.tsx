@@ -593,7 +593,8 @@ export function PdfViewer({
               })
           : false;
         if (!accepted) {
-          if (result && result.status !== "ok") setError(SUBTRACTION_ERRORS[result.status]);
+          if (result && result.status !== "ok")
+            setError(SUBTRACTION_ERRORS[result.status], { brief: true });
           if (completedDraftCommandRef.current === sourceDraft)
             completedDraftCommandRef.current = null;
           return false;
