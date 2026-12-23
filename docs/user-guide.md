@@ -47,7 +47,9 @@ For polygons and rectangles, **Segments** lists the outer sides, including the c
 
 **Find similar symbols.** With a count selected (or none), choose **Find similar** (`Y` by default) in the Count toolbar and drag a box around one symbol. The app searches the current page on your device, nothing is uploaded, and outlines every similar symbol it finds. Choose a **Similarity** level (Exact, High, Balanced, Loose) to show fewer or more matches, turn **Any orientation** off to ignore rotated and mirrored copies (both start from your choices in **Settings > Drawing**), and click an outline to exclude it or include it again. **Add N items** adds the accepted matches to the selected count, or starts a new one, as a single undo step. Escape or **Cancel** leaves without adding anything.
 
-**Markups.** Choose **Markup** (`U` by default) to write on the plan without measuring anything, and pick a kind in its toolbar. **Text** starts where you click; `Enter` adds a line, and `Escape` or a click elsewhere finishes. A **Callout** takes one click for what it points to and another for its text. An **Arrow** or a **Highlight** is dragged, or drawn with two clicks; `Shift` or **Ortho** keeps an arrow straight. A **Stamp** reads Approved, Reviewed, Revise or Void. Set the color and size before drawing, or later with the markup selected. In **Select**, drag a markup to move it, drag its handles to reshape it, and double-click a text to edit it. Markups are saved with the project and its backup, appear in the annotated PDF and hide along with the measurements. They never count in totals, Takeoff or data exports.
+**Markups.** Choose **Markup** (`U` by default) to write on the plan without measuring anything, and pick a kind in its toolbar. **Text** starts where you click; `Enter` adds a line, and `Escape` or a click elsewhere finishes and keeps it. A **Callout** takes one click for what it points to and another for its text. An **Arrow** or a **Highlight** is dragged, or drawn with two clicks; `Shift` or **Ortho** keeps an arrow straight. A **Stamp** reads Approved, Reviewed, Revise or Void. The toolbar says what the next click does, and holds the size of the text or the line, the color, the arrowheads and a white background. After each markup you are back in **Select** with it selected; turn on **Keep adding** to place several in a row.
+
+In **Select**, drag a markup to move it, drag its handles to reshape it, and press `Enter` or double-click a text to edit it. The box of a callout moves on its own; drag its line to move the whole callout. `Shift`+click adds markups to the selection, `Alt`+click reaches what lies underneath, and a right-click opens the actions, with **Bring to front** and **Send to back** among them. Markups are saved with the project and its backup, appear in the annotated PDF and hide along with the measurements. They never count in totals, Takeoff or data exports.
 
 **Compare two versions.** Choose **View → Compare with another PDF…** and pick a second revision of the plan. The app overlays one of its pages on the current page on your device, nothing is uploaded, and the file is not saved with the project. Ink in both versions is gray, ink only in the current version is **Added** and ink only in the other one is **Removed**. By default the other PDF's page with the same number is used (change it with the page selector), and pages of the same format line up at their origin. If they do not, choose **Align**, click a reference point on the other version and then the same point on the current one; **Reset alignment** undoes it. If either dimension differs by more than 1%, check the page sizes in points. **Fit to width** scales the other page proportionally and resets alignment. **Original size** restores its scale. The choice stays when you change pages. A different crop can still prevent an exact match. Your measurements stay on the current version. Escape or **Close** ends the comparison.
 
@@ -139,7 +141,11 @@ Use `Cmd` on macOS and `Ctrl` on Windows/Linux. Text fields, dialogs, and native
 | `R` / `I` / `K`                                   | Rectangle / Ellipse / Cloud                         |
 | `C`                                               | Count                                               |
 | `U`                                               | Markup                                              |
+| `5` / `6` / `7` / `8` / `9`                       | Text / Callout / Arrow / Highlight / Stamp          |
+| `Q` (Markup)                                      | Keep adding                                         |
 | `[` / `]` (Markup, or with a markup selected)     | Previous / next markup                              |
+| `<` / `>` (Markup, or with a markup selected)     | Smaller / larger                                    |
+| `Alt+Home` / `Alt+End` (markup selected)          | Bring to front / send to back                       |
 | `Y` / `A`                                         | Find similar / Add items (Count)                    |
 | `S` / `O`                                         | Toggle Snap / Ortho                                 |
 | `Enter` / `Escape`                                | Finish / cancel drawing; leave an idle drawing tool |
@@ -149,7 +155,8 @@ Use `Cmd` on macOS and `Ctrl` on Windows/Linux. Text fields, dialogs, and native
 | `F` / `W` / `0`                                   | Fit page / fit width / actual size                  |
 | `PageUp` / `PageDown` / `Home` / `End`            | Previous / next / first / last page                 |
 | `T`                                               | Open or close Pages                                 |
-| `1` / `2` / `3` / `4`                             | Measurements / Takeoff / Classifications / Scales   |
+| `G` / `J` / `?`                                   | Check scale / Compare with another PDF / Help       |
+| `1` / `2` / `3` / `4`                             | Measurements / Takeoff / Scales / Classifications   |
 | `Cmd/Ctrl+Z` / `Cmd/Ctrl+Shift+Z` or `Cmd/Ctrl+Y` | Undo / redo                                         |
 | `Cmd/Ctrl+C` / `Cmd/Ctrl+V`                       | Copy / paste selected measurements                  |
 | `Cmd/Ctrl+D` / `F2`                               | Duplicate / rename the selected measurement         |

@@ -148,7 +148,7 @@ const topics = [
       </svg>
     ),
     title: "Leave a note on the plan",
-    duration: 15,
+    duration: 16,
     steps: [
       [
         0,
@@ -163,7 +163,7 @@ const topics = [
       [
         10,
         "Stamp the sheet",
-        "Choose Stamp and click the plan. Text, arrows and highlights work the same way.",
+        "Choose Markup again, then Stamp, and click the plan. To place several, turn on Keep adding.",
       ],
     ],
     tip: "Markups never count in the takeoff. They are saved with the project and drawn in the annotated PDF.",

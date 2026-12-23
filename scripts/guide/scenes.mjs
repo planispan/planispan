@@ -227,8 +227,10 @@ export const scenes = {
     await d.click(await onPlan(page, 9.4, 4.3));
     d.hold(1);
     d.step();
-    await d.camera(null);
+    await d.camera(tool(page, "Markup"), { zoom: 1.6 });
+    await d.click(tool(page, "Markup"), { settle: 600 });
     await d.click(button(page, "Stamp"));
+    await d.camera(null);
     d.hold(0.4);
     await d.click(await onPlan(page, 14.4, 7.2));
     d.hold(2.2);
