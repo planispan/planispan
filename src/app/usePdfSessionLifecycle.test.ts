@@ -1,5 +1,6 @@
 /* @vitest-environment jsdom */
 
+import { flushOnExit } from "../utils/exitFlush";
 import "fake-indexeddb/auto";
 import { stubProperty } from "../test/domTestUtils";
 import { openDB } from "idb";
@@ -4130,6 +4131,18 @@ describe("desktop close guard", () => {
 
     expect(await answerClose()).toEqual({ needsConfirmation: false });
     expect(await savedUnit()).toBe("cm");
+  });
+
+  it("saves on exit an edit that enters the session while the page closes", async () => {
+    const session = await openGuardedPlan();
+    const save = vi.spyOn(persistenceService, "beginSessionMetadataSaveOnPageExit");
+    onTestFinished(flushOnExit(() => setHarnessSession!(edit(session, "cm"))));
+
+    // One event and no timers: nothing else runs when the page really goes.
+    act(() => window.dispatchEvent(new Event("beforeunload", { cancelable: true })));
+
+    expect(save).toHaveBeenCalledTimes(1);
+    expect(save.mock.calls[0]![0].settings.displayUnit).toBe("cm");
   });
 
   it("asks when the closing preference is on, even if the change was saved", async () => {

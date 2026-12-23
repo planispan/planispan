@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { getAppPreferences } from "../utils/appPreferences";
+import { isFlushingForExit } from "../utils/exitFlush";
 import { createSaveStatusStore } from "./saveStatus";
 import { requestPersistentStorageAfterSave } from "../services/storagePersistence";
 import {
@@ -534,6 +535,7 @@ export function usePdfSessionLifecycle({
     const generation = persistenceGenerationRef.current;
     let queued = false;
     let beforeUnloadRegistered = false;
+    let savedOnExit = false;
     const removeBeforeUnload = () => {
       if (!beforeUnloadRegistered) return;
       window.removeEventListener("beforeunload", handleBeforeUnload);
@@ -605,7 +607,7 @@ export function usePdfSessionLifecycle({
     };
     flushAutosaveRef.current = flushAutosave;
     const handleBeforeUnload = () => {
-      if (generation !== persistenceGenerationRef.current) return;
+      if (savedOnExit || generation !== persistenceGenerationRef.current) return;
       window.clearTimeout(timer);
       if (persistenceRevisionRef.current === null || persistenceRevisionRef.current === undefined) {
         return;
@@ -656,6 +658,10 @@ export function usePdfSessionLifecycle({
     if (snapshot !== persistedSessionRef.current) {
       window.addEventListener("beforeunload", handleBeforeUnload);
       beforeUnloadRegistered = true;
+      if (isFlushingForExit()) {
+        handleBeforeUnload();
+        savedOnExit = true;
+      }
     }
     document.addEventListener("visibilitychange", handleVisibilityChange);
     return () => {

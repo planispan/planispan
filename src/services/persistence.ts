@@ -1,5 +1,6 @@
 import { deleteDB, openDB, type DBSchema, type IDBPDatabase, type IDBPTransaction } from "idb";
 import type { CurrentSession, PdfMetadata } from "../types/domain";
+import { keepExitCopy, readExitCopies } from "./exitCopy";
 import {
   deserializeSessionForRecovery,
   serializeSession,
@@ -498,8 +499,38 @@ async function requireExpectedRevision(
   return state;
 }
 
+/** Finishes the saves of the pages that closed before IndexedDB could write them. */
+async function restoreExitCopies(database: IDBPDatabase<PlanispanDb>): Promise<void> {
+  for (const { revisions, serialized, forget } of readExitCopies()) {
+    try {
+      const transaction = database.transaction(["sessions", "pdfs"], "readwrite");
+      void transaction.done.catch(() => undefined);
+      const { activeRevision } = await readOrCreatePersistenceState(transaction);
+      if (activeRevision !== null && revisions.includes(activeRevision)) {
+        let session: CurrentSession;
+        try {
+          session = deserializeSessionForRecovery(serialized).session;
+        } catch {
+          // Never put what cannot be read in place of what can.
+          await transaction.done;
+          forget();
+          continue;
+        }
+        await saveSerializedSessionMetadata(serialized, () => activeRevision, transaction, session);
+      } else {
+        await transaction.done;
+      }
+      forget();
+    } catch (error) {
+      // The copy stays: it can still be restored while the saved session does not change.
+      console.error("Could not restore the changes made when the page closed.", error);
+    }
+  }
+}
+
 export async function loadSavedSession(): Promise<SavedSession | null> {
   const database = await getDatabase();
+  await restoreExitCopies(database);
   const transaction = database.transaction(["sessions", "pdfs"], "readwrite");
   // A failed transaction rejects `done` as well as the request that failed. Callers get the error
   // from the request, so the extra rejection must not surface as unhandled.
@@ -984,11 +1015,36 @@ export async function saveSessionMetadata(
   return saveSerializedSessionMetadata(serialized, () => expectedRevision, transaction, session);
 }
 
+/** Revisions being written now, each older than whatever the page saves on exit. */
+const revisionsBeingWritten = new Set<string>();
+
 async function saveSerializedSessionMetadata(
   serialized: string,
   expectedRevision: () => string,
   transaction: PersistenceTransaction,
   snapshot?: CurrentSession,
+): Promise<string> {
+  const revision = crypto.randomUUID();
+  revisionsBeingWritten.add(revision);
+  try {
+    return await writeSessionMetadata(
+      serialized,
+      expectedRevision,
+      transaction,
+      revision,
+      snapshot,
+    );
+  } finally {
+    revisionsBeingWritten.delete(revision);
+  }
+}
+
+async function writeSessionMetadata(
+  serialized: string,
+  expectedRevision: () => string,
+  transaction: PersistenceTransaction,
+  revision: string,
+  snapshot: CurrentSession | undefined,
 ): Promise<string> {
   const state = await readOrCreatePersistenceState(transaction);
   const currentExpectedRevision = expectedRevision();
@@ -1025,7 +1081,6 @@ async function saveSerializedSessionMetadata(
     }
     return currentExpectedRevision;
   }
-  const revision = crypto.randomUUID();
   const writes: Array<Promise<unknown>> = [
     transaction.objectStore("sessions").put({
       ...sessionRecord,
@@ -1055,6 +1110,9 @@ async function saveSerializedSessionMetadata(
  * Starts the IndexedDB transaction synchronously while the page is still in
  * beforeunload. The revision getter stays live so an already-started save from
  * this tab can finish first without weakening stale-writer protection.
+ *
+ * The page may still close before the transaction reads the revision it needs, so a copy waits for
+ * the next start until the save finishes.
  */
 export function beginSessionMetadataSaveOnPageExit(
   session: CurrentSession,
@@ -1068,9 +1126,15 @@ export function beginSessionMetadataSaveOnPageExit(
     preparedSnapshot === undefined
       ? serializeSession(session)
       : readPreparedSessionSnapshot(session, preparedSnapshot);
+  const forgetCopy = keepExitCopy({
+    revisions: [expectedRevision(), ...revisionsBeingWritten],
+    serialized,
+  });
   const transaction = database.transaction(["sessions", "pdfs"], "readwrite");
   void transaction.done.catch(() => undefined);
-  return saveSerializedSessionMetadata(serialized, expectedRevision, transaction, session);
+  const save = saveSerializedSessionMetadata(serialized, expectedRevision, transaction, session);
+  void save.then(forgetCopy, () => undefined);
+  return save;
 }
 
 export async function discardSavedSession(expectedRevision: string): Promise<void> {
