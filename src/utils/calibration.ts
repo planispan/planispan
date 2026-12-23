@@ -6,7 +6,11 @@ import type {
   PageState,
   Point,
 } from "../types/domain";
-import { isAlignedXyReference, isValidPageCalibration } from "./geometry";
+import {
+  calibrationPointTolerance,
+  isAlignedXyReference,
+  isValidPageCalibration,
+} from "./geometry";
 
 export function isValidCalibrationForAuthoring(calibration: PageCalibration): boolean {
   return (
@@ -26,6 +30,22 @@ export function isValidCalibrationReferenceEdit(
     selected &&
     isValidPageCalibration(calibration) &&
     (reference === "uniform" || isAlignedXyReference(selected.start, selected.end, reference)),
+  );
+}
+
+/** Whether `points` only shift the reference: same length and direction, so the scale is the same. */
+export function isReferenceMove(
+  reference: Pick<Calibration, "start" | "end">,
+  points: readonly [Point, Point],
+): boolean {
+  const [start, end] = points;
+  const tolerance =
+    calibrationPointTolerance(reference.start, reference.end) +
+    calibrationPointTolerance(start, end);
+  return (["x", "y"] as const).every(
+    (axis) =>
+      Math.abs(end[axis] - start[axis] - (reference.end[axis] - reference.start[axis])) <=
+      tolerance,
   );
 }
 

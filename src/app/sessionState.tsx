@@ -13,6 +13,7 @@ import { getAppPreferences, subscribeAppPreferences } from "../utils/appPreferen
 import { useAppState } from "./state";
 import type {
   AreaCutout,
+  AreaMeasurementType,
   CalibrationReferenceKey,
   ClassificationValueDerivation,
   ClassificationValuePrice,
@@ -37,11 +38,14 @@ import {
   hasValidAreaCutouts,
   hasValidMeasurementPoints,
   isAreaMeasurement,
+  isValidPageCalibration,
   measurementPathSpecs,
 } from "../utils/geometry";
 import {
   findPageCalibration,
   getActiveCalibration,
+  getCalibrationReference,
+  isReferenceMove,
   isValidCalibrationForAuthoring,
   isValidCalibrationReferenceEdit,
   replaceCalibrationReferencePoints,
@@ -140,6 +144,21 @@ export interface SetPolygonCutoutsCommand {
   cutouts: AreaCutout[];
 }
 
+export interface AreaPiece {
+  type: AreaMeasurementType;
+  points: Point[];
+  cutouts?: AreaCutout[];
+}
+
+/** Replaces the outline of an area; pieces after the first become new measurements like it. */
+export interface ReplaceAreaCommand {
+  pageNumber: number;
+  id: string;
+  pieces: readonly AreaPiece[];
+  /** Ids of the measurements created for the pieces after the first. */
+  newIds: readonly string[];
+}
+
 export interface MoveCountItemCommand {
   pageNumber: number;
   sourceId: string;
@@ -205,6 +224,7 @@ export type SessionAction =
   | ({ type: "PASTE_MEASUREMENT" } & PasteMeasurementCommand)
   | ({ type: "UPDATE_MEASUREMENT" } & UpdateMeasurementCommand)
   | ({ type: "SET_POLYGON_CUTOUTS" } & SetPolygonCutoutsCommand)
+  | ({ type: "REPLACE_AREA" } & ReplaceAreaCommand)
   | { type: "RENAME_MEASUREMENT"; pageNumber: number; id: string; name: string }
   | { type: "SET_MEASUREMENT_NOTE"; pageNumber: number; id: string; note: string }
   | { type: "SET_MEASUREMENT_COLOR"; pageNumber: number; id: string; color: string | null }
@@ -945,6 +965,57 @@ export function sessionReducer(
           else delete updated.cutouts;
           return updated;
         }),
+      }));
+      return { ...state, session, error: null };
+    }
+    case "REPLACE_AREA": {
+      if (!state.session) return state;
+      const { pageNumber, id, pieces, newIds } = action;
+      const measurement = state.session.pages[pageNumber]?.measurements.find(
+        (item) => item.id === id,
+      );
+      if (!measurement || !isAreaMeasurement(measurement)) {
+        return { ...state, error: "The selected area measurement is no longer available." };
+      }
+      const usedIds = new Set(
+        Object.values(state.session.pages).flatMap((page) => page.measurements.map((m) => m.id)),
+      );
+      if (
+        pieces.length === 0 ||
+        newIds.length !== pieces.length - 1 ||
+        new Set(newIds).size !== newIds.length ||
+        newIds.some((newId) => !newId.trim() || usedIds.has(newId))
+      ) {
+        return { ...state, error: "Measurement IDs must be unique across the session." };
+      }
+      if (
+        pieces.some(
+          (piece) =>
+            !hasValidMeasurementPoints(piece.type, piece.points) ||
+            !hasValidAreaCutouts(piece.type, piece.points, piece.cutouts),
+        )
+      ) {
+        return { ...state, error: "This cutout leaves an area that cannot be drawn." };
+      }
+      const areas = pieces.map((piece, index): Measurement => {
+        const area = {
+          ...measurement,
+          type: piece.type,
+          points: clonePoints(piece.points),
+          classificationValueIds: [...measurement.classificationValueIds],
+        };
+        delete area.cutouts;
+        if (piece.cutouts?.length) area.cutouts = cloneCutouts(piece.cutouts);
+        if (index > 0) {
+          area.id = newIds[index - 1]!;
+          area.name = `${measurement.name} (${index + 1})`;
+          delete area.labelOffset;
+        }
+        return area;
+      });
+      const session = updatePageState(state.session, pageNumber, (page) => ({
+        ...page,
+        measurements: page.measurements.flatMap((item) => (item.id === id ? areas : [item])),
       }));
       return { ...state, session, error: null };
     }
@@ -1779,11 +1850,14 @@ function updateCalibrationReferencePoints(
   const calibration = page && findPageCalibration(page, calibrationId);
   const updatedCalibration =
     calibration && replaceCalibrationReferencePoints(calibration, reference, points);
+  const current = calibration && getCalibrationReference(calibration, reference);
   if (
     !page ||
-    !calibration ||
+    !current ||
     !updatedCalibration ||
-    !isValidCalibrationReferenceEdit(updatedCalibration, reference)
+    // Older projects can hold slanted X/Y references; moving one keeps it as it was.
+    (!(isReferenceMove(current, points) && isValidPageCalibration(updatedCalibration)) &&
+      !isValidCalibrationReferenceEdit(updatedCalibration, reference))
   ) {
     return {
       ...state,
@@ -1836,6 +1910,7 @@ interface SessionContextValue extends SessionState {
   updateMeasurements: (commands: readonly UpdateMeasurementCommand[]) => boolean;
   updateMeasurement: (command: UpdateMeasurementCommand) => boolean;
   setPolygonCutouts: (command: SetPolygonCutoutsCommand) => boolean;
+  replaceArea: (command: ReplaceAreaCommand) => boolean;
   moveCountItem: (command: MoveCountItemCommand) => boolean;
   removeCountItem: (command: CountItemCommand) => boolean;
   renameCountItem: (command: CountItemCommand & { name: string }) => boolean;
@@ -2115,6 +2190,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       ...measurementCommands,
       setPolygonCutouts: (command) => {
         const result = applyAction({ type: "SET_POLYGON_CUTOUTS", ...command });
+        return result.error === null && Boolean(result.session);
+      },
+      replaceArea: (command) => {
+        const result = applyAction({ type: "REPLACE_AREA", ...command });
         return result.error === null && Boolean(result.session);
       },
       moveCountItem: (command) => {

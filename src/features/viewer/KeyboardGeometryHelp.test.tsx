@@ -88,7 +88,7 @@ it("explains group movement without exposing an ambiguous vertex selector", () =
   expect(container.textContent).toContain("Moving all selected measurements together");
 });
 
-it("provides explicit reference endpoints without offering whole-measurement movement", () => {
+it("offers the ends of a scale reference and the whole of it", () => {
   act(() =>
     root.render(
       <KeyboardGeometryHelp
@@ -103,7 +103,7 @@ it("provides explicit reference endpoints without offering whole-measurement mov
     ),
   );
   const select = container.querySelector<HTMLButtonElement>('button[aria-haspopup="menu"]')!;
-  expect(selectOptionLabels(select)).toEqual(["Start point", "End point"]);
+  expect(selectOptionLabels(select)).toEqual(["Start point", "End point", "Whole reference"]);
   chooseSelectOption(select, "End point");
   expect(onTargetChange).toHaveBeenCalledExactlyOnceWith(1);
 });

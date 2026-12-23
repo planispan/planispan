@@ -6,7 +6,6 @@ import {
   useRef,
   useState,
   type FormEvent,
-  type ReactNode,
 } from "react";
 import {
   CheckIcon,
@@ -21,6 +20,7 @@ import {
   Tooltip,
   TrashIcon,
 } from "../components/ui";
+import { PrecisionModeButtons, SelectionSvg, ShortcutButton } from "./ToolbarButtons";
 import { ToolbarComposite } from "./ToolbarComposite";
 import { useViewerInteractionCommands } from "../features/viewer/ViewerInteractionCommands";
 import { isAreaMeasurementType, isMeasurementType, measurementPathSpecs } from "../utils/geometry";
@@ -71,14 +71,6 @@ export interface ContextToolbarProps {
   onSaveReferenceEdit: () => void;
 }
 
-function SelectionSvg({ children }: { children: ReactNode }) {
-  return (
-    <svg className={styles.selectionIcon} viewBox="0 0 20 20" aria-hidden="true">
-      {children}
-    </svg>
-  );
-}
-
 function AddItemsIcon() {
   return (
     <SelectionSvg>
@@ -118,74 +110,12 @@ function Divider() {
   return <span className={styles.divider} aria-hidden="true" />;
 }
 
-function SnapIcon() {
-  return (
-    <SelectionSvg>
-      <path d="M4.75 3.25h3.5v7.5a1.75 1.75 0 0 0 3.5 0v-7.5h3.5v7.5a5.25 5.25 0 0 1-10.5 0zM4.75 6.75h3.5M11.75 6.75h3.5" />
-    </SelectionSvg>
-  );
-}
-
-function OrthoIcon() {
-  return (
-    <SelectionSvg>
-      <path d="M10 3.5v4.75M10 11.75v4.75M3.5 10h4.75M11.75 10h4.75M8.25 8.25h3.5v3.5h-3.5z" />
-    </SelectionSvg>
-  );
-}
-
 function DiscardPointsIcon() {
   return (
     <SelectionSvg>
       <circle cx="10" cy="10" r="7.25" />
       <path d="M7.5 7.5l5 5M12.5 7.5l-5 5" />
     </SelectionSvg>
-  );
-}
-
-function ShortcutButton({
-  label,
-  icon,
-  pressed,
-  disabled,
-  danger,
-  actionId,
-  disabledReason,
-  onClick,
-  onPrepare,
-}: {
-  label: string;
-  icon: ReactNode;
-  pressed?: boolean;
-  disabled?: boolean;
-  disabledReason?: string;
-  danger?: boolean;
-  actionId: ActionId;
-  onClick: () => void;
-  onPrepare?: () => void;
-}) {
-  const shortcut = useShortcutLabel(actionId);
-  const keyShortcuts = useShortcutAria(actionId);
-  return (
-    <IconButton
-      className={
-        danger
-          ? `${styles.selectionIconButton} ${styles.selectionDanger}`
-          : styles.selectionIconButton
-      }
-      tone={danger ? "danger" : undefined}
-      icon={icon}
-      aria-label={label}
-      aria-keyshortcuts={keyShortcuts || undefined}
-      tooltip={shortcut ? `${label} (${shortcut})` : label}
-      tooltipPosition="bottom"
-      pressed={pressed}
-      disabled={disabled}
-      disabledReason={disabledReason}
-      onClick={onClick}
-      onPointerEnter={onPrepare}
-      onFocus={onPrepare}
-    />
   );
 }
 
@@ -453,13 +383,9 @@ export function ContextToolbar({
   const {
     activeTool,
     draft,
-    orthogonal,
-    snap,
     calibrationFlow,
     calibrationReferenceEdit,
     measurementDetailsOpen,
-    toggleOrthogonal,
-    toggleSnap,
     clearDraft,
   } = useWorkspaceState();
   const { completeCurrentDraft } = useViewerInteractionCommands();
@@ -485,9 +411,11 @@ export function ContextToolbar({
         <span className={styles.status} role="status">
           Editing {referenceLabel}
           {referenceEditValid
-            ? " · Preview updates linked measurements"
+            ? " · Drag its line to move it, or its points to recalibrate"
             : " · Place a valid reference before saving"}
         </span>
+        <Divider />
+        <PrecisionModeButtons />
         <Divider />
         <IconButton
           className={styles.selectionControlSize}
@@ -526,6 +454,8 @@ export function ContextToolbar({
         <span className={styles.status} role="status">
           {calibrationLabel}
         </span>
+        <Divider />
+        <PrecisionModeButtons />
         <Divider />
         <IconButton
           className={styles.selectionIconButton}
@@ -669,22 +599,7 @@ export function ContextToolbar({
             <Divider />
           </>
         )}
-        <ShortcutButton
-          label="Snap"
-          icon={<SnapIcon />}
-          actionId="mode.snap"
-          pressed={snap}
-          onClick={toggleSnap}
-        />
-        {activeTool !== "rectangle" && activeTool !== "ellipse" && (
-          <ShortcutButton
-            label="Ortho"
-            icon={<OrthoIcon />}
-            actionId="mode.orthogonal"
-            pressed={orthogonal}
-            onClick={toggleOrthogonal}
-          />
-        )}
+        <PrecisionModeButtons ortho={activeTool !== "rectangle" && activeTool !== "ellipse"} />
         {(activeTool === "rectangle" || activeTool === "ellipse") && (
           <ShiftConstrainHint constraint={activeTool === "rectangle" ? "square" : "circle"} />
         )}

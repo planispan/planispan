@@ -8,6 +8,7 @@ import {
   getMeasurementCalibration,
   getMeasuringCalibration,
   isCloudMeasured,
+  isReferenceMove,
   isValidCalibrationForAuthoring,
   isValidCalibrationReferenceEdit,
   replaceCalibrationReferencePoints,
@@ -193,5 +194,24 @@ describe("calibration helpers and reference edits", () => {
         { x: 1, y: 0 },
       ]),
     ).toBeNull();
+  });
+});
+
+describe("isReferenceMove", () => {
+  const reference = { start: { x: 10, y: 20 }, end: { x: 60, y: 20 } };
+  it.each([
+    ["the same points", 0, 0, 0, 0, true],
+    ["both ends shifted alike", 7.3, -4.1, 7.3, -4.1, true],
+    ["one end shifted", 0, 0, 5, 0, false],
+    ["a turned reference", 0, 0, 0, 5, false],
+    ["swapped ends", 50, 0, -50, 0, false],
+  ])("%s", (_name, startX, startY, endX, endY, expected) => {
+    const { start, end } = reference;
+    expect(
+      isReferenceMove(reference, [
+        { x: start.x + startX, y: start.y + startY },
+        { x: end.x + endX, y: end.y + endY },
+      ]),
+    ).toBe(expected);
   });
 });

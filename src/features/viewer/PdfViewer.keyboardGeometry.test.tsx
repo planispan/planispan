@@ -316,9 +316,9 @@ describe("PdfViewer keyboardGeometry", () => {
     await press("ArrowDown");
     await press(" ");
     expect(store.getSnapshot()!.points).toHaveLength(2);
-    // Calibration ignores Snap/Ortho, including the diagonal second point.
-    expect(store.getSnapshot()!.points![1].x).not.toBe(store.getSnapshot()!.points![0].x);
-    expect(store.getSnapshot()!.points![1].y).not.toBe(store.getSnapshot()!.points![0].y);
+    // Ortho keeps the second point on one axis with the first.
+    const [first, second] = store.getSnapshot()!.points!;
+    expect(first.x === second.x).not.toBe(first.y === second.y);
     const annotationRenders = konvaCapture.annotationLayers.length;
     const shapeRenders = konvaCapture.circles.length;
     await act(async () => store.complete(1000));

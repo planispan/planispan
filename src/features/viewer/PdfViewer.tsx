@@ -33,7 +33,9 @@ import { useAppState } from "../../app/state";
 import { useSessionState } from "../../app/sessionState";
 import { useWorkspaceState } from "../../app/workspaceState";
 import type {
+  AreaCutout,
   AreaMeasurementType,
+  CalibrationReferenceKey,
   LogicalPageBounds,
   MeasurementType,
   PageState,
@@ -78,6 +80,7 @@ import {
   useShortcutHandlers,
 } from "../../utils/shortcuts/dispatcher";
 import { getShortcutSnapshot } from "../../utils/shortcuts/store";
+import { subtractFromArea } from "../../utils/areaSubtraction";
 import { boxFromCorners } from "../../utils/quickShapesCore";
 import { buildDraftPreviewPoints } from "./draftPreview";
 import { drawMeasurementOutlineScene } from "./annotationKonva";
@@ -93,6 +96,7 @@ import {
   registerWholeMeasurementDragPointerReleaseCleanup,
 } from "./measurementDrag";
 import { useDragCancellationRegistry } from "./useDragCancellationRegistry";
+import type { ReferenceMoveRequest } from "./CalibrationReferenceGroup";
 import {
   PdfAnnotationLayer,
   type CalibrationReferenceEditPreview,
@@ -121,6 +125,7 @@ import {
   isSnapPointPlacementActive,
   resolveDrawingPoint,
   resolveDrawingPreview,
+  resolveReferenceMove,
   resolveVertexDragPoint,
   type SnapTarget,
 } from "./snapping";
@@ -199,6 +204,12 @@ const WHEEL_ZOOM_SETTLE_MS = 120;
 const WHEEL_ZOOM_MAX_SETTLE_MS = 600;
 const WHEEL_ZOOM_MIN_MEASUREMENTS = 200;
 const EMPTY_SNAP_TARGETS: readonly SnapTarget[] = [];
+
+const SUBTRACTION_ERRORS = {
+  outside: "The cutout does not overlap the area.",
+  empty: "The cutout covers the whole area. Delete the measurement instead.",
+  invalid: "This cutout leaves edges that touch at a single point. Move it slightly and try again.",
+} as const;
 
 /** The viewer behaviour behind a customizable shortcut, or null when the viewer does not own it. */
 function viewerKeyboardActionFor(action: ActionId): ViewerKeyboardAction | null {
@@ -314,8 +325,15 @@ export function PdfViewer({
   const handleRadiusScreenPx = scaledHandleRadiusScreenPx(HANDLE_SIZE_SCALE[handleSize]);
   const canvasInteractionTarget = useCanvasInteractionTargetScreenPx();
   const precisionAuthoringBlocked = !authoringCapability.available;
-  const { session, addMeasurement, setPolygonCutouts, updateMeasurement, updateMeasurements } =
-    useSessionState();
+  const {
+    session,
+    addMeasurement,
+    setPolygonCutouts,
+    replaceArea,
+    updateCalibration,
+    updateMeasurement,
+    updateMeasurements,
+  } = useSessionState();
   const symbolCount = useSymbolCount();
   const planCompare = usePlanCompare();
   const keyboardHelpId = useId();
@@ -426,7 +444,6 @@ export function PdfViewer({
   // "initial" follows the default-zoom preference; the others are the manual fit actions.
   const [fitMode, setFitModeState] = useState<false | "initial" | DefaultZoom>("initial");
   const [spacePan, setSpacePan] = useState(false);
-  const [draftPointer, setDraftPointer] = useState<Point | null>(null);
   const [placementPointer, setPlacementPointer] = useState<Point | null>(null);
   // Shift while drawing a box shape (rectangle, ellipse) constrains it to a square or circle.
   const [shapeConstrain, setShapeConstrain] = useState(false);
@@ -549,19 +566,35 @@ export function PdfViewer({
       if (sourceDraft?.type === "path" && sourceDraft.cutoutTargetId) {
         const targetId = sourceDraft.cutoutTargetId;
         const target = page.measurements.find((item) => item.id === targetId);
-        const existing = target && isAreaMeasurement(target) ? (target.cutouts ?? []) : [];
-        const cutoutType = isAreaMeasurementType(measurementType) ? measurementType : "polygon";
-        const accepted = setPolygonCutouts({
-          pageNumber: page.pageNumber,
-          id: targetId,
-          cutouts: [...existing, { type: cutoutType, points }],
-        });
+        const cutout: AreaCutout = {
+          type: isAreaMeasurementType(measurementType) ? measurementType : "polygon",
+          points,
+        };
+        const result =
+          target && isAreaMeasurement(target) ? subtractFromArea(target, cutout) : null;
+        // A cutout inside the area only adds a hole; any other reshapes it, maybe into pieces.
+        const [piece] = result?.status === "ok" ? result.pieces : [];
+        const accepted =
+          result?.status === "ok" && piece
+            ? result.pieces.length === 1 && piece.points === target!.points
+              ? setPolygonCutouts({
+                  pageNumber: page.pageNumber,
+                  id: targetId,
+                  cutouts: piece.cutouts ?? [],
+                })
+              : replaceArea({
+                  pageNumber: page.pageNumber,
+                  id: targetId,
+                  pieces: result.pieces,
+                  newIds: result.pieces.slice(1).map(() => crypto.randomUUID()),
+                })
+            : false;
         if (!accepted) {
+          if (result && result.status !== "ok") setError(SUBTRACTION_ERRORS[result.status]);
           if (completedDraftCommandRef.current === sourceDraft)
             completedDraftCommandRef.current = null;
           return false;
         }
-        setDraftPointer(null);
         completeDraft();
         selectWorkspaceMeasurement(targetId);
         chooseWorkspaceTool("select", { keepSelection: true });
@@ -585,7 +618,6 @@ export function PdfViewer({
           completedDraftCommandRef.current = null;
         return false;
       }
-      setDraftPointer(null);
       completeDraft();
       selectWorkspaceMeasurement(id);
       if (returnsToSelectAfterFinishing(getAppPreferences().afterFinishing, measurementType)) {
@@ -599,7 +631,9 @@ export function PdfViewer({
       completeDraft,
       page.measurements,
       page.pageNumber,
+      replaceArea,
       selectWorkspaceMeasurement,
+      setError,
       setPolygonCutouts,
     ],
   );
@@ -743,57 +777,82 @@ export function PdfViewer({
     snapTargets,
   ]);
 
-  const resolveVertexPoint = useCallback((request: VertexPointRequest): Point => {
+  const dragSnapTargets = useCallback((): readonly SnapTarget[] => {
     const state = vertexSnapStateRef.current;
-    let targets: readonly SnapTarget[] = EMPTY_SNAP_TARGETS;
-    if (state.snap) {
-      if (state.snapTargetsReady) {
-        targets = state.snapTargets;
-      } else {
-        const cached = vertexSnapTargetsCacheRef.current;
-        if (
-          cached &&
-          cached.measurements === state.measurements &&
-          cached.showMeasurements === state.showMeasurements &&
-          cached.bounds === state.bounds &&
-          cached.pdfSnapTargets === state.pdfSnapTargets
-        ) {
-          targets = cached.targets;
-        } else {
-          const built = combineSnapTargets(
-            extractSnapTargets(
-              state.measurements,
-              state.showMeasurements,
-              state.bounds ?? undefined,
-              state.pdfSnapTargets.length === 0,
-            ),
-            state.pdfSnapTargets,
-            true,
-          );
-          vertexSnapTargetsCacheRef.current = {
-            measurements: state.measurements,
-            showMeasurements: state.showMeasurements,
-            bounds: state.bounds,
-            pdfSnapTargets: state.pdfSnapTargets,
-            targets: built,
-          };
-          targets = built;
-        }
-      }
+    if (!state.snap) return EMPTY_SNAP_TARGETS;
+    if (state.snapTargetsReady) return state.snapTargets;
+    const cached = vertexSnapTargetsCacheRef.current;
+    if (
+      cached &&
+      cached.measurements === state.measurements &&
+      cached.showMeasurements === state.showMeasurements &&
+      cached.bounds === state.bounds &&
+      cached.pdfSnapTargets === state.pdfSnapTargets
+    ) {
+      return cached.targets;
     }
-    return resolveVertexDragPoint({
-      measurementType: request.measurementType,
-      anchor: request.anchor,
-      rawPoint: request.rawPoint,
-      rawPointerScreen: request.rawPointerScreen,
-      transform: request.transform,
-      bounds: request.bounds,
-      snapEnabled: state.snap,
-      orthogonal: state.orthogonal,
+    const targets = combineSnapTargets(
+      extractSnapTargets(
+        state.measurements,
+        state.showMeasurements,
+        state.bounds ?? undefined,
+        state.pdfSnapTargets.length === 0,
+      ),
+      state.pdfSnapTargets,
+      true,
+    );
+    vertexSnapTargetsCacheRef.current = {
+      measurements: state.measurements,
+      showMeasurements: state.showMeasurements,
+      bounds: state.bounds,
+      pdfSnapTargets: state.pdfSnapTargets,
       targets,
-      excludeMeasurementId: request.excludeMeasurementId,
-    });
+    };
+    return targets;
   }, []);
+  const resolveCalibrationReferenceMove = useCallback(
+    (request: ReferenceMoveRequest) =>
+      resolveReferenceMove({
+        points: request.points,
+        delta: request.delta,
+        transform: request.transform,
+        bounds: request.bounds,
+        snapEnabled: vertexSnapStateRef.current.snap,
+        orthogonal: vertexSnapStateRef.current.orthogonal,
+        targets: dragSnapTargets(),
+      }),
+    [dragSnapTargets],
+  );
+  const saveReferenceMoveRef = useRef<
+    (calibrationId: string, reference: CalibrationReferenceKey, points: [Point, Point]) => void
+  >(() => undefined);
+  useLayoutEffect(() => {
+    saveReferenceMoveRef.current = (calibrationId, reference, points) =>
+      updateCalibration({ pageNumber: page.pageNumber, calibrationId, reference, points });
+  }, [page.pageNumber, updateCalibration]);
+  const moveCalibrationReference = useCallback(
+    (calibrationId: string, reference: CalibrationReferenceKey, points: [Point, Point]) =>
+      saveReferenceMoveRef.current(calibrationId, reference, points),
+    [],
+  );
+  const resolveVertexPoint = useCallback(
+    (request: VertexPointRequest): Point => {
+      const state = vertexSnapStateRef.current;
+      return resolveVertexDragPoint({
+        measurementType: request.measurementType,
+        anchor: request.anchor,
+        rawPoint: request.rawPoint,
+        rawPointerScreen: request.rawPointerScreen,
+        transform: request.transform,
+        bounds: request.bounds,
+        snapEnabled: state.snap,
+        orthogonal: state.orthogonal,
+        targets: dragSnapTargets(),
+        excludeMeasurementId: request.excludeMeasurementId,
+      });
+    },
+    [dragSnapTargets],
+  );
 
   useLayoutEffect(
     () => () => {
@@ -1114,14 +1173,7 @@ export function PdfViewer({
     cancelActiveVertexDrag,
     cancelActiveWholeMeasurementDrag,
   ]);
-  const previewKeyboardPoint = useCallback(
-    (pointer: Point, previewTransform: ViewTransform) => {
-      setPlacementPointer(pointer);
-      if (activeTool === "calibrate" && bounds)
-        setDraftPointer(screenToPage(pointer, previewTransform));
-    },
-    [activeTool, bounds],
-  );
+  const previewKeyboardPoint = useCallback((pointer: Point) => setPlacementPointer(pointer), []);
   const returnFocusToViewer = useCallback(() => {
     viewerRef.current?.focus({ preventScroll: true });
   }, []);
@@ -1507,7 +1559,6 @@ export function PdfViewer({
           current.cutoutTargetId &&
           isAreaMeasurementType(action.tool)
         ) {
-          setDraftPointer(null);
           if (onSwitchCutoutShape) {
             onSwitchCutoutShape(action.tool);
           } else {
@@ -1800,16 +1851,7 @@ export function PdfViewer({
       precisionAuthoringBlocked &&
       (activeTool === "calibrate" || isMeasurementType(activeTool))
     ) {
-      setDraftPointer(null);
       clearSnapFeedback();
-      return;
-    }
-    if (activeTool === "calibrate") {
-      clearSnapFeedback();
-      if (workspaceDraft?.type !== "calibrate") return;
-      if (isScreenPointInPage(pointer, viewTransform, bounds)) {
-        setDraftPointer(clampPointToPage(screenToPage(pointer, viewTransform), bounds));
-      }
       return;
     }
     if (
@@ -1909,8 +1951,10 @@ export function PdfViewer({
     if (calibrationReferenceEdit) return;
     if (!bounds || activeTool === "select" || activeTool === "hand" || spacePan) {
       if (
-        (event.target === event.target.getStage() || event.target.name() === "page-background") &&
-        activeTool === "select"
+        activeTool === "select" &&
+        (event.target === event.target.getStage() ||
+          event.target.name() === "page-background" ||
+          event.target.findAncestor?.(".calibration-reference"))
       ) {
         clearSelection();
       }
@@ -1945,22 +1989,31 @@ export function PdfViewer({
     }
 
     if (activeTool === "calibrate") {
-      if (!isScreenPointInPage(pointer, viewTransform, bounds)) {
+      const first = draft?.type === "calibrate" ? draft.points[0] : undefined;
+      const point = resolveDrawingPoint({
+        measurementType: "line",
+        confirmedPoints: first ? [first] : [],
+        rawPointerScreen: pointer,
+        transform: viewTransform,
+        bounds,
+        snapEnabled: snap,
+        orthogonal,
+        targets: snapTargets,
+      })?.point;
+      if (!point) {
         clearSnapFeedback();
         return;
       }
-      const point = clampPointToPage(screenToPage(pointer, viewTransform), bounds);
-      if (!draft || draft.type !== "calibrate" || draft.points.length === 0) {
-        setDraftPointer(point);
+      if (!first) {
+        setPlacementPointer(pointer);
         startDraft({ type: "calibrate", points: [point] });
         return;
       }
-      const first = draft.points[0]!;
       if (areEffectivelyIdentical(first, point)) {
         setError("Choose two distinct calibration points.");
         return;
       }
-      setDraftPointer(null);
+      clearSnapFeedback();
       clearDraft();
       chooseWorkspaceTool("select");
       setError(null);
@@ -2251,8 +2304,7 @@ export function PdfViewer({
     viewTransform,
     workspaceDraft,
   ]);
-  const draftPreviewPointer =
-    workspaceDraft?.type === "path" ? (placementResolution?.point ?? null) : draftPointer;
+  const draftPreviewPointer = placementResolution?.point ?? null;
   const keyboardCursorPoint =
     keyboardCursor && placementResolution ? placementResolution.point : keyboardCursor;
   const closedDraftPreviewPoints = useMemo(
@@ -2907,6 +2959,8 @@ export function PdfViewer({
                   }
                   onVertexDragCancellationChange={registerVertexDragCancellation}
                   resolveVertexPoint={resolveVertexPoint}
+                  resolveReferenceMove={resolveCalibrationReferenceMove}
+                  onCalibrationReferenceMove={moveCalibrationReference}
                 />
               </Group>
             </Layer>

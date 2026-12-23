@@ -86,7 +86,13 @@ describe("ScaleCheckPanel", () => {
     fallback.setAttribute("data-dialog-focus-fallback", "");
     container.after(fallback);
     try {
-      act(() => container.querySelector("button")!.click());
+      const buttons = [...container.querySelectorAll("button")];
+      expect(buttons.map((button) => button.ariaLabel ?? button.textContent)).toEqual([
+        "Snap",
+        "Ortho",
+        "Cancel",
+      ]);
+      act(() => buttons.at(-1)!.click());
       expect(store.getSnapshot()).toBeNull();
       expect(mocks.clearDraft).toHaveBeenCalledOnce();
       expect(mocks.chooseTool).toHaveBeenCalledExactlyOnceWith("select");

@@ -29,6 +29,11 @@
   gap: var(--space-4);
 }
 
+.precisionModes {
+  display: flex;
+  gap: var(--space-4);
+}
+
 .instructions span {
   overflow: hidden;
   color: var(--color-text-secondary);

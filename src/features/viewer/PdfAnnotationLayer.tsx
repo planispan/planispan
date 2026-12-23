@@ -5,7 +5,7 @@ import {
   useAppPreferences,
   useNumberFormatKey,
 } from "../../utils/appPreferences";
-import { Group, Label, Line, Tag, Text } from "react-konva";
+import { Label, Line, Tag, Text } from "react-konva";
 import type {
   AreaDisplay,
   CalibrationReferenceKey,
@@ -37,6 +37,7 @@ import {
 } from "./canvasVisualRoles";
 import { measurementOutlineBounds } from "../../utils/quickShapesOutline";
 import { pointsToFlat } from "./geometry";
+import { CalibrationReferenceGroup, type ReferenceMoveResolver } from "./CalibrationReferenceGroup";
 import { CalibrationReferenceMarkers } from "./CalibrationReferenceMarkers";
 import { MeasurementShape } from "./MeasurementShape";
 import {
@@ -122,6 +123,14 @@ interface PdfAnnotationLayerProps {
   ) => void;
   /** Stable ref-backed resolver for vertex/reference drag Snap and Ortho. */
   resolveVertexPoint?: VertexPointResolver;
+  /** Stable ref-backed resolver for moving a whole scale reference; without it they stay put. */
+  resolveReferenceMove?: ReferenceMoveResolver;
+  /** Saves a scale reference dragged outside of its edit mode. */
+  onCalibrationReferenceMove?: (
+    calibrationId: string,
+    reference: CalibrationReferenceKey,
+    points: [Point, Point],
+  ) => void;
 }
 
 function classificationLabelFor(
@@ -169,6 +178,8 @@ export const PdfAnnotationLayer = memo(function PdfAnnotationLayer({
   onWholeMeasurementDragCancellationChange,
   onVertexDragCancellationChange,
   resolveVertexPoint,
+  resolveReferenceMove,
+  onCalibrationReferenceMove,
 }: PdfAnnotationLayerProps) {
   const numberFormatKey = useNumberFormatKey();
   const appPreferences = useAppPreferences();
@@ -418,15 +429,15 @@ export const PdfAnnotationLayer = memo(function PdfAnnotationLayer({
           const editing = calibrationReferenceEdit?.calibrationId === calibration.id;
           const references =
             calibration.mode === "uniform"
-              ? [{ key: "uniform", label: calibration.name, ...calibration }]
+              ? [{ key: "uniform" as const, label: calibration.name, ...calibration }]
               : [
                   {
-                    key: "x",
+                    key: "x" as const,
                     label: "X",
                     ...calibration.xReference,
                   },
                   {
-                    key: "y",
+                    key: "y" as const,
                     label: "Y",
                     ...calibration.yReference,
                   },
@@ -461,13 +472,29 @@ export const PdfAnnotationLayer = memo(function PdfAnnotationLayer({
             const labelPlacement =
               plannedPlacement ??
               placeLabelWithinBounds(labelPoint, labelDimensions, bounds, transform.zoom);
+            const movable =
+              Boolean(resolveReferenceMove) &&
+              precisionAuthoringAvailable &&
+              (referenceIsEditing || (selectable && Boolean(onCalibrationReferenceMove)));
             return (
-              <Group
+              <CalibrationReferenceGroup
                 key={`${calibration.id}-${reference.key}`}
-                listening={referenceIsEditing}
+                points={[visibleReference.start, visibleReference.end]}
+                movable={movable}
+                listening={referenceIsEditing || movable}
                 opacity={active ? 1 : 0.72}
+                transform={transform}
+                bounds={bounds}
+                resolveMove={resolveReferenceMove}
+                onMove={(points) =>
+                  referenceIsEditing
+                    ? onCalibrationReferencePointsChange(points)
+                    : onCalibrationReferenceMove?.(calibration.id, reference.key, points)
+                }
+                onDragCancellationChange={onCalibrationReferenceDragCancellationChange}
               >
                 <Line
+                  hitStrokeWidth={movable ? interactionTargetScreenPx / transform.zoom : 0}
                   points={calibrationLinePoints(
                     layoutKey,
                     visibleReference.start,
@@ -517,7 +544,7 @@ export const PdfAnnotationLayer = memo(function PdfAnnotationLayer({
                     padding={LABEL_PADDING_SCREEN_PX / transform.zoom}
                   />
                 </Label>
-              </Group>
+              </CalibrationReferenceGroup>
             );
           });
         })}

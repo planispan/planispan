@@ -1,4 +1,5 @@
 import { useState, useSyncExternalStore } from "react";
+import { PrecisionModeButtons } from "../../app/ToolbarButtons";
 import { useSessionState } from "../../app/sessionState";
 import { useWorkspaceState } from "../../app/workspaceState";
 import { Button } from "../../components/ui";
@@ -51,6 +52,9 @@ export function ScaleCheckPanel({ store }: { store: ScaleCheckStore }) {
             <div className={styles.instructions}>
               <strong>Select two points</strong>
               <span title={check.calibration.name}>Checking {check.calibration.name}</span>
+            </div>
+            <div className={styles.precisionModes}>
+              <PrecisionModeButtons />
             </div>
             <Button variant="ghost" size="compact" onClick={cancel}>
               Cancel
