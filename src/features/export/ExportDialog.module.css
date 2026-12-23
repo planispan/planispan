@@ -498,7 +498,8 @@ dialog.dialog {
   gap: var(--space-8);
 }
 
-@media (max-width: 760px) {
+/* The tabs and the presets share a line only where every label fits whole. */
+@media (max-width: 860px) {
   .columnToolbar {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -514,7 +515,9 @@ dialog.dialog {
   .selectedCount {
     padding-inline: calc(var(--space-12) + var(--border-width));
   }
+}
 
+@media (max-width: 760px) {
   .exportFooter {
     grid-template-columns: minmax(0, 1fr);
     gap: var(--space-8);

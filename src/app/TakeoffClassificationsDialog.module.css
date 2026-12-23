@@ -730,6 +730,13 @@ dialog.dialog {
   padding-block: var(--space-4);
 }
 
+/* Where the columns do not fit, they scroll under the actions of each row. */
+.valuesTableScroll .table :is(th, td):last-child {
+  position: sticky;
+  right: 0;
+  background: var(--color-surface-shell);
+}
+
 .emptyValues {
   padding: var(--space-16) var(--space-12);
   color: var(--color-text-secondary);
@@ -827,7 +834,12 @@ dialog.dialog {
 
   .tabTrack {
     width: 100%;
-    grid-auto-columns: minmax(0, 1fr);
+    grid-auto-columns: minmax(0, auto);
+    justify-content: stretch;
+  }
+
+  .tab {
+    padding-inline: var(--space-8);
   }
 
   .tabPanelFlush {
@@ -862,6 +874,14 @@ dialog.dialog {
   .barTrack {
     grid-column: 1 / -1;
     order: 4;
+  }
+}
+
+/* The negative margin follows the height, so the row grows only as much as its button needs. */
+@media (any-pointer: coarse) {
+  .groupButton {
+    min-height: var(--target-current);
+    margin-block: calc(-1 * var(--space-8));
   }
 }
 
