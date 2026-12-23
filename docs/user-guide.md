@@ -132,7 +132,7 @@ Spreadsheet exports reject unsupported text or values exceeding format limits. C
 
 For password-protected plans, enter the password when opening the PDF, comparing revisions or reopening a saved project or backup. You can retry or cancel. Planispan keeps the original encrypted PDF and never saves the password. Measurement and spreadsheet exports remain available.
 
-Encrypted PDFs cannot be exported as annotated PDFs, even if they open without a password. Save an unencrypted copy in a PDF editor and open that copy to export annotations.
+Encrypted PDFs cannot be exported as annotated PDFs, even if they open without a password. Save an unencrypted copy in a PDF editor and open that copy to export annotations. The annotated PDF writes names and markup texts in Western European characters; any other, such as Greek or Chinese letters or `→`, is printed as `?`.
 
 ## Keyboard controls
 
