@@ -218,6 +218,7 @@ describe("other presets", () => {
       ["X"],
       ["C"],
       ["Z"],
+      [],
       ["B"],
     ]);
     expect(keys["mode.orthogonal"]).toEqual(["R"]);
@@ -240,6 +241,7 @@ describe("other presets", () => {
       ["O"],
       ["P"],
       ["M"],
+      [],
       [],
     ]);
     expect(keys["mode.orthogonal"]).toEqual(["Y"]);

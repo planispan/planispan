@@ -99,7 +99,7 @@ function sessionFixture(pageCount = 1): CurrentSession {
     };
   }
   return {
-    schemaVersion: 21,
+    schemaVersion: 22,
     pdf: { name: "sample.pdf", size: 10, lastModified: 1 },
     pageCount,
     currentPage: 1,
@@ -169,6 +169,11 @@ function sourceDocument(bytes: Uint8Array, pageCount = 1): PDFDocumentProxy {
     }),
   } as unknown as PDFDocumentProxy;
 }
+
+const markupPoints = [
+  { x: 10, y: 60 },
+  { x: 80, y: 100 },
+];
 
 describe("annotated PDF export", () => {
   beforeEach(() => {
@@ -1167,5 +1172,78 @@ describe("annotated PDF export", () => {
       expect(stream).toMatch(/\b(?:m|l|re)\b/);
       expect(stream).not.toMatch(/\b(?:NaN|undefined|null)\b/);
     }
+  });
+
+  it("draws markups after the measurements, even on a page without any, and on rotated pages", async () => {
+    const session = sessionFixture(2);
+    session.pages[1]!.markups = [
+      { id: "h", type: "highlight", points: markupPoints, color: "#ffff00", size: 10 },
+      {
+        id: "s",
+        type: "stamp",
+        points: [markupPoints[1]!],
+        color: "#ff0000",
+        size: 10,
+        stamp: "void",
+      },
+    ];
+    session.pages[2]!.markups = [
+      {
+        id: "t",
+        type: "text",
+        points: [markupPoints[0]!],
+        color: "#ff0000",
+        size: 10,
+        text: "Ż\n漢",
+      },
+      { id: "c", type: "callout", points: markupPoints, color: "#ff0000", size: 10, text: "Check" },
+      { id: "a", type: "arrow", points: markupPoints, color: "#ff0000", size: 10 },
+    ];
+    const drawText = vi.spyOn(PDFPage.prototype, "drawText");
+    const drawSvgPath = vi.spyOn(PDFPage.prototype, "drawSvgPath");
+
+    const bytes = await createAnnotatedPdf(session, sourceDocument(await sourcePdf(2), 2));
+
+    expect(drawText.mock.calls.map(([line]) => line)).toEqual([
+      "1.00 m",
+      "VOID",
+      "Z",
+      "?",
+      "Check",
+    ]);
+    expect(drawText.mock.calls[3]?.[1]?.rotate?.angle).toBe(90);
+    expect(drawText.mock.calls[2]![1]!.x! - drawText.mock.calls[3]![1]!.x!).toBeCloseTo(-12.5);
+    expect(drawSvgPath.mock.calls.map(([, options]) => options?.blendMode)).toContain("Multiply");
+    const output = await PDFDocument.load(bytes);
+    expect(
+      new TextDecoder("latin1").decode(await output.save({ useObjectStreams: false })),
+    ).toContain("/Helvetica-Bold");
+  });
+
+  it("embeds the bold font only for stamps and hides markups along with the measurements", async () => {
+    const session = sessionFixture();
+    session.pages[1]!.measurements = [];
+    session.pages[1]!.markups = [
+      {
+        id: "t",
+        type: "text",
+        points: [markupPoints[0]!],
+        color: "#ff0000",
+        size: 10,
+        text: "Note",
+      },
+    ];
+    const drawText = vi.spyOn(PDFPage.prototype, "drawText");
+    const embedFont = vi.spyOn(PDFDocument.prototype, "embedFont");
+
+    await createAnnotatedPdf(session, sourceDocument(await sourcePdf()));
+
+    expect(drawText.mock.calls.map(([line]) => line)).toEqual(["Note"]);
+    expect(embedFont).toHaveBeenCalledTimes(1);
+
+    drawText.mockClear();
+    session.settings = { ...session.settings, showMeasurements: false };
+    await createAnnotatedPdf(session, sourceDocument(await sourcePdf()));
+    expect(drawText).not.toHaveBeenCalled();
   });
 });

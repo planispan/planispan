@@ -177,7 +177,7 @@ export function ExportDialog({
     format === "json"
       ? "Complete measurement data, geometry, scales, and classifications from all pages, including hidden measurements. Does not include the PDF."
       : format === "annotated-pdf"
-        ? "Original PDF annotated with visible measurements. Hidden measurements are excluded."
+        ? "Original PDF annotated with visible measurements and markups. Hidden measurements are excluded."
         : null;
 
   function updateColumn(columnId: string, enabled: boolean) {

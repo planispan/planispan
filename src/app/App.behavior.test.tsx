@@ -394,7 +394,7 @@ describe("App open, calibrate and measure flow", () => {
     for (const label of ["Count, shortcut C", "Cloud, shortcut K"])
       expect(button(label).getAttribute("aria-disabled"), label).toBeNull();
     expect(document.querySelector("[data-dialog-focus-fallback]")?.getAttribute("aria-label")).toBe(
-      "PDF viewer, page 1. Use V, H, L, M, P, R, I, K, or C to select a tool.",
+      "PDF viewer, page 1. Use V, H, L, M, P, R, I, K, C, or U to select a tool.",
     );
     await calibrate();
     for (const label of scaled)

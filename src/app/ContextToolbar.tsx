@@ -36,6 +36,8 @@ import { useWorkspaceState } from "./workspaceState";
 import type { AreaMeasurementType, ClassificationCatalog, Measurement } from "../types/domain";
 import type { BulkMeasurementCommand } from "./sessionState";
 import CountItemToolbar from "./CountItemToolbar";
+import { MarkupBar } from "../features/markups/markupLazy";
+import { useMarkupState } from "../features/markups/markupStore";
 import { prepareSymbolCount, SymbolCountBar } from "../features/symbolCount/symbolCountLazy";
 import { startSymbolCount, useSymbolCount } from "../features/symbolCount/symbolCountStore";
 import { PlanCompareBar } from "../features/planCompare/planCompareLazy";
@@ -392,6 +394,7 @@ export function ContextToolbar({
   const customSubtractShortcut = useShortcutLabel("area.subtract");
   const symbolCountActive = useSymbolCount().active;
   const planCompareActive = usePlanCompare().active;
+  const markupSelected = useMarkupState((state) => state.selectedId !== null);
 
   if (planCompareActive) {
     return (
@@ -656,6 +659,14 @@ export function ContextToolbar({
           }}
         />
       </ToolbarComposite>
+    );
+  }
+
+  if (activeTool === "markup" || (activeTool === "select" && markupSelected)) {
+    return (
+      <Suspense>
+        <MarkupBar />
+      </Suspense>
     );
   }
 

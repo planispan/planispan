@@ -17,6 +17,7 @@ import type {
   CalibrationReferenceKey,
   ClassificationValueDerivation,
   ClassificationValuePrice,
+  Markup,
   CountMeasurement,
   CurrentSession,
   Measurement,
@@ -55,6 +56,7 @@ import {
   type ClassificationTemplate,
   type TemplateConflictPolicy,
 } from "../features/classification/classificationTemplates";
+import { isValidMarkup } from "../utils/markups";
 import { classificationNameKey } from "../utils/classificationNames";
 import {
   canonicalRates,
@@ -159,6 +161,11 @@ export interface ReplaceAreaCommand {
   newIds: readonly string[];
 }
 
+export interface MarkupCommand {
+  pageNumber: number;
+  markup: Markup;
+}
+
 export interface MoveCountItemCommand {
   pageNumber: number;
   sourceId: string;
@@ -225,6 +232,8 @@ export type SessionAction =
   | ({ type: "UPDATE_MEASUREMENT" } & UpdateMeasurementCommand)
   | ({ type: "SET_POLYGON_CUTOUTS" } & SetPolygonCutoutsCommand)
   | ({ type: "REPLACE_AREA" } & ReplaceAreaCommand)
+  | ({ type: "SET_MARKUP" } & MarkupCommand)
+  | { type: "REMOVE_MARKUP"; pageNumber: number; id: string }
   | { type: "RENAME_MEASUREMENT"; pageNumber: number; id: string; name: string }
   | { type: "SET_MEASUREMENT_NOTE"; pageNumber: number; id: string; note: string }
   | { type: "SET_MEASUREMENT_COLOR"; pageNumber: number; id: string; color: string | null }
@@ -337,7 +346,7 @@ export function createEmptySession(
     pages[pageNumber] = createPageState(pageNumber);
   }
   return {
-    schemaVersion: 21,
+    schemaVersion: 22,
     pdf,
     pageCount,
     currentPage: 1,
@@ -1017,6 +1026,38 @@ export function sessionReducer(
         ...page,
         measurements: page.measurements.flatMap((item) => (item.id === id ? areas : [item])),
       }));
+      return { ...state, session, error: null };
+    }
+    case "SET_MARKUP": {
+      if (!state.session) return state;
+      const { pageNumber, markup } = action;
+      const page = state.session.pages[pageNumber];
+      if (!page || !isValidMarkup(markup)) {
+        return { ...state, error: "This markup cannot be drawn." };
+      }
+      const markups = page.markups ?? [];
+      const current = markups.find((item) => item.id === markup.id);
+      if (current && JSON.stringify(current) === JSON.stringify(markup)) return withoutError(state);
+      const stored = { ...markup, points: clonePoints(markup.points) };
+      const session = updatePageState(state.session, pageNumber, (currentPage) => ({
+        ...currentPage,
+        markups: current
+          ? markups.map((item) => (item.id === markup.id ? stored : item))
+          : [...markups, stored],
+      }));
+      return { ...state, session, error: null };
+    }
+    case "REMOVE_MARKUP": {
+      if (!state.session) return state;
+      const markups = state.session.pages[action.pageNumber]?.markups;
+      if (!markups?.some((item) => item.id === action.id)) return withoutError(state);
+      const rest = markups.filter((item) => item.id !== action.id);
+      const session = updatePageState(state.session, action.pageNumber, (currentPage) => {
+        const page = { ...currentPage, markups: rest };
+        // A page without markups has no list, as before it had any.
+        if (rest.length === 0) delete (page as PageState).markups;
+        return page;
+      });
       return { ...state, session, error: null };
     }
     case "RENAME_MEASUREMENT": {
@@ -1911,6 +1952,9 @@ interface SessionContextValue extends SessionState {
   updateMeasurement: (command: UpdateMeasurementCommand) => boolean;
   setPolygonCutouts: (command: SetPolygonCutoutsCommand) => boolean;
   replaceArea: (command: ReplaceAreaCommand) => boolean;
+  /** Adds the markup, or replaces the one with its id. */
+  setMarkup: (command: MarkupCommand) => boolean;
+  removeMarkup: (pageNumber: number, id: string) => void;
   moveCountItem: (command: MoveCountItemCommand) => boolean;
   removeCountItem: (command: CountItemCommand) => boolean;
   renameCountItem: (command: CountItemCommand & { name: string }) => boolean;
@@ -2195,6 +2239,13 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       replaceArea: (command) => {
         const result = applyAction({ type: "REPLACE_AREA", ...command });
         return result.error === null && Boolean(result.session);
+      },
+      setMarkup: (command) => {
+        const result = applyAction({ type: "SET_MARKUP", ...command });
+        return result.error === null && Boolean(result.session);
+      },
+      removeMarkup: (pageNumber, id) => {
+        applyAction({ type: "REMOVE_MARKUP", pageNumber, id });
       },
       moveCountItem: (command) => {
         const result = applyAction({ type: "MOVE_COUNT_ITEM", ...command });

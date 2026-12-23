@@ -2,6 +2,7 @@ import type {
   AreaCutout,
   Calibration,
   LegacyMeasurement,
+  Markup,
   Measurement,
   MeasurementV4,
   MeasurementV3,
@@ -25,6 +26,7 @@ import {
   isMeasurementStrokeStyle,
   isValidFillOpacity,
 } from "../utils/measurementStyle";
+import { isValidMarkup } from "../utils/markups";
 import { classificationNameKey } from "../utils/classificationNames";
 import { hasValidRates, isCurrencyCode } from "../utils/classificationRates";
 import { isValidCustomPageLabel } from "../utils/pageLabels";
@@ -259,6 +261,7 @@ export function assertValidLegacySession(value: Record<string, unknown>): void {
       !Array.isArray(page.measurements) ||
       !page.measurements.every(isLegacyMeasurement) ||
       !hasNoCutouts(page.measurements) ||
+      page.markups !== undefined ||
       !Number.isInteger(page.nextLineNumber) ||
       (page.nextLineNumber as number) < 1 ||
       !Number.isInteger(page.nextPolygonNumber) ||
@@ -294,6 +297,7 @@ export function assertValidSessionV3(
       !Array.isArray(page.measurements) ||
       !page.measurements.every(isMeasurementV3) ||
       !hasNoCutouts(page.measurements) ||
+      page.markups !== undefined ||
       !Number.isInteger(page.nextCalibrationNumber) ||
       (page.nextCalibrationNumber as number) < 1 ||
       !Number.isInteger(page.nextLineNumber) ||
@@ -346,12 +350,35 @@ interface PageValidationOptions {
   v13?: boolean;
   /** V21 universal color, fillOpacity, and strokeStyle on any measurement type. */
   v21?: boolean;
+  /** V22 page markups. */
+  v22?: boolean;
   /** Cutouts are validated separately by the versions that support them. */
   allowCutouts?: boolean;
   /** Catalog values mapped to dimensions; enables the classification checks of V5 onwards. */
   values?: Map<string, string>;
   /** Also require the visibility, note and label offset of V6 onwards. */
   visibility?: boolean;
+}
+
+/** The shape `isValidMarkup` relies on, then its rules. */
+function isMarkup(value: unknown): value is Markup {
+  return (
+    isRecord(value) &&
+    typeof value.id === "string" &&
+    Array.isArray(value.points) &&
+    value.points.every(isPoint) &&
+    (value.text === undefined || typeof value.text === "string") &&
+    (value.stamp === undefined || typeof value.stamp === "string") &&
+    isValidMarkup(value as unknown as Markup)
+  );
+}
+
+function hasValidMarkups(value: unknown): boolean {
+  return (
+    Array.isArray(value) &&
+    value.every(isMarkup) &&
+    new Set(value.map((markup: Markup) => markup.id)).size === value.length
+  );
 }
 
 function assertValidSessionPages(
@@ -361,6 +388,7 @@ function assertValidSessionPages(
     allowUncalibratedClouds = false,
     v13 = false,
     v21 = false,
+    v22 = false,
     allowCutouts = false,
     values,
     visibility = false,
@@ -395,6 +423,8 @@ function assertValidSessionPages(
         (!Number.isInteger(page.nextMeasurementNumber.count) ||
           (page.nextMeasurementNumber.count as number) < 1))
     )
+      throw new Error(`The saved state for page ${pageNumber} is invalid.`);
+    if (page.markups !== undefined && !(v22 && hasValidMarkups(page.markups)))
       throw new Error(`The saved state for page ${pageNumber} is invalid.`);
     const counters = page.nextMeasurementNumber as Record<string, unknown>;
     if (
@@ -1006,12 +1036,12 @@ export function assertValidSessionV20(
   assertValidRatesAndCurrency(value, (valueId) => valueDimensions.has(valueId as string), true);
 }
 
-/** V21 = the current schema: universal color, fillOpacity, strokeStyle, classification value colors, and auto-color dimension. */
-export function assertValidSessionV21(
+function assertValidStyledSession(
   value: Record<string, unknown>,
-  allowClassificationNameConflicts = false,
+  expectedVersion: 21 | 22,
+  allowClassificationNameConflicts: boolean,
 ): void {
-  if (value.schemaVersion !== 21 || !isObject(value.settings)) {
+  if (value.schemaVersion !== expectedVersion || !isObject(value.settings)) {
     throw new Error("The saved session is invalid.");
   }
   const settings = value.settings;
@@ -1030,12 +1060,29 @@ export function assertValidSessionV21(
     allowUncalibratedClouds: true,
     v13: true,
     v21: true,
+    v22: expectedVersion === 22,
     allowCutouts: true,
     values: valueDimensions,
     visibility: true,
   });
   assertValidPageLabelOverrides(value);
   assertValidRatesAndCurrency(value, (valueId) => valueDimensions.has(valueId as string), true);
+}
+
+/** V21 = universal color, fillOpacity, strokeStyle, classification value colors, and auto-color dimension. */
+export function assertValidSessionV21(
+  value: Record<string, unknown>,
+  allowClassificationNameConflicts = false,
+): void {
+  assertValidStyledSession(value, 21, allowClassificationNameConflicts);
+}
+
+/** V22 = the current schema: V21 + optional markups on each page. */
+export function assertValidSessionV22(
+  value: Record<string, unknown>,
+  allowClassificationNameConflicts = false,
+): void {
+  assertValidStyledSession(value, 22, allowClassificationNameConflicts);
 }
 
 /** Rectangle, ellipse and cloud measurements (and cloud colors) only exist from schema V13 onwards. */

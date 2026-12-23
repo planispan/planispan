@@ -11,6 +11,7 @@ export type ToolIconName =
   | "ellipse"
   | "cloud"
   | "count"
+  | "markup"
   | "calibrate"
   | "orthogonal"
   | "snap";
@@ -107,6 +108,14 @@ export const toolRegistry: readonly ToolDefinition[] = [
     description: "Mark multiple items in a count without a scale",
     actionId: "tool.count",
     icon: "count",
+    inRail: true,
+  },
+  {
+    id: "markup",
+    label: "Markup",
+    description: "Add text, callouts, arrows, highlights and stamps",
+    actionId: "tool.markup",
+    icon: "markup",
     inRail: true,
   },
   {

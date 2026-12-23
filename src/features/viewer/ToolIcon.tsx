@@ -24,7 +24,7 @@ const strokeSvgProps = {
  * currentColor keeps the artwork compatible with every existing UI state.
  */
 const tracedIconPaths: Record<
-  Exclude<ToolIconName, "calibrate" | "count" | "rectangle" | "ellipse" | "cloud">,
+  Exclude<ToolIconName, "calibrate" | "count" | "markup" | "rectangle" | "ellipse" | "cloud">,
   string
 > = {
   select:
@@ -46,6 +46,14 @@ export function ToolIcon({ name }: ToolIconProps) {
       <svg {...strokeSvgProps} aria-hidden="true">
         <circle cx="10" cy="10" r="6.75" />
         <path d="M10 6.75v6.5M6.75 10h6.5" />
+      </svg>
+    );
+  }
+  if (name === "markup") {
+    return (
+      <svg {...strokeSvgProps} aria-hidden="true">
+        <path d="M4.17 3.75h11.66c.46 0 .84.37.84.83v7.5c0 .46-.38.84-.84.84H9.6l-3.77 3.33v-3.33H4.17a.83.83 0 0 1-.84-.84v-7.5c0-.46.38-.83.84-.83Z" />
+        <path d="M6.67 7.08h6.66M6.67 9.58h4.16" />
       </svg>
     );
   }

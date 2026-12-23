@@ -365,7 +365,7 @@ describe("the oldest saved schemas", () => {
     const session = deserializeSession(JSON.stringify(raw()));
     const page = session.pages[1]!;
 
-    expect(session).toMatchObject({ schemaVersion: 21, pdf: header.pdf, pageCount: 1 });
+    expect(session).toMatchObject({ schemaVersion: 22, pdf: header.pdf, pageCount: 1 });
     expect(page.calibrations).toStrictEqual([
       {
         id: calibrationId,
@@ -735,14 +735,14 @@ describe("the saved currency and classification rates", () => {
     raw.settings.currency = "X";
     raw.classificationRates = [1, "junk"];
     const migrated = deserializeSession(JSON.stringify(raw));
-    expect(migrated.schemaVersion).toBe(21);
+    expect(migrated.schemaVersion).toBe(22);
     expect(migrated.settings.currency).toBeNull();
     expect(migrated.classificationRates).toStrictEqual([]);
   });
 
   it("does not open a newer schema", () => {
     const raw = JSON.parse(serializeSession(ratesSession())) as Json;
-    raw.schemaVersion = 22;
+    raw.schemaVersion = 23;
     expect(() => deserializeSession(JSON.stringify(raw))).toThrow(
       "The saved session uses an unsupported schema.",
     );
@@ -753,7 +753,7 @@ describe("the saved currency and classification rates", () => {
     v20.schemaVersion = 20;
     delete v20.settings.colorClassificationDimensionId;
     const migrated = deserializeSession(JSON.stringify(v20));
-    expect(migrated.schemaVersion).toBe(21);
+    expect(migrated.schemaVersion).toBe(22);
     expect(migrated.settings.colorClassificationDimensionId).toBeNull();
 
     const styled = ratesSession();
@@ -765,7 +765,7 @@ describe("the saved currency and classification rates", () => {
       strokeStyle: "dotted",
     };
     const decoded = deserializeSession(serializeSession(styled));
-    expect(decoded.schemaVersion).toBe(21);
+    expect(decoded.schemaVersion).toBe(22);
     expect(decoded.settings.colorClassificationDimensionId).toBe("trade");
     expect(decoded.classificationCatalog.dimensions[0]!.values[0]!.color).toBe("#ff5500");
     expect(decoded.pages[1]!.measurements[0]).toMatchObject({
@@ -887,7 +887,7 @@ describe("the saved currency and classification rates", () => {
     };
     session.pages[1]!.measurements.push(polygon, ellipse);
     const decoded = deserializeSession(serializeSession(session));
-    expect(decoded.schemaVersion).toBe(21);
+    expect(decoded.schemaVersion).toBe(22);
     const decodedPoly = decoded.pages[1]!.measurements.find((m) => m.id === "poly-cutout");
     expect(
       decodedPoly && decodedPoly.type === "polygon" ? decodedPoly.cutouts : null,
@@ -906,7 +906,7 @@ describe("the saved currency and classification rates", () => {
     const v19Poly = v19.pages["1"].measurements.find((m: { id: string }) => m.id === "poly-cutout");
     v19Poly.cutouts = [polygonCutout.points];
     const migratedV19 = deserializeSession(JSON.stringify(v19));
-    expect(migratedV19.schemaVersion).toBe(21);
+    expect(migratedV19.schemaVersion).toBe(22);
     const migratedPoly = migratedV19.pages[1]!.measurements.find((m) => m.id === "poly-cutout");
     expect(
       migratedPoly && migratedPoly.type === "polygon" ? migratedPoly.cutouts : null,
@@ -999,7 +999,7 @@ describe("the V5 to V10 validation branches", () => {
         raw.schemaVersion = 8;
       }),
     );
-    expect(decoded.schemaVersion).toBe(21);
+    expect(decoded.schemaVersion).toBe(22);
     expect(decoded.settings.measurementDecimalPlaces).toBe(2);
   });
 

@@ -47,6 +47,11 @@ const DEFINITIONS: Readonly<Record<ActionId, Omit<ActionCatalogEntry, "id">>> = 
   },
   "tool.cloud": { label: "Cloud", group: "Tools", description: "Draw a closed revision cloud" },
   "tool.count": { label: "Count", group: "Tools", description: "Mark multiple items in a count" },
+  "tool.markup": {
+    label: "Markup",
+    group: "Tools",
+    description: "Add text, callouts, arrows, highlights and stamps",
+  },
   "tool.calibrate": {
     label: "Calibrate",
     group: "Tools",

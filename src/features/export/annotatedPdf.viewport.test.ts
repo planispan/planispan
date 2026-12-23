@@ -11,7 +11,7 @@ const CROP = { x: 50, y: 40, width: 200, height: 120 };
 
 function sessionWith(measurements: Measurement[], showLabels = true): CurrentSession {
   return {
-    schemaVersion: 21,
+    schemaVersion: 22,
     pdf: { name: "plan.pdf", size: 10, lastModified: 1 },
     pageCount: 1,
     currentPage: 1,

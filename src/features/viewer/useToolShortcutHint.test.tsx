@@ -60,7 +60,7 @@ afterEach(() => {
 
 describe("useToolShortcutHint", () => {
   it("lists the tool keys in rail order", () => {
-    expect(hint()).toBe("Use V, H, L, M, P, R, I, K, or C to select a tool.");
+    expect(hint()).toBe("Use V, H, L, M, P, R, I, K, C, or U to select a tool.");
   });
 
   it("reads naturally with two keys, one key and none", () => {

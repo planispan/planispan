@@ -149,6 +149,11 @@
   pointer-events: none;
 }
 
+/* Over the inline cursor of the active tool while a press would take a markup. */
+.viewport[data-markup-hover] {
+  cursor: move !important;
+}
+
 .stage {
   position: absolute;
   inset: 0;

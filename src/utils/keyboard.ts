@@ -81,7 +81,7 @@ export function getDrawingKeyboardAction(
     if (isMeasurementType(tool)) {
       return draft ? "cancel-draft" : "exit-tool";
     }
-    if (tool === "hand") return "exit-tool";
+    if (tool === "hand" || tool === "markup") return "exit-tool";
     if (escape?.detailsOpen) return "close-details";
     if (escape?.hasSelection) return "clear-selection";
     return null;

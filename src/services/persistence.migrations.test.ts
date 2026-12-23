@@ -31,7 +31,9 @@ async function savedText(name: string): Promise<string> {
 }
 
 async function expectedSession(name: string): Promise<CurrentSession> {
-  return JSON.parse(await readFile(fixtureUrl(`${name}.expected.json`), "utf8")) as CurrentSession;
+  const expected = JSON.parse(await readFile(fixtureUrl(`${name}.expected.json`), "utf8"));
+  // The fixtures are frozen; V22 only changes the version of what they migrate to.
+  return { ...expected, schemaVersion: 22 } as CurrentSession;
 }
 
 async function pdfBytes(): Promise<Uint8Array> {

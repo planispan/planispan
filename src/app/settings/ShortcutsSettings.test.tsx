@@ -371,9 +371,9 @@ describe("ShortcutsSettings capture", () => {
     expect(hasSlot("Add shortcut for Calibrate")).toBe(false);
 
     openCapture("Add second shortcut for Calibrate");
-    press("U");
-    expect(getAppPreferences().shortcutBindings).toEqual({ "tool.calibrate": ["B", "U"] });
-    expect(slot("Calibrate shortcut 2: U")).toBeTruthy();
+    press("J");
+    expect(getAppPreferences().shortcutBindings).toEqual({ "tool.calibrate": ["B", "J"] });
+    expect(slot("Calibrate shortcut 2: J")).toBeTruthy();
     expect(hasSlot("Add second shortcut for Calibrate")).toBe(false);
   });
 

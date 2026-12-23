@@ -24,6 +24,7 @@ import type {
   SessionV19,
   SessionV20,
   SessionV21,
+  SessionV22,
 } from "../types/domain";
 import { canonicalRates } from "../utils/classificationRates";
 import { isAreaMeasurement } from "../utils/geometry";
@@ -620,6 +621,28 @@ export function canonicalizeSessionV21(session: SessionV21): SessionV21 {
       }),
     ),
   };
+}
+
+export function migrateSessionV21(session: SessionV21): SessionV22 {
+  return { ...session, schemaVersion: 22 };
+}
+
+export function canonicalizeSessionV22(session: SessionV22): SessionV22 {
+  const canonical = canonicalizeSessionV21({ ...session, schemaVersion: 21 });
+  for (const page of Object.values(canonical.pages)) {
+    const markups = session.pages[page.pageNumber]!.markups;
+    if (!markups?.length) continue;
+    page.markups = markups.map((markup) => ({
+      id: markup.id,
+      type: markup.type,
+      points: markup.points.map((point) => ({ x: point.x, y: point.y })),
+      color: markup.color,
+      size: markup.size,
+      ...(markup.text === undefined ? {} : { text: markup.text }),
+      ...(markup.stamp === undefined ? {} : { stamp: markup.stamp }),
+    }));
+  }
+  return { ...canonical, schemaVersion: 22 };
 }
 
 export function migrateAndCanonicalizeSessionV9(session: SessionV9): SessionV11 {

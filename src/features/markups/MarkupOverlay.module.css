@@ -1,0 +1,46 @@
+/* Over the canvas but never under the pointer: the overlay decides on the viewer element itself
+   whether a press is for a markup, so panning, zooming and measuring reach the canvas as always. */
+.overlay {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.highlight {
+  mix-blend-mode: multiply;
+}
+
+.selection {
+  fill: none;
+  stroke-dasharray: 4 3;
+  vector-effect: non-scaling-stroke;
+}
+
+.handle {
+  vector-effect: non-scaling-stroke;
+}
+
+.editor {
+  position: absolute;
+  z-index: var(--z-controls);
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  outline: none;
+  box-shadow: 0 0 0 var(--border-width) var(--color-accent);
+  background: transparent;
+  resize: none;
+  white-space: pre;
+}
+
+.live {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}

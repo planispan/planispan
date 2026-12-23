@@ -149,6 +149,8 @@ import { getActiveCalibration } from "../../utils/calibration";
 import { revealElements } from "../../utils/reveal";
 import { DraftPointMarkers } from "./DraftPointMarkers";
 import { useSymbolCount } from "../symbolCount/symbolCountStore";
+import { prepareMarkups } from "../markups/markupLazy";
+import { useMarkupState } from "../markups/markupStore";
 import { usePlanCompare } from "../planCompare/planCompareStore";
 import type { DetailRaster } from "./pdfDetailRaster";
 import {
@@ -336,6 +338,7 @@ export function PdfViewer({
   } = useSessionState();
   const symbolCount = useSymbolCount();
   const planCompare = usePlanCompare();
+  const markupLayer = useMarkupState((state) => state.layer);
   const keyboardHelpId = useId();
   const keyboardHelpRef = useRef<HTMLDivElement | null>(null);
   const {
@@ -721,7 +724,8 @@ export function PdfViewer({
     snap &&
     (keyboardAuthoringEnabled ||
       Boolean(calibrationReferenceEdit) ||
-      (activeTool !== "select" && activeTool !== "hand"));
+      activeTool === "calibrate" ||
+      isMeasurementType(activeTool));
   const snapTargets = useMemo(
     () =>
       needsEagerSnapTargets
@@ -1075,6 +1079,11 @@ export function PdfViewer({
     failedPageRequest?.document === document && failedPageRequest.pageNumber === page.pageNumber;
   const canvasPageData =
     !pageLoadFailed && displayedRaster?.page.document === document ? displayedRaster.page : null;
+  // The layer loads with the first markup the user sees or is about to draw.
+  const markupsShown = activeTool === "markup" || (showMeasurements && Boolean(page.markups));
+  useEffect(() => {
+    if (markupsShown) void prepareMarkups();
+  }, [markupsShown]);
   const isPresentedTarget = showPage && canvasPageData === pageRenderData;
 
   const keyboardActionsRef = useRef<KeyboardAuthoringActions>({
@@ -1514,7 +1523,11 @@ export function PdfViewer({
   );
 
   const handleViewerWheel = useCallback(
-    (event: ReactWheelEvent<HTMLDivElement>) => focusViewerSurface(event.target),
+    (event: ReactWheelEvent<HTMLDivElement>) => {
+      // Moving the view must not end a text the user is still writing on it.
+      if (!window.document.activeElement?.closest("[data-markup-editor]"))
+        focusViewerSurface(event.target);
+    },
     [focusViewerSurface],
   );
 
@@ -3194,6 +3207,27 @@ export function PdfViewer({
           <div className={styles.loading} role={pageLoadFailed ? "alert" : "status"}>
             {pageLoadFailed ? "Could not load this page." : "Rendering page…"}
           </div>
+        )}
+        {markupLayer && markupsShown && canvasPageData && (
+          <markupLayer.Overlay
+            pageNumber={canvasPageData.pageNumber}
+            page={page}
+            bounds={canvasPageData.bounds}
+            transform={activeWheelGesture?.transform ?? viewTransform}
+            viewport={viewerSize}
+            interactive={
+              !isPanning &&
+              !spacePan &&
+              !calibrationReferenceEdit &&
+              !measurementEditingBlocked &&
+              !symbolCount.active &&
+              !planCompare.overlay
+            }
+            measurementAt={(point) => {
+              const shape = annotationLayerRef.current?.getIntersection(point);
+              return !!shape && shape.name() !== "page-background";
+            }}
+          />
         )}
         {symbolCount.active && symbolCount.overlay && canvasPageData && (
           <symbolCount.overlay
