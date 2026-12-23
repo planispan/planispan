@@ -576,10 +576,8 @@ export default function HelpGuideDialog({ onClose }: { onClose: () => void }) {
             }}
             onClick={() => setIndex(i)}
           >
-            <span className={styles.tabContent}>
-              <span aria-hidden="true">{icon}</span>
-              {label}
-            </span>
+            <span aria-hidden="true">{icon}</span>
+            {label}
           </button>
         ))}
       </div>

@@ -2,14 +2,14 @@
   width: min(var(--dialog-width-guide), calc(100vw - var(--space-32)));
 }
 .body.body {
-  padding: 0 var(--space-16) var(--space-16);
+  padding: var(--space-8) var(--space-16) var(--space-16);
   font-size: var(--font-size-base);
   line-height: var(--line-height-base);
 }
 .tabs {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
-  border-bottom: var(--border-width) solid var(--color-divider);
+  gap: var(--space-4);
   margin-bottom: var(--space-16);
 }
 .mobile.mobile {
@@ -27,21 +27,14 @@
 }
 .tabs button {
   display: flex;
-  padding: var(--space-4);
-  font-weight: var(--font-weight-medium);
-  min-height: max(var(--target-current), var(--space-48));
-  border-block: var(--geometry-selection-indicator-width) solid transparent;
-}
-.tabContent {
-  display: flex;
   align-items: center;
   justify-content: center;
   gap: var(--space-8);
-  width: 100%;
+  min-height: max(var(--target-current), var(--space-40));
+  padding: 0 var(--space-8);
   border-radius: var(--radius-control);
-  transition: var(--transition-interactive);
 }
-.tabContent > span {
+.tabs button > span {
   display: flex;
 }
 .tabs svg {
@@ -53,17 +46,18 @@
   stroke-linecap: round;
   stroke-linejoin: round;
 }
-.tabs button[aria-selected="true"] {
-  border-bottom-color: var(--color-accent);
-  color: var(--color-accent);
-}
-.tabs button:hover .tabContent,
+.tabs button:hover,
 .instructions button:hover {
   background-color: var(--color-control-hover-surface);
 }
-.tabs button:active .tabContent,
+.tabs button:active,
 .instructions button:active {
   background-color: var(--color-control-active-surface);
+}
+.tabs button[aria-selected="true"] {
+  background-color: var(--color-selection-surface);
+  color: var(--color-text-primary);
+  font-weight: var(--font-weight-medium);
 }
 .panel {
   composes: overlayEnter from global;
