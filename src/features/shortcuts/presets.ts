@@ -69,6 +69,13 @@ const DUPLICATE_RENAME_AND_APP: PartialBindings = {
   "app.settings": DEFAULT_BINDINGS["app.settings"],
 };
 
+/** The markup and help keys that no hand preset needs for something else. */
+const MARKUPS_AND_HELP: PartialBindings = {
+  "markup.larger": DEFAULT_BINDINGS["markup.larger"],
+  "markup.smaller": DEFAULT_BINDINGS["markup.smaller"],
+  "app.help": DEFAULT_BINDINGS["app.help"],
+};
+
 const KEYBOARD_FIRST = preset({
   ...DEFAULT_BINDINGS,
   "tool.calibrate": ["B"],
@@ -86,6 +93,17 @@ const KEYBOARD_FIRST = preset({
 const LEFT_HAND = preset({
   ...EDIT_AND_ZOOM,
   ...DUPLICATE_RENAME_AND_APP,
+  ...MARKUPS_AND_HELP,
+  "markup.text": ["6"],
+  "markup.callout": ["7"],
+  "markup.arrow": ["8"],
+  "markup.highlight": ["9"],
+  "markup.stamp": ["0"],
+  "markup.keepAdding": ["Y"],
+  "markup.bringToFront": ["."],
+  "markup.sendToBack": [","],
+  "scale.check": ["H"],
+  "view.compare": ["J"],
   "tool.select": ["A"],
   "tool.line": ["S"],
   "tool.polyline": ["D"],
@@ -111,6 +129,17 @@ const LEFT_HAND = preset({
 const RIGHT_HAND = preset({
   ...EDIT_AND_ZOOM,
   ...DUPLICATE_RENAME_AND_APP,
+  ...MARKUPS_AND_HELP,
+  "markup.text": ["1"],
+  "markup.callout": ["2"],
+  "markup.arrow": ["3"],
+  "markup.highlight": ["4"],
+  "markup.stamp": ["5"],
+  "markup.keepAdding": ["Q"],
+  "markup.bringToFront": ["F"],
+  "markup.sendToBack": ["B"],
+  "scale.check": ["G"],
+  "view.compare": ["V"],
   "tool.hand": ["H"],
   "tool.select": ["J"],
   "tool.line": ["K"],

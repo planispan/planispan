@@ -16,6 +16,7 @@ import { useWorkspaceState } from "../../app/workspaceState";
 import type { LogicalPageBounds, Measurement } from "../../types/domain";
 import { setSelectedCountItem } from "../measurements/countItemFocus";
 import { isAreaMeasurementType } from "../../utils/geometry";
+import { getShortcutLabel } from "../../utils/shortcuts/store";
 import {
   closeViewerContextMenu,
   getViewerContextMenu,
@@ -26,6 +27,8 @@ import styles from "./ViewerContextMenu.module.css";
 export interface ViewerContextMenuItem {
   id: string;
   label: string;
+  /** The keys that do the same, shown at the end of the row. */
+  shortcut?: string;
   tone?: "default" | "danger";
   disabled?: boolean;
   dividerBefore?: boolean;
@@ -44,6 +47,13 @@ export type ViewerContextMenuRequest =
       onFinish: () => void;
       onUndoPoint: () => void;
       onCancel: () => void;
+    }
+  | {
+      /** The owner of what was pressed brings its own actions. */
+      kind: "items";
+      clientX: number;
+      clientY: number;
+      items: readonly ViewerContextMenuItem[];
     }
   | {
       kind: "measurement";
@@ -193,6 +203,11 @@ export function ViewerContextMenu({ x, y, items, onClose }: ViewerContextMenuPro
               }}
             >
               <span className={styles.label}>{item.label}</span>
+              {item.shortcut && (
+                <span className={styles.shortcut} aria-hidden="true">
+                  {item.shortcut}
+                </span>
+              )}
             </button>
           </div>
         ))}
@@ -240,7 +255,8 @@ export function buildViewerContextMenuItems({
   onDelete,
   onToggleLabels,
   onSelectAll,
-}: ViewerContextMenuModel): ViewerContextMenuItem[] {
+}: ViewerContextMenuModel): readonly ViewerContextMenuItem[] {
+  if (request.kind === "items") return request.items;
   if (request.kind === "draft") {
     return [
       ...(request.showFinish
@@ -248,6 +264,7 @@ export function buildViewerContextMenuItems({
             {
               id: "finish",
               label: "Finish",
+              shortcut: "Enter",
               disabled: !request.canFinish,
               onSelect: request.onFinish,
             },
@@ -262,6 +279,7 @@ export function buildViewerContextMenuItems({
       {
         id: "cancel",
         label: "Cancel",
+        shortcut: "Esc",
         dividerBefore: true,
         onSelect: request.onCancel,
       },
@@ -288,6 +306,7 @@ export function buildViewerContextMenuItems({
             {
               id: "details",
               label: count ? "Count details" : "Details",
+              shortcut: getShortcutLabel("measurement.toggleDetails"),
               dividerBefore: count,
               onSelect: onOpenDetails,
             },
@@ -296,18 +315,21 @@ export function buildViewerContextMenuItems({
       {
         id: "duplicate",
         label: count ? "Duplicate count" : "Duplicate",
+        shortcut: getShortcutLabel("edit.duplicate"),
         disabled: duplicateDisabled,
         onSelect: onDuplicate,
       },
       {
         id: "copy",
         label: count ? "Copy count" : "Copy",
+        shortcut: getShortcutLabel("edit.copy"),
         disabled: copyDisabled,
         onSelect: onCopy,
       },
       {
         id: "visibility",
         label: `${allVisible ? "Hide" : "Show"}${count ? " count" : ""}`,
+        shortcut: getShortcutLabel("measurement.toggleVisibility"),
         onSelect: () => onToggleVisibility(!allVisible),
       },
       ...(single && isAreaMeasurementType(single.type)
@@ -315,6 +337,7 @@ export function buildViewerContextMenuItems({
             {
               id: "subtract-area",
               label: "Subtract area",
+              shortcut: getShortcutLabel("area.subtract") || getShortcutLabel("mode.snap"),
               disabled: !canSubtractArea,
               onSelect: onSubtractArea,
             },
@@ -323,6 +346,7 @@ export function buildViewerContextMenuItems({
       {
         id: "delete",
         label: count ? "Delete count" : "Delete",
+        shortcut: getShortcutLabel("edit.delete"),
         tone: "danger" as const,
         dividerBefore: true,
         onSelect: onDelete,
@@ -333,18 +357,21 @@ export function buildViewerContextMenuItems({
     {
       id: "paste",
       label: "Paste",
+      shortcut: getShortcutLabel("edit.paste"),
       disabled: !canPaste,
       onSelect: onPaste,
     },
     {
       id: "fit-page",
       label: "Fit page",
+      shortcut: getShortcutLabel("view.fitPage"),
       dividerBefore: true,
       onSelect: request.onFitPage,
     },
     {
       id: "actual-size",
       label: "Actual size",
+      shortcut: getShortcutLabel("view.actualSize"),
       onSelect: request.onActualSize,
     },
     {

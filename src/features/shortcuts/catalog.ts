@@ -3,6 +3,7 @@ import { ACTION_IDS, type ActionId } from "../../utils/shortcuts/bindings";
 /** Groups of the Shortcuts panel, in display order. */
 export const SHORTCUT_GROUPS = [
   "Tools",
+  "Markups",
   "Drawing aids",
   "Edit",
   "Measurement",
@@ -57,6 +58,44 @@ const DEFINITIONS: Readonly<Record<ActionId, Omit<ActionCatalogEntry, "id">>> = 
     group: "Tools",
     description: "Pick two points to set a scale reference",
   },
+  "markup.text": { label: "Text", group: "Markups", description: "Write a text on the plan" },
+  "markup.callout": {
+    label: "Callout",
+    group: "Markups",
+    description: "Write a note that points at something",
+  },
+  "markup.arrow": { label: "Arrow", group: "Markups", description: "Draw an arrow" },
+  "markup.highlight": {
+    label: "Highlight",
+    group: "Markups",
+    description: "Highlight a part of the plan",
+  },
+  "markup.stamp": { label: "Stamp", group: "Markups", description: "Place a review stamp" },
+  "markup.keepAdding": {
+    label: "Keep adding",
+    group: "Markups",
+    description: "Stay in the Markup tool after each markup, or go back to Select",
+  },
+  "markup.larger": {
+    label: "Larger markup",
+    group: "Markups",
+    description: "Make the text larger or the arrow thicker",
+  },
+  "markup.smaller": {
+    label: "Smaller markup",
+    group: "Markups",
+    description: "Make the text smaller or the arrow thinner",
+  },
+  "markup.bringToFront": {
+    label: "Bring to front",
+    group: "Markups",
+    description: "Draw the selected markups over the others",
+  },
+  "markup.sendToBack": {
+    label: "Send to back",
+    group: "Markups",
+    description: "Draw the selected markups under the others",
+  },
   "mode.orthogonal": {
     label: "Ortho",
     group: "Drawing aids",
@@ -69,22 +108,30 @@ const DEFINITIONS: Readonly<Record<ActionId, Omit<ActionCatalogEntry, "id">>> = 
   },
   "edit.undo": { label: "Undo", group: "Edit", description: "Undo the last change" },
   "edit.redo": { label: "Redo", group: "Edit", description: "Redo the last undone change" },
-  "edit.copy": { label: "Copy", group: "Edit", description: "Copy the selected measurements" },
-  "edit.paste": { label: "Paste", group: "Edit", description: "Paste the copied measurements" },
+  "edit.copy": {
+    label: "Copy",
+    group: "Edit",
+    description: "Copy the selected measurements or markups",
+  },
+  "edit.paste": {
+    label: "Paste",
+    group: "Edit",
+    description: "Paste the copied measurements or markups",
+  },
   "edit.delete": {
     label: "Delete",
     group: "Edit",
-    description: "Delete the selected measurements",
+    description: "Delete the selected measurements or markups",
   },
   "edit.duplicate": {
     label: "Duplicate",
     group: "Edit",
-    description: "Duplicate the selected measurements",
+    description: "Duplicate the selected measurements or markups",
   },
   "edit.rename": {
     label: "Rename",
     group: "Edit",
-    description: "Rename the selected measurement",
+    description: "Rename the selected measurement or edit the selected text",
   },
   "measurement.toggleDetails": {
     label: "Details",
@@ -111,6 +158,11 @@ const DEFINITIONS: Readonly<Record<ActionId, Omit<ActionCatalogEntry, "id">>> = 
     group: "Measurement",
     description: "Subtract a cutout from the selected area measurement",
   },
+  "scale.check": {
+    label: "Check scale",
+    group: "Measurement",
+    description: "Compare a known distance on the plan with the active scale",
+  },
   "view.zoomIn": { label: "Zoom in", group: "View", description: "Zoom in on the page" },
   "view.zoomOut": { label: "Zoom out", group: "View", description: "Zoom out of the page" },
   "view.fitPage": {
@@ -127,6 +179,11 @@ const DEFINITIONS: Readonly<Record<ActionId, Omit<ActionCatalogEntry, "id">>> = 
     label: "Actual size",
     group: "View",
     description: "Show the page at its actual size",
+  },
+  "view.compare": {
+    label: "Compare",
+    group: "View",
+    description: "Compare the plan with another PDF",
   },
   "page.previous": {
     label: "Previous page",
@@ -170,6 +227,7 @@ const DEFINITIONS: Readonly<Record<ActionId, Omit<ActionCatalogEntry, "id">>> = 
   "app.projects": { label: "Projects", group: "App", description: "Open the saved projects" },
   "app.export": { label: "Export", group: "App", description: "Open the export options" },
   "app.settings": { label: "Settings", group: "App", description: "Open the settings" },
+  "app.help": { label: "Help", group: "App", description: "Open the help guide" },
   "app.toggleTheme": {
     label: "Toggle theme",
     group: "App",

@@ -17,6 +17,16 @@ export const ACTION_IDS = [
   "tool.count",
   "tool.markup",
   "tool.calibrate",
+  "markup.text",
+  "markup.callout",
+  "markup.arrow",
+  "markup.highlight",
+  "markup.stamp",
+  "markup.keepAdding",
+  "markup.larger",
+  "markup.smaller",
+  "markup.bringToFront",
+  "markup.sendToBack",
   "mode.orthogonal",
   "mode.snap",
   "edit.undo",
@@ -31,11 +41,13 @@ export const ACTION_IDS = [
   "count.findSimilar",
   "count.addItems",
   "area.subtract",
+  "scale.check",
   "view.zoomIn",
   "view.zoomOut",
   "view.fitPage",
   "view.fitWidth",
   "view.actualSize",
+  "view.compare",
   "page.previous",
   "page.next",
   "page.first",
@@ -51,6 +63,7 @@ export const ACTION_IDS = [
   "app.export",
   "app.settings",
   "app.toggleTheme",
+  "app.help",
 ] as const;
 
 export type ActionId = (typeof ACTION_IDS)[number];
@@ -97,7 +110,7 @@ const NAMED_KEYS: ReadonlySet<string> = new Set([
   ...Array.from({ length: 12 }, (_, index) => `F${index + 1}`),
 ]);
 
-const SYMBOL_KEYS = "+-=,.";
+const SYMBOL_KEYS = "+-=,.<>?";
 
 /** Keys the fixed (non-customizable) handlers consume; events report them but they never bind. */
 const FIXED_KEYS: ReadonlySet<string> = new Set([
@@ -311,6 +324,17 @@ export const DEFAULT_BINDINGS: Readonly<Record<ActionId, readonly string[]>> = O
   "tool.count": keys("C"),
   "tool.markup": keys("U"),
   "tool.calibrate": keys(),
+  // In the order of the markup bar; their initials belong to the measuring tools.
+  "markup.text": keys("5"),
+  "markup.callout": keys("6"),
+  "markup.arrow": keys("7"),
+  "markup.highlight": keys("8"),
+  "markup.stamp": keys("9"),
+  "markup.keepAdding": keys("Q"),
+  "markup.larger": keys(">"),
+  "markup.smaller": keys("<"),
+  "markup.bringToFront": keys("Alt+Home"),
+  "markup.sendToBack": keys("Alt+End"),
   "mode.orthogonal": keys("O"),
   "mode.snap": keys("S"),
   "edit.undo": keys("Mod+Z"),
@@ -325,11 +349,13 @@ export const DEFAULT_BINDINGS: Readonly<Record<ActionId, readonly string[]>> = O
   "count.findSimilar": keys("Y"),
   "count.addItems": keys("A"),
   "area.subtract": keys(),
+  "scale.check": keys("G"),
   "view.zoomIn": keys("+", "="),
   "view.zoomOut": keys("-"),
   "view.fitPage": keys("F"),
   "view.fitWidth": keys("W"),
   "view.actualSize": keys("0"),
+  "view.compare": keys("J"),
   "page.previous": keys("PageUp"),
   "page.next": keys("PageDown"),
   "page.first": keys("Home"),
@@ -348,4 +374,5 @@ export const DEFAULT_BINDINGS: Readonly<Record<ActionId, readonly string[]>> = O
     typeof window !== "undefined" && "__TAURI_INTERNALS__" in window ? "Mod+," : "Mod+Shift+E",
   ),
   "app.toggleTheme": keys(),
+  "app.help": keys("?"),
 });

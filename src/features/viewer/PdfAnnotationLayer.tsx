@@ -40,6 +40,7 @@ import { pointsToFlat } from "./geometry";
 import { CalibrationReferenceGroup, type ReferenceMoveResolver } from "./CalibrationReferenceGroup";
 import { CalibrationReferenceMarkers } from "./CalibrationReferenceMarkers";
 import { MeasurementShape } from "./MeasurementShape";
+import { measurementStackingOrder } from "../../utils/measurementStacking";
 import {
   averagePoint,
   CALIBRATION_LABEL_FONT_SIZE_SCREEN_PX,
@@ -386,8 +387,12 @@ export const PdfAnnotationLayer = memo(function PdfAnnotationLayer({
     return rects;
   }, [labelData, page.measurements, plannedLabelLayout, showMeasurementLabels]);
 
+  const stackingOrder = useMemo(
+    () => measurementStackingOrder(page.measurements),
+    [page.measurements],
+  );
   const visibleMeasurements = useMemo(() => {
-    if (!viewport || isPanning) return page.measurements;
+    if (!viewport || isPanning) return stackingOrder.map((index) => page.measurements[index]!);
     const padding = Math.max(32, interactionTargetScreenPx) / cullTransform.zoom;
     const left = -cullTransform.panX / cullTransform.zoom - padding;
     const top = -cullTransform.panY / cullTransform.zoom - padding;
@@ -395,7 +400,7 @@ export const PdfAnnotationLayer = memo(function PdfAnnotationLayer({
     const bottom = (viewport.height - cullTransform.panY) / cullTransform.zoom + padding;
     const result: PageState["measurements"] = [];
     const measurements = page.measurements;
-    for (let index = 0; index < measurements.length; index += 1) {
+    for (const index of stackingOrder) {
       const measurement = measurements[index]!;
       const offset = index * 4;
       if (
@@ -414,6 +419,7 @@ export const PdfAnnotationLayer = memo(function PdfAnnotationLayer({
     viewport,
     isPanning,
     page.measurements,
+    stackingOrder,
     cullTransform,
     cullingBounds,
     interactionTargetScreenPx,

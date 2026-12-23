@@ -159,9 +159,9 @@ export interface ReplaceAreaCommand {
   newIds: readonly string[];
 }
 
-export interface MarkupCommand {
+export interface MarkupsCommand {
   pageNumber: number;
-  markup: Markup;
+  markups: readonly Markup[];
 }
 
 export interface MoveCountItemCommand {
@@ -230,8 +230,9 @@ export type SessionAction =
   | ({ type: "UPDATE_MEASUREMENT" } & UpdateMeasurementCommand)
   | ({ type: "SET_POLYGON_CUTOUTS" } & SetPolygonCutoutsCommand)
   | ({ type: "REPLACE_AREA" } & ReplaceAreaCommand)
-  | ({ type: "SET_MARKUP" } & MarkupCommand)
-  | { type: "REMOVE_MARKUP"; pageNumber: number; id: string }
+  | ({ type: "SET_MARKUPS" } & MarkupsCommand)
+  | { type: "REMOVE_MARKUPS"; pageNumber: number; ids: readonly string[] }
+  | { type: "ARRANGE_MARKUPS"; pageNumber: number; ids: readonly string[]; to: "front" | "back" }
   | { type: "RENAME_MEASUREMENT"; pageNumber: number; id: string; name: string }
   | { type: "SET_MEASUREMENT_NOTE"; pageNumber: number; id: string; note: string }
   | { type: "SET_MEASUREMENT_COLOR"; pageNumber: number; id: string; color: string | null }
@@ -1035,30 +1036,46 @@ export function sessionReducer(
       }));
       return { ...state, session, error: null };
     }
-    case "SET_MARKUP": {
+    case "SET_MARKUPS": {
       if (!state.session) return state;
-      const { pageNumber, markup } = action;
+      const { pageNumber } = action;
       const page = state.session.pages[pageNumber];
-      if (!page || !isValidMarkup(markup)) {
+      if (!page || !action.markups.every(isValidMarkup)) {
         return { ...state, error: "This markup cannot be drawn." };
       }
-      const markups = page.markups ?? [];
-      const current = markups.find((item) => item.id === markup.id);
-      if (current && JSON.stringify(current) === JSON.stringify(markup)) return withoutError(state);
-      const stored = { ...markup, points: clonePoints(markup.points) };
+      const markups = [...(page.markups ?? [])];
+      let changed = false;
+      for (const markup of action.markups) {
+        const at = markups.findIndex((item) => item.id === markup.id);
+        if (at >= 0 && JSON.stringify(markups[at]) === JSON.stringify(markup)) continue;
+        markups[at < 0 ? markups.length : at] = { ...markup, points: clonePoints(markup.points) };
+        changed = true;
+      }
+      if (!changed) return withoutError(state);
       const session = updatePageState(state.session, pageNumber, (currentPage) => ({
         ...currentPage,
-        markups: current
-          ? markups.map((item) => (item.id === markup.id ? stored : item))
-          : [...markups, stored],
+        markups,
       }));
       return { ...state, session, error: null };
     }
-    case "REMOVE_MARKUP": {
+    case "ARRANGE_MARKUPS": {
+      if (!state.session) return state;
+      const markups = state.session.pages[action.pageNumber]?.markups ?? [];
+      const chosen = markups.filter((item) => action.ids.includes(item.id));
+      const rest = markups.filter((item) => !action.ids.includes(item.id));
+      const arranged = action.to === "front" ? [...rest, ...chosen] : [...chosen, ...rest];
+      if (arranged.every((item, index) => item === markups[index])) return withoutError(state);
+      const session = updatePageState(state.session, action.pageNumber, (currentPage) => ({
+        ...currentPage,
+        markups: arranged,
+      }));
+      return { ...state, session, error: null };
+    }
+    case "REMOVE_MARKUPS": {
       if (!state.session) return state;
       const markups = state.session.pages[action.pageNumber]?.markups;
-      if (!markups?.some((item) => item.id === action.id)) return withoutError(state);
-      const rest = markups.filter((item) => item.id !== action.id);
+      if (!markups?.some((item) => action.ids.includes(item.id))) return withoutError(state);
+      const rest = markups.filter((item) => !action.ids.includes(item.id));
       const session = updatePageState(state.session, action.pageNumber, (currentPage) => {
         const page = { ...currentPage, markups: rest };
         // A page without markups has no list, as before it had any.
@@ -1957,9 +1974,11 @@ interface SessionContextValue extends SessionState {
   updateMeasurement: (command: UpdateMeasurementCommand) => boolean;
   setPolygonCutouts: (command: SetPolygonCutoutsCommand) => boolean;
   replaceArea: (command: ReplaceAreaCommand) => boolean;
-  /** Adds the markup, or replaces the one with its id. */
-  setMarkup: (command: MarkupCommand) => boolean;
-  removeMarkup: (pageNumber: number, id: string) => void;
+  /** Adds the markups, or replaces the ones with their ids, as one step to undo. */
+  setMarkups: (command: MarkupsCommand) => boolean;
+  removeMarkups: (pageNumber: number, ids: readonly string[]) => void;
+  /** Draws the markups over or under the others, in the order they had. */
+  arrangeMarkups: (pageNumber: number, ids: readonly string[], to: "front" | "back") => void;
   moveCountItem: (command: MoveCountItemCommand) => boolean;
   removeCountItem: (command: CountItemCommand) => boolean;
   renameCountItem: (command: CountItemCommand & { name: string }) => boolean;
@@ -2245,12 +2264,15 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         const result = applyAction({ type: "REPLACE_AREA", ...command });
         return result.error === null && Boolean(result.session);
       },
-      setMarkup: (command) => {
-        const result = applyAction({ type: "SET_MARKUP", ...command });
+      setMarkups: (command) => {
+        const result = applyAction({ type: "SET_MARKUPS", ...command });
         return result.error === null && Boolean(result.session);
       },
-      removeMarkup: (pageNumber, id) => {
-        applyAction({ type: "REMOVE_MARKUP", pageNumber, id });
+      removeMarkups: (pageNumber, ids) => {
+        applyAction({ type: "REMOVE_MARKUPS", pageNumber, ids });
+      },
+      arrangeMarkups: (pageNumber, ids, to) => {
+        applyAction({ type: "ARRANGE_MARKUPS", pageNumber, ids, to });
       },
       moveCountItem: (command) => {
         const result = applyAction({ type: "MOVE_COUNT_ITEM", ...command });

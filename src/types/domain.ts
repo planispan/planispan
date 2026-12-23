@@ -337,6 +337,8 @@ export interface PageState {
 
 export type MarkupType = "text" | "callout" | "arrow" | "highlight" | "stamp";
 export type MarkupStamp = "approved" | "reviewed" | "revise" | "void";
+/** Which ends of an arrow have a head besides the usual one at the tip. */
+export type ArrowEnds = "both" | "none";
 
 /** A note over the plan. It measures nothing, so totals, tables and data exports leave it out. */
 export interface Markup {
@@ -355,6 +357,10 @@ export interface Markup {
   text?: string;
   /** Stamp only. */
   stamp?: MarkupStamp;
+  /** Arrow only; without it the head is at the tip. */
+  ends?: ArrowEnds;
+  /** Text only: white behind the letters, to read them over the drawing. */
+  background?: true;
 }
 
 export interface SessionV6 {

@@ -40,6 +40,26 @@ const markups: Markup[] = [
     size: 12,
   },
   { id: "s", type: "stamp", points: [{ x: 50, y: 50 }], color: "#ff0000", size: 20, stamp: "void" },
+  {
+    id: "b",
+    type: "text",
+    points: [{ x: 5, y: 6 }],
+    color: "#ff0000",
+    size: 12,
+    text: "Filled",
+    background: true,
+  },
+  ...(["both", "none"] as const).map((ends): Markup => ({
+    id: ends,
+    type: "arrow",
+    points: [
+      { x: 1, y: 2 },
+      { x: 30, y: 2 },
+    ],
+    color: "#0000ff",
+    size: 12,
+    ends,
+  })),
 ];
 
 function emptySession(): CurrentSession {
@@ -94,6 +114,9 @@ describe("markup persistence", () => {
     ["a null point", [{ ...markups[0], points: [null] }]],
     ["a numeric text", [{ ...markups[0], text: 1 }]],
     ["a stamp that is not a string", [{ ...markups[4], stamp: ["void"] }]],
+    ["ends that are not a string", [{ ...markups[2], ends: ["both"] }]],
+    ["unknown ends", [{ ...markups[2], ends: "tail" }]],
+    ["a background that is off", [{ ...markups[0], background: false }]],
     ["an invalid color", [{ ...markups[0], color: "red" }]],
     ["duplicate ids", [markups[0], markups[0]]],
   ])("rejects %s", (_name, list) => {

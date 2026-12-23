@@ -294,6 +294,18 @@ describe("AppBar", () => {
     expect(document.activeElement).toBe(focusedSetting);
   });
 
+  it("opens help with its key, but not over another dialog", () => {
+    renderAppBar();
+    const help = () => buttonByLabel("Help & getting started").getAttribute("aria-expanded");
+    const dialog = document.body.appendChild(document.createElement("dialog"));
+    dialog.setAttribute("open", "");
+    press("?");
+    expect(help()).toBe("false");
+    dialog.remove();
+    expect(press("?").defaultPrevented).toBe(true);
+    expect(help()).toBe("true");
+  });
+
   it("opens progressive help, navigates the videos and hands off to Shortcuts", async () => {
     renderAppBar();
     await import("./HelpGuideDialog");

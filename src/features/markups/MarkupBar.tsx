@@ -4,25 +4,32 @@ import { useWorkspaceState } from "../../app/workspaceState";
 import { SelectionSvg, ShortcutButton } from "../../app/ToolbarButtons";
 import { ToolbarComposite } from "../../app/ToolbarComposite";
 import toolbarStyles from "../../app/ContextToolbar.module.css";
-import { CloseIcon, IconButton, PencilIcon, Popover, Select, TrashIcon } from "../../components/ui";
-import { ColorPicker } from "../../components/ui/ColorPicker";
-import type { MarkupStamp, MarkupType } from "../../types/domain";
 import {
+  CloseIcon,
+  CopyIcon,
+  IconButton,
+  PencilIcon,
+  Popover,
+  Select,
+  TrashIcon,
+} from "../../components/ui";
+import { ColorPicker } from "../../components/ui/ColorPicker";
+import type { ArrowEnds, Markup, MarkupStamp, MarkupType } from "../../types/domain";
+import { runShortcutAction } from "../../utils/shortcuts/dispatcher";
+import {
+  autoMarkupSize,
   MARKUP_LABELS,
   MARKUP_STAMPS,
   MARKUP_TYPES,
-  MAX_MARKUP_SIZE,
-  MIN_MARKUP_SIZE,
+  markupSizeChoices,
+  markupSizeFromShown,
+  shownMarkupSize,
 } from "../../utils/markups";
 import { MarkupOverlay } from "./MarkupOverlay";
-import { setMarkupState, useMarkupState } from "./markupStore";
+import { getMarkupState, selectMarkups, setMarkupState, useMarkupState } from "./markupStore";
 import styles from "./MarkupBar.module.css";
 
 setMarkupState({ layer: { Overlay: MarkupOverlay } });
-
-const SIZE_STEP = 1.25;
-const MIN_SCREEN_SIZE = 8;
-const MAX_SCREEN_SIZE = 96;
 
 const KIND_ICONS: Record<MarkupType, ReactNode> = {
   text: <path d="M4.5 6V4.25h11V6M10 4.25v11.5M7.75 15.75h4.5" />,
@@ -33,11 +40,17 @@ const KIND_ICONS: Record<MarkupType, ReactNode> = {
 };
 
 const HINTS: Record<MarkupType, string> = {
-  text: "Click where the text starts",
-  callout: "Click what it points to, then where the text goes",
-  arrow: "Click the start, then the tip",
+  text: "Click where the text goes",
+  callout: "Click what the note points to",
+  arrow: "Drag from the tail to the tip",
   highlight: "Drag over the area",
-  stamp: "Click to place it",
+  stamp: "Click to place the stamp",
+};
+/** Once the first point of a two-point markup is placed. */
+const SECOND_POINT_HINTS: Partial<Record<MarkupType, string>> = {
+  callout: "Click where the text goes",
+  arrow: "Click the tip",
+  highlight: "Click the opposite corner",
 };
 
 const STAMP_OPTIONS = (Object.keys(MARKUP_STAMPS) as MarkupStamp[]).map((value) => ({
@@ -45,38 +58,102 @@ const STAMP_OPTIONS = (Object.keys(MARKUP_STAMPS) as MarkupStamp[]).map((value) 
   label: MARKUP_STAMPS[value].charAt(0) + MARKUP_STAMPS[value].slice(1).toLowerCase(),
 }));
 
-function SizeIcon({ larger }: { larger: boolean }) {
-  return (
-    <SelectionSvg>
-      <path
-        d={larger ? "M3 15.5 7.5 4.5 12 15.5M4.6 11.5h5.8" : "M4 15.5 7.5 7l3.5 8.5M5.2 12.5h4.6"}
-      />
-      <path d={larger ? "M13.5 8h4M15.5 6v4" : "M13.5 8h4"} />
-    </SelectionSvg>
-  );
+const ENDS_OPTIONS: { value: ArrowEnds | "tip"; label: string }[] = [
+  { value: "tip", label: "One arrowhead" },
+  { value: "both", label: "Two arrowheads" },
+  { value: "none", label: "No arrowhead" },
+];
+
+/** The value every markup has, or undefined when they differ. */
+function shared<T>(markups: readonly Markup[], read: (markup: Markup) => T): T | undefined {
+  const value = read(markups[0]!);
+  return markups.every((markup) => read(markup) === value) ? value : undefined;
 }
 
-/** Controls of the Markup tool and, with Select, of the markup that is selected. */
+const isWritten = ({ type }: Markup) => type === "text" || type === "callout";
+
+/** Controls of the Markup tool and, with Select, of the markups that are selected. */
 export function MarkupBar() {
-  const { session, setMarkup, removeMarkup } = useSessionState();
+  const { session, setMarkups, removeMarkups } = useSessionState();
   const { activeTool, chooseTool } = useWorkspaceState();
-  const { kind, stamp, colors, screenSize, selectedId } = useMarkupState((state) => state);
+  const { kind, stamp, colors, sizes, ends, background, keepAdding, zoom, drafting, editing } =
+    useMarkupState((state) => state);
+  const selectedIds = useMarkupState((state) => state.selectedIds);
   const pageNumber = session?.currentPage ?? 0;
-  const selected = session?.pages[pageNumber]?.markups?.find((item) => item.id === selectedId);
+  const markups = session?.pages[pageNumber]?.markups ?? [];
+  const selection = markups.filter((markup) => selectedIds.includes(markup.id));
   const drawing = activeTool === "markup";
-  if (!drawing && !selected) return null;
+  /** What the controls change; with nothing here, how the next markup will be. */
+  const targets = editing ? [editing] : selection;
+  if (!drawing && targets.length === 0) return null;
 
-  const type = selected?.type ?? kind;
-  const color = selected?.color ?? colors[kind];
+  const type = targets.length ? shared(targets, (markup) => markup.type) : kind;
+  const color = targets.length ? shared(targets, (markup) => markup.color) : colors[kind];
+  const types = targets.length ? targets.map((markup) => markup.type) : [kind];
+  const only = targets.length === 1 ? targets[0]! : null;
+  /** Text heights and line widths are different numbers: a mix of both has no size to show. */
+  const sizeType = types.every((item) => item === "arrow")
+    ? "arrow"
+    : types.some((item) => item === "arrow" || item === "highlight")
+      ? null
+      : types[0]!;
 
-  function resize(factor: number) {
-    if (selected) {
-      const size = Math.min(Math.max(selected.size * factor, MIN_MARKUP_SIZE), MAX_MARKUP_SIZE);
-      setMarkup({ pageNumber, markup: { ...selected, size } });
-    } else
-      setMarkupState({
-        screenSize: Math.min(Math.max(screenSize * factor, MIN_SCREEN_SIZE), MAX_SCREEN_SIZE),
-      });
+  /** Changes what is being written, or the selected markups as one step to undo. */
+  function change(patch: (markup: Markup) => Markup) {
+    const { editing: written } = getMarkupState();
+    if (written) setMarkupState({ editing: patch(written) });
+    else if (selection.length) setMarkups({ pageNumber, markups: selection.map(patch) });
+  }
+
+  /** After a choice in the bar, the text that was being written goes on. */
+  function backToText() {
+    if (!getMarkupState().editing) return;
+    requestAnimationFrame(() =>
+      document.querySelector<HTMLElement>("[data-markup-editor]")?.focus({ preventScroll: true }),
+    );
+  }
+
+  function renderSize(measured: MarkupType) {
+    const auto = autoMarkupSize(measured, zoom);
+    const size = targets.length
+      ? shared(targets, (markup) => markup.size)
+      : (sizes[measured] ?? auto);
+    const isAuto = targets.length === 0 && sizes[measured] === undefined;
+    const label = measured === "arrow" ? "Line width" : "Text size";
+    const points = (value: number) => `${value} pt`;
+    return (
+      <>
+        <span className={styles.controlLabel} aria-hidden="true">
+          {measured === "arrow" ? "Line" : "Size"}
+        </span>
+        <Select
+          className={toolbarStyles.cutoutShapeSelect}
+          label={label}
+          value={
+            size === undefined ? "mixed" : isAuto ? "auto" : String(shownMarkupSize(measured, size))
+          }
+          options={[
+            ...(size === undefined ? [{ value: "mixed", label: "Mixed", disabled: true }] : []),
+            ...(targets.length === 0
+              ? [{ value: "auto", label: `Auto, ${points(shownMarkupSize(measured, auto))}` }]
+              : []),
+            ...markupSizeChoices(measured, size ?? auto, auto).map((value) => ({
+              value: String(value),
+              label: points(value),
+            })),
+          ]}
+          onChange={(value) => {
+            const next = value === "auto" ? undefined : markupSizeFromShown(measured, +value);
+            // The next one of each kind is like the last one the user adjusted.
+            setMarkupState({
+              sizes: { ...sizes, ...Object.fromEntries(types.map((item) => [item, next])) },
+            });
+            if (next !== undefined) change((markup) => ({ ...markup, size: next }));
+            backToText();
+          }}
+        />
+      </>
+    );
   }
 
   return (
@@ -87,101 +164,171 @@ export function MarkupBar() {
     >
       {drawing ? (
         MARKUP_TYPES.map((item) => (
-          <IconButton
+          <ShortcutButton
             key={item}
-            className={toolbarStyles.selectionIconButton}
             icon={<SelectionSvg>{KIND_ICONS[item]}</SelectionSvg>}
-            aria-label={MARKUP_LABELS[item]}
-            tooltip={`${MARKUP_LABELS[item]}. ${HINTS[item]}`}
-            tooltipPosition="bottom"
+            label={MARKUP_LABELS[item]}
+            actionId={`markup.${item}`}
             pressed={kind === item}
-            onClick={() => setMarkupState({ kind: item, selectedId: null })}
+            onClick={() => setMarkupState({ kind: item, selectedIds: [] })}
           />
         ))
       ) : (
         <span className={toolbarStyles.status} role="status">
-          {MARKUP_LABELS[type]}
+          {only ? MARKUP_LABELS[only.type] : `${targets.length} markups`}
         </span>
       )}
       <span className={toolbarStyles.divider} aria-hidden="true" />
       {type === "stamp" && (
-        <Select<MarkupStamp>
-          className={styles.stamp}
+        <Select<MarkupStamp | "mixed">
+          className={toolbarStyles.cutoutShapeSelect}
           label="Stamp"
-          value={selected?.stamp ?? stamp}
-          options={STAMP_OPTIONS}
+          value={targets.length ? (shared(targets, (markup) => markup.stamp) ?? "mixed") : stamp}
+          options={[
+            ...(targets.length && !shared(targets, (markup) => markup.stamp)
+              ? [{ value: "mixed" as const, label: "Mixed", disabled: true }]
+              : []),
+            ...STAMP_OPTIONS,
+          ]}
           onChange={(value) => {
+            if (value === "mixed") return;
             setMarkupState({ stamp: value });
-            if (selected) setMarkup({ pageNumber, markup: { ...selected, stamp: value } });
+            change((markup) => ({ ...markup, stamp: value }));
           }}
         />
       )}
+      {type === "arrow" && (
+        <Select<ArrowEnds | "tip" | "mixed">
+          className={toolbarStyles.cutoutShapeSelect}
+          label="Arrow ends"
+          value={
+            targets.length
+              ? (shared(targets, (markup) => markup.ends ?? "tip") ?? "mixed")
+              : (ends ?? "tip")
+          }
+          options={[
+            ...(targets.length && !shared(targets, (markup) => markup.ends ?? "tip")
+              ? [{ value: "mixed" as const, label: "Mixed", disabled: true }]
+              : []),
+            ...ENDS_OPTIONS,
+          ]}
+          onChange={(value) => {
+            if (value === "mixed") return;
+            const next = value === "tip" ? undefined : value;
+            setMarkupState({ ends: next });
+            change((markup) => ({ ...markup, ends: next }));
+          }}
+        />
+      )}
+      {sizeType && renderSize(sizeType)}
       <Popover
         role="dialog"
         aria-label="Markup color"
         placement="bottom-start"
         initialFocus="container"
-        triggerProps={{ className: styles.colorTrigger, "aria-label": `Color, ${color}` }}
+        triggerProps={{
+          className: styles.colorTrigger,
+          "aria-label": color ? `Color, ${color}` : "Color, mixed",
+        }}
         tooltip="Color"
         tooltipPosition="bottom"
+        onOpenChange={(open) => {
+          if (!open) backToText();
+        }}
         trigger={
-          <span className={styles.swatch} style={{ backgroundColor: color }} aria-hidden="true" />
+          <span
+            className={styles.swatch}
+            style={color ? { backgroundColor: color } : undefined}
+            aria-hidden="true"
+          />
         }
       >
         <ColorPicker
           label="Markup color"
-          value={color}
-          previousValue={color}
+          value={color ?? targets[0]!.color}
+          previousValue={color ?? targets[0]!.color}
+          projectColors={[...new Set(markups.map((markup) => markup.color))]}
           onCommit={(hex) => {
             const next = hex.toLowerCase();
-            setMarkupState({ colors: { ...colors, [type]: next } });
-            if (selected) setMarkup({ pageNumber, markup: { ...selected, color: next } });
+            setMarkupState({
+              colors: { ...colors, ...Object.fromEntries(types.map((item) => [item, next])) },
+            });
+            change((markup) => ({ ...markup, color: next }));
           }}
         />
       </Popover>
-      {type !== "highlight" && (
-        <>
-          <IconButton
-            className={toolbarStyles.selectionIconButton}
-            icon={<SizeIcon larger={false} />}
-            aria-label="Smaller"
-            tooltip="Smaller"
-            tooltipPosition="bottom"
-            onClick={() => resize(1 / SIZE_STEP)}
-          />
-          <IconButton
-            className={toolbarStyles.selectionIconButton}
-            icon={<SizeIcon larger />}
-            aria-label="Larger"
-            tooltip="Larger"
-            tooltipPosition="bottom"
-            onClick={() => resize(SIZE_STEP)}
-          />
-        </>
+      {type === "text" && (
+        <IconButton
+          className={toolbarStyles.selectionIconButton}
+          icon={
+            <SelectionSvg>
+              <path d="M3.5 4.5h13v11h-13zM7 8V7h6v1M10 7v6M8.75 13h2.5" />
+            </SelectionSvg>
+          }
+          aria-label="White background"
+          tooltip="White background"
+          tooltipPosition="bottom"
+          pressed={
+            targets.length ? targets.every((markup) => markup.background) : background !== undefined
+          }
+          onClick={() => {
+            const next = targets.length
+              ? !targets.every((markup) => markup.background)
+              : !background;
+            setMarkupState({ background: next || undefined });
+            change((markup) => ({ ...markup, background: next || undefined }));
+            backToText();
+          }}
+        />
       )}
-      {selected && (
+      {selection.length > 0 && !editing && (
         <>
           <span className={toolbarStyles.divider} aria-hidden="true" />
-          {(type === "text" || type === "callout") && (
-            <IconButton
-              className={toolbarStyles.selectionIconButton}
+          {only && isWritten(only) && (
+            <ShortcutButton
+              label="Edit text"
+              actionId="edit.rename"
               icon={<PencilIcon className={toolbarStyles.selectionIcon} />}
-              aria-label="Edit text"
-              tooltip="Edit text (Enter)"
-              tooltipPosition="bottom"
-              onClick={() => setMarkupState({ editing: selected })}
+              onClick={() => setMarkupState({ editing: only })}
             />
           )}
+          <ShortcutButton
+            label="Duplicate"
+            actionId="edit.duplicate"
+            icon={<CopyIcon />}
+            onClick={() => runShortcutAction("edit.duplicate")}
+          />
           <ShortcutButton
             danger
             label="Delete"
             actionId="edit.delete"
             icon={<TrashIcon />}
             onClick={() => {
-              removeMarkup(pageNumber, selected.id);
-              setMarkupState({ selectedId: null });
+              removeMarkups(pageNumber, selectedIds);
+              selectMarkups([]);
             }}
           />
+        </>
+      )}
+      {drawing && (
+        <>
+          <span className={toolbarStyles.divider} aria-hidden="true" />
+          <ShortcutButton
+            label="Keep adding"
+            actionId="markup.keepAdding"
+            icon={
+              <SelectionSvg>
+                <path d="M12.5 3.5 16.5 7.5M13.25 4.25 9.5 8 5.5 9l5.5 5.5 1-4 3.75-3.75M8.25 11.75 3.5 16.5" />
+              </SelectionSvg>
+            }
+            pressed={keepAdding}
+            onClick={() => setMarkupState({ keepAdding: !keepAdding })}
+          />
+          {targets.length === 0 && (
+            <span className={`${toolbarStyles.modifierHint} ${styles.hint}`} role="status">
+              {(drafting && SECOND_POINT_HINTS[kind]) || HINTS[kind]}
+            </span>
+          )}
         </>
       )}
       <IconButton
@@ -191,7 +338,7 @@ export function MarkupBar() {
         tooltip={drawing ? "Exit Markup" : "Clear selection"}
         tooltipPosition="bottom"
         onClick={() => {
-          setMarkupState({ selectedId: null });
+          selectMarkups([]);
           if (drawing) chooseTool("select");
         }}
       />

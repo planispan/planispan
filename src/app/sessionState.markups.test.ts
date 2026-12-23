@@ -28,9 +28,9 @@ function run(...actions: SessionAction[]) {
   );
 }
 const set = (markup: Markup, pageNumber = 1): SessionAction => ({
-  type: "SET_MARKUP",
+  type: "SET_MARKUPS",
   pageNumber,
-  markup,
+  markups: [markup],
 });
 
 describe("markups in the session", () => {
@@ -43,7 +43,11 @@ describe("markups in the session", () => {
   });
 
   it("leaves no list behind when the last one is removed", () => {
-    const remove = (id: string): SessionAction => ({ type: "REMOVE_MARKUP", pageNumber: 1, id });
+    const remove = (id: string): SessionAction => ({
+      type: "REMOVE_MARKUPS",
+      pageNumber: 1,
+      ids: [id],
+    });
     expect(run(set(note), set(stamp), remove("note")).session!.pages[1]!.markups).toEqual([stamp]);
     expect(run(set(note), remove("note")).session!.pages[1]).not.toHaveProperty("markups");
   });
@@ -51,8 +55,38 @@ describe("markups in the session", () => {
   it("changes nothing, so there is nothing to undo, when a markup is the same or unknown", () => {
     const state = run(set(note));
     expect(sessionReducer(state, set({ ...note })).session).toBe(state.session);
-    const remove: SessionAction = { type: "REMOVE_MARKUP", pageNumber: 1, id: "other" };
+    const remove: SessionAction = { type: "REMOVE_MARKUPS", pageNumber: 1, ids: ["other"] };
     expect(sessionReducer(state, remove).session).toBe(state.session);
+  });
+
+  it("changes several at once, and none when one of them is not valid", () => {
+    const moved = [note, stamp].map((markup) => ({ ...markup, color: "#000000" }));
+    const setAll = (markups: Markup[]): SessionAction => ({
+      type: "SET_MARKUPS",
+      pageNumber: 1,
+      markups,
+    });
+    expect(run(set(note), set(stamp), setAll(moved)).session!.pages[1]!.markups).toEqual(moved);
+    const { session, error } = run(set(note), setAll([moved[0]!, { ...stamp, size: 0 }]));
+    expect(error).not.toBeNull();
+    expect(session!.pages[1]!.markups).toEqual([note]);
+  });
+
+  it("brings markups to the front or the back in the order they had", () => {
+    const third = { ...note, id: "third" };
+    const arrange = (to: "front" | "back", ...ids: string[]): SessionAction => ({
+      type: "ARRANGE_MARKUPS",
+      pageNumber: 1,
+      ids,
+      to,
+    });
+    const state = run(set(note), set(stamp), set(third));
+    const order = (action: SessionAction) =>
+      sessionReducer(state, action).session!.pages[1]!.markups!.map((markup) => markup.id);
+    expect(order(arrange("front", "stamp", "note"))).toEqual(["third", "note", "stamp"]);
+    expect(order(arrange("back", "third"))).toEqual(["third", "note", "stamp"]);
+    expect(sessionReducer(state, arrange("front", "third")).session).toBe(state.session);
+    expect(sessionReducer(state, arrange("back", "gone")).session).toBe(state.session);
   });
 
   it("refuses a markup that could not be loaded again", () => {

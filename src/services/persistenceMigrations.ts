@@ -640,6 +640,8 @@ export function canonicalizeSessionV22(session: SessionV22): SessionV22 {
       size: markup.size,
       ...(markup.text === undefined ? {} : { text: markup.text }),
       ...(markup.stamp === undefined ? {} : { stamp: markup.stamp }),
+      ...(markup.ends === undefined ? {} : { ends: markup.ends }),
+      ...(markup.background === undefined ? {} : { background: markup.background }),
     }));
   }
   return { ...canonical, schemaVersion: 22 };

@@ -150,8 +150,24 @@
 }
 
 /* Over the inline cursor of the active tool while a press would take a markup. */
-.viewport[data-markup-hover] {
+.viewport[data-markup-hover="move"] {
   cursor: move !important;
+}
+
+.viewport[data-markup-hover="text"] {
+  cursor: text !important;
+}
+
+.viewport[data-markup-hover="point"] {
+  cursor: crosshair !important;
+}
+
+.viewport[data-markup-hover="nwse"] {
+  cursor: nwse-resize !important;
+}
+
+.viewport[data-markup-hover="nesw"] {
+  cursor: nesw-resize !important;
 }
 
 .stage {

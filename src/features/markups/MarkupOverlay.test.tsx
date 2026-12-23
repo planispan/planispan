@@ -9,7 +9,8 @@ import { ThemeProvider } from "../../app/themeState";
 import { useWorkspaceState, WorkspaceProvider } from "../../app/workspaceState";
 import type { Markup } from "../../types/domain";
 import { MarkupBar } from "./MarkupBar";
-import { MarkupOverlay } from "./MarkupOverlay";
+import { MarkupOverlay, type MeasurementUnderPoint } from "./MarkupOverlay";
+import { closeViewerContextMenu, getViewerContextMenu } from "../viewer/viewerContextMenuStore";
 import { getMarkupState, resetMarkupState, setMarkupState } from "./markupStore";
 
 let root: Root;
@@ -17,7 +18,7 @@ let container: HTMLDivElement;
 let session: ReturnType<typeof useSessionState>;
 let workspace: ReturnType<typeof useWorkspaceState>;
 let reachedCanvas: string[];
-let labelUnderPointer: boolean;
+let underPointer: MeasurementUnderPoint | null;
 
 /** Twice the page size on screen, so page and screen points cannot be mixed up. */
 const initialTransform = { zoom: 2, panX: 10, panY: 20 };
@@ -47,7 +48,7 @@ function Harness() {
             transform={transform}
             viewport={{ width: 1000, height: 800 }}
             interactive
-            measurementAt={() => labelUnderPointer}
+            measurementAt={() => underPointer}
           />
         )}
       </div>
@@ -63,7 +64,8 @@ beforeEach(async () => {
   }));
   resetMarkupState();
   reachedCanvas = [];
-  labelUnderPointer = false;
+  underPointer = null;
+  closeViewerContextMenu();
   transform = initialTransform;
   container = document.createElement("div");
   document.body.append(container);
@@ -147,7 +149,7 @@ async function draw(kind: Markup["type"]) {
 }
 async function add(...items: Markup[]) {
   await act(async () => {
-    for (const markup of items) session.setMarkup({ pageNumber: 1, markup });
+    session.setMarkups({ pageNumber: 1, markups: items });
   });
 }
 const arrow: Markup = {
@@ -180,9 +182,10 @@ describe("drawing markups", () => {
     await write("Check\nthis  ");
     await key("Escape");
     expect(markups()).toMatchObject([
-      { type: "text", points: [{ x: 50, y: 60 }], size: 8, text: "Check\nthis" },
+      // The middle of the first line is where the click was.
+      { type: "text", points: [{ x: 50, y: 55 }], size: 8, text: "Check\nthis" },
     ]);
-    expect(getMarkupState().selectedId).toBe(markups()[0]!.id);
+    expect(getMarkupState().selectedIds).toEqual([markups()[0]!.id]);
     expect(reachedCanvas).toEqual([]);
   });
 
@@ -195,7 +198,7 @@ describe("drawing markups", () => {
     await press(300, 300);
     expect(markups()).toHaveLength(1);
     expect(editor()).toBeNull();
-    expect(getMarkupState().selectedId).toBe(markups()[0]!.id);
+    expect(getMarkupState().selectedIds).toEqual([markups()[0]!.id]);
   });
 
   it("keeps the text open in another window and saves it before the page closes", async () => {
@@ -227,6 +230,8 @@ describe("drawing markups", () => {
   it("draws an arrow by dragging or with two clicks, straight with Shift", async () => {
     await draw("arrow");
     await drag([20, 20], [120, 50], { shiftKey: true });
+    expect(workspace.activeTool).toBe("select");
+    await draw("arrow");
     await press(300, 300);
     expect(markups()).toHaveLength(1);
     await press(350, 320);
@@ -246,6 +251,7 @@ describe("drawing markups", () => {
     await draw("highlight");
     await drag([20, 20], [900, 900]);
     expect(markups()[0]!.points[1]).toEqual({ x: 500, y: 400 });
+    await draw("highlight");
     await press(300, 100);
     await key("Escape");
     await pointer("pointermove", 320, 120);
@@ -303,35 +309,69 @@ describe("editing markups", () => {
     expect(markups()[0]!.points[0]).toEqual({ x: 102, y: 100 });
     await key("d", "keydown", { ctrlKey: true });
     expect(markups()).toHaveLength(2);
-    expect(getMarkupState().selectedId).toBe(markups()[1]!.id);
+    expect(getMarkupState().selectedIds).toEqual([markups()[1]!.id]);
     await key("Delete");
     expect(markups()).toHaveLength(1);
-    expect(getMarkupState().selectedId).toBeNull();
+    expect(getMarkupState().selectedIds).toEqual([]);
   });
 
   it("reaches every markup with the brackets", async () => {
     await add(arrow, highlight);
     await act(async () => workspace.chooseTool("markup"));
-    const order: (string | null)[] = [];
+    const order: string[] = [];
     for (const name of ["]", "]", "]", "["]) {
       await key(name);
-      order.push(getMarkupState().selectedId);
+      order.push(...getMarkupState().selectedIds);
     }
     expect(order).toEqual(["arrow", "highlight", "arrow", "highlight"]);
   });
 
-  it("drops a drag whose release was lost, by leaving the window or by a button already up", async () => {
+  it("keeps a move whose release was lost, by leaving the window or by a button already up", async () => {
     await add(arrow);
     await pointer("pointerdown", 150, 100);
     await pointer("pointermove", 160, 130);
     await act(async () => window.dispatchEvent(new Event("blur")));
     await pointer("pointermove", 190, 160);
     await pointer("pointerup", 190, 160);
+    expect(markups()[0]!.points[0]).toEqual({ x: 110, y: 130 });
+    await pointer("pointerdown", 160, 130);
+    await pointer("pointermove", 170, 130);
+    await pointer("pointermove", 300, 300, { buttons: 0 });
+    expect(markups()[0]!.points[0]).toEqual({ x: 120, y: 130 });
+  });
+
+  it("saves the place where the release was, even if no move came before it", async () => {
+    await add(arrow);
+    await pointer("pointerdown", 150, 100);
+    await pointer("pointerup", 160, 130);
+    expect(markups()[0]!.points[0]).toEqual({ x: 110, y: 130 });
+  });
+
+  it("keeps a move when a control stops the release or the viewer changes mode", async () => {
+    await add(arrow);
     await pointer("pointerdown", 150, 100);
     await pointer("pointermove", 160, 130);
-    await pointer("pointermove", 170, 140, { buttons: 0 });
-    await pointer("pointerup", 170, 140);
+    await act(async () => workspace.chooseTool("hand"));
+    expect(markups()[0]!.points[0]).toEqual({ x: 110, y: 130 });
+  });
+
+  it("only takes back a move with Escape", async () => {
+    await add(arrow);
+    await pointer("pointerdown", 150, 100);
+    await pointer("pointermove", 160, 130);
+    await key("Escape");
+    await pointer("pointerup", 160, 130);
     expect(markups()).toEqual([arrow]);
+    expect(getMarkupState().selectedIds).toEqual(["arrow"]);
+  });
+
+  it("keeps a color given while it moves", async () => {
+    await add(arrow);
+    await pointer("pointerdown", 150, 100);
+    await pointer("pointermove", 160, 130);
+    await add({ ...arrow, color: "#000000" });
+    await pointer("pointerup", 160, 130);
+    expect(markups()).toMatchObject([{ color: "#000000", points: [{ x: 110, y: 130 }, {}] }]);
   });
 
   it("follows only the pointer that started the drag", async () => {
@@ -393,34 +433,332 @@ describe("editing markups", () => {
 
   it("leaves a measurement label inside a highlight to the canvas", async () => {
     await add(highlight);
-    labelUnderPointer = true;
+    underPointer = { area: 0, handle: false };
     await press(150, 150);
     expect(reachedCanvas).toEqual(["pointerdown"]);
-    labelUnderPointer = false;
+    underPointer = null;
     await press(150, 150);
-    expect(getMarkupState().selectedId).toBe("highlight");
+    expect(getMarkupState().selectedIds).toEqual(["highlight"]);
   });
 
   it("gives way when a measurement is selected", async () => {
     await add(arrow);
     await press(150, 100);
     await act(async () => workspace.selectMeasurement("wall"));
-    expect(getMarkupState().selectedId).toBeNull();
+    expect(getMarkupState().selectedIds).toEqual([]);
+  });
+});
+
+describe("crowded plans", () => {
+  const text: Markup = {
+    ...arrow,
+    id: "text",
+    type: "text",
+    points: [{ x: 120, y: 120 }],
+    text: "Note",
+  };
+  const callout: Markup = {
+    ...arrow,
+    id: "callout",
+    type: "callout",
+    points: [
+      { x: 40, y: 300 },
+      { x: 200, y: 300 },
+    ],
+    text: "Here",
+  };
+  const ids = () => getMarkupState().selectedIds;
+  const menu = async (x: number, y: number) => {
+    await act(async () => {
+      canvas().dispatchEvent(
+        new MouseEvent("contextmenu", {
+          bubbles: true,
+          cancelable: true,
+          button: 2,
+          clientX: x * transform.zoom + transform.panX,
+          clientY: y * transform.zoom + transform.panY,
+        }),
+      );
+    });
+    const request = getViewerContextMenu();
+    return request?.kind === "items" ? request.items : [];
+  };
+
+  it("moves a text at once with the Markup tool, without starting another", async () => {
+    await add(text);
+    await draw("text");
+    await drag([122, 124], [152, 134]);
+    expect(editor()).toBeNull();
+    expect(markups()).toMatchObject([{ points: [{ x: 150, y: 130 }] }]);
+    // Right beside it, a new one starts.
+    await press(150, 160);
+    expect(editor()).not.toBeNull();
+  });
+
+  it("confirms the text being written and moves another in the same press", async () => {
+    await add(text);
+    await draw("text");
+    await press(300, 60);
+    await write("New");
+    await drag([122, 124], [132, 124]);
+    expect(markups().map((markup) => markup.text)).toEqual(["Note", "New"]);
+    expect(markups()[0]!.points).toEqual([{ x: 130, y: 120 }]);
+    expect(ids()).toEqual(["text"]);
+  });
+
+  it("takes the smaller of a highlight and a measurement", async () => {
+    await add(highlight);
+    underPointer = { area: 9999, handle: false };
+    await press(150, 150);
+    expect(ids()).toEqual([]);
+    underPointer = { area: 10001, handle: false };
+    await press(150, 150);
+    expect(ids()).toEqual(["highlight"]);
+  });
+
+  it("leaves the handles of a measurement to the canvas", async () => {
+    await add(text);
+    underPointer = { area: 0, handle: true };
+    await press(122, 124);
+    expect(ids()).toEqual([]);
+    expect(reachedCanvas).toEqual(["pointerdown"]);
+  });
+
+  it("goes through what is stacked with Alt", async () => {
+    await add(highlight, text);
+    underPointer = { area: 1e6, handle: false };
+    const altPress = () => drag([122, 124], [122, 124], { altKey: true });
+    await altPress();
+    expect(ids()).toEqual(["text"]);
+    await altPress();
+    expect(ids()).toEqual(["highlight"]);
+    expect(reachedCanvas).toEqual([]);
+    await altPress();
+    expect(ids()).toEqual([]);
+    expect(reachedCanvas).toEqual(["pointerdown"]);
+  });
+
+  it("selects several with Shift and moves, copies and deletes them in one step each", async () => {
+    await add(arrow, text);
+    await press(150, 100);
+    await drag([122, 124], [122, 124], { shiftKey: true });
+    expect(ids()).toEqual(["arrow", "text"]);
+    await drag([150, 100], [160, 110]);
+    expect(markups().map((markup) => markup.points[0])).toEqual([
+      { x: 110, y: 110 },
+      { x: 130, y: 130 },
+    ]);
+    await act(async () => session.undo());
+    expect(markups()).toEqual([arrow, text]);
+    await key("c", "keydown", { ctrlKey: true });
+    await key("v", "keydown", { ctrlKey: true });
+    expect(markups()).toHaveLength(4);
+    expect(ids()).toEqual(
+      markups()
+        .slice(2)
+        .map((markup) => markup.id),
+    );
+    await key("Delete");
+    expect(markups()).toHaveLength(2);
+    // A plain press on one of them leaves only that one.
+    await press(150, 100);
+    await drag([122, 124], [122, 124], { shiftKey: true });
+    await press(150, 100);
+    expect(ids()).toEqual(["arrow"]);
+    await drag([150, 100], [150, 100], { shiftKey: true });
+    expect(ids()).toEqual([]);
+  });
+
+  it("moves the box of a callout alone, and all of it by its line", async () => {
+    await add(callout);
+    await drag([210, 305], [220, 315]);
+    expect(markups()[0]!.points).toEqual([
+      { x: 40, y: 300 },
+      { x: 210, y: 310 },
+    ]);
+    await act(async () => session.undo());
+    await press(300, 60);
+    await drag([120, 304], [130, 314]);
+    expect(markups()[0]!.points).toEqual([
+      { x: 50, y: 310 },
+      { x: 210, y: 310 },
+    ]);
+  });
+
+  it("offers the actions of what is pressed, and of what is under it", async () => {
+    await add(highlight, text);
+    const items = await menu(122, 124);
+    expect(items.map((item) => item.id)).toEqual([
+      "edit-text",
+      "duplicate",
+      "copy",
+      "front",
+      "back",
+      "below",
+      "delete",
+    ]);
+    await act(async () => items.find((item) => item.id === "below")!.onSelect());
+    expect(ids()).toEqual(["highlight"]);
+    await act(async () => items.find((item) => item.id === "back")!.onSelect());
+    expect(markups().map((markup) => markup.id)).toEqual(["text", "highlight"]);
+    closeViewerContextMenu();
+    expect(await menu(400, 20)).toEqual([]);
+  });
+
+  it("keeps a half-drawn arrow from opening the menu", async () => {
+    await draw("arrow");
+    await press(300, 300);
+    expect(await menu(300, 300)).toEqual([]);
+    await pointer("pointermove", 350, 350);
+    await press(350, 350);
+    expect(markups()).toEqual([]);
+  });
+
+  it("gives up a drag when a second finger arrives", async () => {
+    await add(arrow);
+    await pointer("pointerdown", 150, 100, { pointerType: "touch" });
+    await pointer("pointermove", 160, 130, { pointerType: "touch" });
+    await pointer("pointerdown", 300, 300, {
+      pointerType: "touch",
+      pointerId: 2,
+      isPrimary: false,
+    });
+    await pointer("pointerup", 160, 130, { pointerType: "touch" });
+    expect(markups()).toEqual([arrow]);
   });
 });
 
 describe("the markup bar", () => {
-  it("changes the size of the selected markup and of the next one", async () => {
+  const trigger = (label: string) =>
+    [...container.querySelectorAll<HTMLButtonElement>("button")].find((item) =>
+      item.getAttribute("aria-label")?.startsWith(label),
+    )!;
+  const choose = async (label: string, option: string) => {
+    await act(async () => trigger(label).click());
+    const item = [...document.querySelectorAll<HTMLElement>("[role=menuitemradio]")].find(
+      (candidate) => candidate.textContent === option,
+    )!;
+    await act(async () => item.click());
+  };
+
+  it("sets the line width of the selected arrow and of the next one, apart from the text", async () => {
     await add(arrow);
     await press(150, 100);
-    await act(async () => button("Larger").click());
-    expect(markups()[0]!.size).toBe(12.5);
+    await choose("Line width", "3 pt");
+    expect(markups()[0]!.size).toBeCloseTo(3 / 0.14);
     await act(async () => button("Clear selection").click());
     expect(container.querySelector('[role="toolbar"]')).toBeNull();
+    await draw("arrow");
+    await drag([20, 20], [90, 20]);
+    expect(markups()[1]!.size).toBe(markups()[0]!.size);
     await draw("stamp");
-    await act(async () => button("Smaller").click());
     await press(300, 300);
-    expect(markups()[1]!.size).toBeCloseTo(16 / 1.25 / 2);
+    expect(markups()[2]!.size).toBe(8);
+  });
+
+  it("changes the ends of an arrow and back", async () => {
+    await add(arrow);
+    await press(150, 100);
+    await choose("Arrow ends", "Two arrowheads");
+    expect(markups()[0]!.ends).toBe("both");
+    await choose("Arrow ends", "One arrowhead");
+    expect(markups()).toEqual([arrow]);
+  });
+
+  it("changes the text being written without closing it", async () => {
+    await draw("text");
+    await press(50, 60);
+    await write("Draft");
+    const toggle = button("White background");
+    await act(async () => {
+      toggle.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+      editor()!.blur();
+      toggle.click();
+    });
+    expect(editor()!.value).toBe("Draft");
+    // The focus goes on to something else in the app.
+    const outside = document.body.appendChild(document.createElement("button"));
+    await act(async () => outside.focus());
+    outside.remove();
+    expect(markups()).toMatchObject([{ text: "Draft", background: true }]);
+  });
+
+  it("keeps the text when another tool is chosen, and the tool", async () => {
+    await draw("text");
+    await press(50, 60);
+    await write("Kept");
+    await act(async () => workspace.chooseTool("hand"));
+    expect(markups()).toMatchObject([{ text: "Kept" }]);
+    expect(workspace.activeTool).toBe("hand");
+  });
+
+  it("never saves a text into another project", async () => {
+    await draw("text");
+    await press(50, 60);
+    await write("Mine");
+    await act(async () => {
+      session.loadSession(createEmptySession({ name: "b.pdf", size: 2, lastModified: 2 }, 1));
+    });
+    await act(async () => workspace.chooseTool("hand"));
+    expect(markups()).toEqual([]);
+  });
+
+  it("goes back to Select after each markup unless it keeps adding", async () => {
+    await draw("stamp");
+    await press(40, 50);
+    expect(workspace.activeTool).toBe("select");
+    await draw("stamp");
+    await key("q");
+    expect(button("Keep adding").getAttribute("aria-pressed")).toBe("true");
+    await press(140, 50);
+    await press(240, 50);
+    expect(workspace.activeTool).toBe("markup");
+    expect(markups()).toHaveLength(3);
+  });
+
+  it("steps the size with the keys, for the next markup and for the selected one", async () => {
+    await draw("stamp");
+    await key(">", "keydown", { shiftKey: true });
+    await press(40, 50);
+    expect(markups()[0]!.size).toBe(9);
+    await key("<", "keydown", { shiftKey: true });
+    expect(markups()[0]!.size).toBe(8);
+  });
+
+  it("says what the next click does", async () => {
+    await draw("callout");
+    const hint = () => container.querySelector('[role="toolbar"] [role="status"]')!.textContent;
+    expect(hint()).toBe("Click what the note points to");
+    await press(50, 60);
+    expect(hint()).toBe("Click where the text goes");
+  });
+
+  it("shows what several markups share", async () => {
+    await add(arrow, {
+      ...highlight,
+      points: [
+        { x: 300, y: 300 },
+        { x: 350, y: 350 },
+      ],
+    });
+    await press(150, 100);
+    await drag([310, 310], [310, 310], { shiftKey: true });
+    expect(container.querySelector('[role="toolbar"] [role="status"]')!.textContent).toBe(
+      "2 markups",
+    );
+    expect(trigger("Color")!.getAttribute("aria-label")).toBe("Color, mixed");
+    expect(trigger("Line width")).toBeUndefined();
+    await act(async () => button("Delete").click());
+    expect(markups()).toEqual([]);
+  });
+
+  it("duplicates from the bar beside the original", async () => {
+    await add(arrow);
+    await press(150, 100);
+    await act(async () => button("Duplicate").click());
+    expect(markups()).toHaveLength(2);
+    expect(markups()[1]!.points[0]!.x).toBeGreaterThan(100);
+    expect(getMarkupState().selectedIds).toEqual([markups()[1]!.id]);
   });
 
   it("deletes, and reopens the text", async () => {

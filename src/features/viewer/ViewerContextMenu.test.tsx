@@ -107,14 +107,24 @@ function menuItems(): HTMLButtonElement[] {
   return Array.from(document.body.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'));
 }
 
+const labels = () => menuItems().map((item) => item.firstElementChild!.textContent);
+
 describe("ViewerContextMenu", () => {
+  it("shows the keys that do the same", () => {
+    renderHost();
+    const keys = Object.fromEntries(
+      menuItems().map((item) => [item.children[0]!.textContent, item.children[1]?.textContent]),
+    );
+    expect(keys).toMatchObject({ Duplicate: "Ctrl+D", "Subtract area": "S", Delete: "Delete" });
+  });
+
   it("returns to the entire count and labels actions that affect all items", () => {
     setSelectedCountItem({ measurementId: "c1", index: 0 });
     const props = renderHost({
       request: { kind: "measurement", clientX: 120, clientY: 160, measurementId: "c1" },
       selectedMeasurements: [{ ...lineMeasurement, type: "count", id: "c1", calibrationId: null }],
     });
-    expect(menuItems().map((item) => item.textContent)).toEqual([
+    expect(labels()).toEqual([
       "Select entire count",
       "Count details",
       "Duplicate count",
@@ -130,14 +140,7 @@ describe("ViewerContextMenu", () => {
 
   it("shows single area measurement actions including Subtract area and runs callbacks", () => {
     const props = renderHost();
-    expect(menuItems().map((item) => item.textContent)).toEqual([
-      "Details",
-      "Duplicate",
-      "Copy",
-      "Hide",
-      "Subtract area",
-      "Delete",
-    ]);
+    expect(labels()).toEqual(["Details", "Duplicate", "Copy", "Hide", "Subtract area", "Delete"]);
 
     act(() => menuItems()[4]!.click());
     expect(props.onSubtractArea).toHaveBeenCalledOnce();
@@ -149,23 +152,12 @@ describe("ViewerContextMenu", () => {
       request: { kind: "measurement", clientX: 120, clientY: 160, measurementId: "line-1" },
       selectedMeasurements: [lineMeasurement],
     });
-    expect(menuItems().map((item) => item.textContent)).toEqual([
-      "Details",
-      "Duplicate",
-      "Copy",
-      "Hide",
-      "Delete",
-    ]);
+    expect(labels()).toEqual(["Details", "Duplicate", "Copy", "Hide", "Delete"]);
 
     renderHost({
       selectedMeasurements: [polygonMeasurement, lineMeasurement],
     });
-    expect(menuItems().map((item) => item.textContent)).toEqual([
-      "Duplicate",
-      "Copy",
-      "Hide",
-      "Delete",
-    ]);
+    expect(labels()).toEqual(["Duplicate", "Copy", "Hide", "Delete"]);
   });
 
   it("shows empty-canvas actions and draft actions with disabled states", () => {
@@ -177,13 +169,7 @@ describe("ViewerContextMenu", () => {
       showLabels: false,
     });
     const canvasButtons = menuItems();
-    expect(canvasButtons.map((item) => item.textContent)).toEqual([
-      "Paste",
-      "Fit page",
-      "Actual size",
-      "Show labels",
-      "Select all",
-    ]);
+    expect(labels()).toEqual(["Paste", "Fit page", "Actual size", "Show labels", "Select all"]);
     expect(canvasButtons[0]!.disabled).toBe(true);
     act(() => canvasButtons[1]!.click());
     expect(onFitPage).toHaveBeenCalledOnce();
@@ -207,11 +193,7 @@ describe("ViewerContextMenu", () => {
       },
     });
     const draftButtons = menuItems();
-    expect(draftButtons.map((item) => item.textContent)).toEqual([
-      "Finish",
-      "Undo last point",
-      "Cancel",
-    ]);
+    expect(labels()).toEqual(["Finish", "Undo last point", "Cancel"]);
     expect(draftButtons[0]!.disabled).toBe(true);
     expect(draftButtons[1]!.disabled).toBe(false);
     act(() => draftButtons[1]!.click());

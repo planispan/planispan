@@ -1,5 +1,13 @@
-.stamp {
-  width: var(--geometry-select-width);
+.controlLabel {
+  flex: 0 0 auto;
+  padding-left: var(--space-8);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-secondary);
+  line-height: var(--line-height-base);
+}
+
+/* The controls keep their place when the next step has a longer text. */
+.hint {
   flex: 0 0 auto;
 }
 

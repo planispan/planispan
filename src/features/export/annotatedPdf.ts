@@ -11,6 +11,7 @@ import type {
   SessionSettings,
 } from "../../types/domain";
 import { withHexAlpha } from "../../utils/cloudColors";
+import { measurementStackingOrder } from "../../utils/measurementStacking";
 import {
   findAutoColorDimension,
   resolveMeasurementColor,
@@ -40,7 +41,7 @@ import {
   type LabelPlacement,
 } from "../../utils/labelLayout";
 import {
-  arrowShape,
+  arrowParts,
   boxBetween,
   calloutLeader,
   HIGHLIGHT_OPACITY,
@@ -321,7 +322,9 @@ export function planAnnotatedPdfMeasurements(
     planned.push({ measurement, label, itemLabels });
   }
 
-  return planned;
+  // Labels take their places in the order of the measurements; the drawing stacks as on the plan.
+  const order = measurementStackingOrder(planned.map(({ measurement }) => measurement));
+  return order.map((index) => planned[index]!);
 }
 
 type GraphicsStateOptions = { opacity?: number; borderOpacity?: number; blendMode?: string };
@@ -556,7 +559,7 @@ function drawMarkup(
   const color = pdfLib.rgb(parsed.red, parsed.green, parsed.blue);
   const strokeWidth = markupStrokeWidth(markup) * unitScale;
 
-  const drawArrow = ({ shaft, head }: ArrowShape) => {
+  const drawArrow = (shaft: ArrowShape["shaft"], heads: readonly ArrowShape["head"][]) => {
     page.drawLine({
       start: pdfPoint(viewport, shaft[0]),
       end: pdfPoint(viewport, shaft[1]),
@@ -564,16 +567,18 @@ function drawMarkup(
       color,
       lineCap: pdfLib.LineCapStyle.Round,
     });
-    page.drawSvgPath(svgRingPath(head.map((point) => pdfPoint(viewport, point))), {
-      x: 0,
-      y: 0,
-      color,
-    });
+    for (const head of heads)
+      page.drawSvgPath(svgRingPath(head.map((point) => pdfPoint(viewport, point))), {
+        x: 0,
+        y: 0,
+        color,
+      });
   };
   const boxPath = () => roundedLabelBackgroundPath(viewport, box, box, markup.size * 0.25);
 
   if (markup.type === "arrow") {
-    drawArrow(arrowShape(markup.points[0]!, markup.points[1]!, markup.size));
+    const { shaft, heads } = arrowParts(markup);
+    drawArrow(shaft, heads);
   } else if (markup.type === "highlight") {
     const { x, y, width, height } = boxBetween(markup.points[0]!, markup.points[1]!);
     const corners = [
@@ -591,7 +596,7 @@ function drawMarkup(
     });
   } else if (markup.type === "callout") {
     const leader = calloutLeader(markup, box);
-    if (leader) drawArrow(leader);
+    if (leader) drawArrow(leader.shaft, [leader.head]);
     page.drawSvgPath(boxPath(), {
       x: 0,
       y: 0,
@@ -599,6 +604,13 @@ function drawMarkup(
       opacity: CALLOUT_BACKGROUND_OPACITY,
       borderColor: color,
       borderWidth: strokeWidth,
+    });
+  } else if (markup.background) {
+    page.drawSvgPath(boxPath(), {
+      x: 0,
+      y: 0,
+      color: pdfLib.rgb(1, 1, 1),
+      opacity: CALLOUT_BACKGROUND_OPACITY,
     });
   } else if (markup.type === "stamp") {
     page.drawSvgPath(boxPath(), { x: 0, y: 0, borderColor: color, borderWidth: strokeWidth });

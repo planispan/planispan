@@ -21,6 +21,7 @@ const capability = computeAuthoringCapability({
 function render({
   disabled = false,
   onAddScale = vi.fn(),
+  onCheckScale = null,
   precisionActionAvailable = true,
   requestPrecisionAuthoring = (start: () => void) => {
     start();
@@ -29,6 +30,7 @@ function render({
 }: {
   disabled?: boolean;
   onAddScale?: (mode: "uniform") => void;
+  onCheckScale?: (() => void) | null;
   precisionActionAvailable?: boolean;
   requestPrecisionAuthoring?: (start: () => void) => boolean;
 } = {}) {
@@ -48,7 +50,11 @@ function render({
           requestPrecisionAuthoring,
         }}
       >
-        <CalibrateShortcut disabled={disabled} onAddScale={onAddScale} />
+        <CalibrateShortcut
+          disabled={disabled}
+          onAddScale={onAddScale}
+          onCheckScale={onCheckScale}
+        />
       </WorkspaceDrawerProvider>,
     ),
   );
@@ -91,6 +97,18 @@ describe("CalibrateShortcut", () => {
     expect(pressKey("b").defaultPrevented).toBe(false);
     pressKey("g");
     expect(onAddScale).toHaveBeenCalledTimes(2);
+  });
+
+  it("checks the active scale, when there is one, unless a workflow is running", () => {
+    const onCheckScale = vi.fn();
+    render({ onCheckScale });
+    expect(pressKey("g").defaultPrevented).toBe(true);
+    expect(onCheckScale).toHaveBeenCalledOnce();
+    render({ onCheckScale, disabled: true });
+    pressKey("g");
+    render({ onCheckScale: null });
+    expect(pressKey("g").defaultPrevented).toBe(false);
+    expect(onCheckScale).toHaveBeenCalledOnce();
   });
 
   it("is unbound by default", () => {

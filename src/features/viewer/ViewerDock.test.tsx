@@ -735,6 +735,14 @@ describe("ViewerDock", () => {
     expect(getPlanCompare()).toMatchObject({ active: true, file });
   });
 
+  it("asks for the PDF to compare with its key", () => {
+    renderDock(createProps());
+    const input = container!.querySelector<HTMLInputElement>('input[type="file"]')!;
+    const picker = vi.spyOn(input, "click").mockImplementation(() => undefined);
+    press("j");
+    expect(picker).toHaveBeenCalledTimes(1);
+  });
+
   it("moves the existing View settings into a Popover without changing their commands", () => {
     const props = createProps();
     renderDock(props);

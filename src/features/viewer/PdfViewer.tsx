@@ -150,7 +150,9 @@ import { revealElements } from "../../utils/reveal";
 import { DraftPointMarkers } from "./DraftPointMarkers";
 import { useSymbolCount } from "../symbolCount/symbolCountStore";
 import { prepareMarkups } from "../markups/markupLazy";
-import { useMarkupState } from "../markups/markupStore";
+import { MARKUP_TYPES } from "../../utils/markups";
+import { filledBoxArea } from "../../utils/measurementStacking";
+import { setMarkupState, useMarkupState } from "../markups/markupStore";
 import { usePlanCompare } from "../planCompare/planCompareStore";
 import type { DetailRaster } from "./pdfDetailRaster";
 import {
@@ -1081,7 +1083,9 @@ export function PdfViewer({
   const canvasPageData =
     !pageLoadFailed && displayedRaster?.page.document === document ? displayedRaster.page : null;
   // The layer loads with the first markup the user sees or is about to draw.
-  const markupsShown = activeTool === "markup" || (showMeasurements && Boolean(page.markups));
+  const markupsCopied = useMarkupState((state) => state.clipboard !== null);
+  const markupsShown =
+    activeTool === "markup" || (showMeasurements && (Boolean(page.markups) || markupsCopied));
   useEffect(() => {
     if (markupsShown) void prepareMarkups();
   }, [markupsShown]);
@@ -1726,10 +1730,14 @@ export function PdfViewer({
 
   // Tool, drawing-aid and zoom keys are customizable: the dispatcher resolves the key to an action.
   useShortcutHandlers((action, event) => {
-    const keyboardAction = viewerKeyboardActionFor(action);
+    const markupKind = MARKUP_TYPES.find((type) => action === `markup.${type}`);
+    const keyboardAction = markupKind
+      ? ({ type: "choose-tool", tool: "markup" } as const)
+      : viewerKeyboardActionFor(action);
     if (!keyboardAction || isBlockingOverlayOpen()) return false;
     if (viewerRef.current === event.target && !isPresentedTarget) return false;
     preventShortcutDefault(event);
+    if (markupKind) setMarkupState({ kind: markupKind, selectedIds: [] });
     if (typeof keyboardAction === "object" && keyboardAction.tool === activeToolRef.current) {
       return true;
     }
@@ -3226,7 +3234,16 @@ export function PdfViewer({
             }
             measurementAt={(point) => {
               const shape = annotationLayerRef.current?.getIntersection(point);
-              return !!shape && shape.name() !== "page-background";
+              if (!shape || shape.name() === "page-background") return null;
+              const { measurementId: id } = shape.getParent()?.attrs ?? {};
+              const measurement =
+                shape.name() === "measurement-preview-line"
+                  ? page.measurements.find((item) => item.id === id)
+                  : undefined;
+              return {
+                area: measurement ? filledBoxArea(measurement) : 0,
+                handle: shape.name().endsWith("handle") && selectedMeasurementIds.includes(id),
+              };
             }}
           />
         )}

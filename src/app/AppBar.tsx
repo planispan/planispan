@@ -7,6 +7,7 @@ import {
   type AnchoredMenuItem,
 } from "../components/ui";
 import { useRovingFocusGroup } from "../components/ui/rovingFocus";
+import { isBlockingOverlayOpen, useShortcutHandlers } from "../utils/shortcuts/dispatcher";
 import { useShortcutAria, useShortcutLabel } from "../utils/shortcuts/store";
 import { SettingsButton, type SettingsButtonProps } from "./SettingsButton";
 import { recoverableLazy } from "./recoverableLazy";
@@ -150,6 +151,14 @@ export function AppBar({
   const exportKeys = useShortcutAria("app.export");
   const projectsShortcut = useShortcutLabel("app.projects");
   const projectsKeys = useShortcutAria("app.projects");
+  const helpShortcut = useShortcutLabel("app.help");
+  const helpKeys = useShortcutAria("app.help");
+  useShortcutHandlers((action, event) => {
+    if (action !== "app.help" || isBlockingOverlayOpen()) return false;
+    event.preventDefault();
+    setHelp(true);
+    return true;
+  });
 
   return (
     <header className={styles.appBar} aria-label="Application bar">
@@ -254,7 +263,10 @@ export function AppBar({
             aria-label="Help & getting started"
             aria-haspopup="dialog"
             aria-expanded={help}
-            tooltip="Help & getting started"
+            aria-keyshortcuts={helpKeys || undefined}
+            tooltip={
+              helpShortcut ? `Help & getting started (${helpShortcut})` : "Help & getting started"
+            }
             tooltipPosition="bottom"
             icon={
               <svg viewBox="0 0 20 20" aria-hidden="true">

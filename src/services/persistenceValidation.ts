@@ -369,6 +369,7 @@ function isMarkup(value: unknown): value is Markup {
     value.points.every(isPoint) &&
     (value.text === undefined || typeof value.text === "string") &&
     (value.stamp === undefined || typeof value.stamp === "string") &&
+    (value.ends === undefined || typeof value.ends === "string") &&
     isValidMarkup(value as unknown as Markup)
   );
 }

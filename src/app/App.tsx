@@ -45,7 +45,7 @@ import { Button, ConfirmationDialog } from "../components/ui";
 import type { MeasurementDeleteRequest } from "../features/measurements/MeasurementPanel";
 import type { AuthoringCapability } from "../features/viewer/AuthoringCapability";
 import { confirmCalibration, selectCalibrationReference } from "./calibrationFlow";
-import type { AreaMeasurementType, LogicalPageBounds } from "../types/domain";
+import type { AreaMeasurementType, LogicalPageBounds, PageCalibration } from "../types/domain";
 import { isBlockingOverlayOpen, useShortcutHandlers } from "../utils/shortcuts/dispatcher";
 import {
   defaultCalibrationName,
@@ -1014,6 +1014,20 @@ function PlanispanApp() {
     openDeleteScaleConfirmation,
     deleteCalibration,
   });
+  function checkScale(calibration: PageCalibration) {
+    if (!currentPage || calibrationActionsDisabled || measurementEditActive || draft) return;
+    setScaleCheckLoaded(true);
+    scaleCheckStore.begin({
+      pageNumber: currentPage.pageNumber,
+      activeCalibrationId: currentPage.activeCalibrationId,
+      workspaceVersion,
+      calibration,
+    });
+    clearDraft();
+    chooseWorkspaceTool("calibrate");
+    clearError();
+    focusViewer();
+  }
   const precisionAuthoringDisabledReason = getPrecisionAuthoringDisabledReason(authoringCapability);
   const primaryToolsLocked = Boolean(calibrationFlow || calibrationReferenceEdit);
   const primaryToolLockReason = calibrationReferenceEdit
@@ -1485,6 +1499,7 @@ function PlanispanApp() {
                 <CalibrateShortcut
                   disabled={calibrationActionsDisabled}
                   onAddScale={beginNewCalibration}
+                  onCheckScale={activeCalibration ? () => checkScale(activeCalibration) : null}
                 />
                 <WorkspacePanel
                   onPrepareModules={() => {
@@ -1536,20 +1551,7 @@ function PlanispanApp() {
                         page={currentPage}
                         displayUnit={session.settings.displayUnit}
                         actionsDisabled={calibrationActionsDisabled}
-                        onCheckScale={(calibration) => {
-                          if (calibrationActionsDisabled || measurementEditActive || draft) return;
-                          setScaleCheckLoaded(true);
-                          scaleCheckStore.begin({
-                            pageNumber: currentPage.pageNumber,
-                            activeCalibrationId: currentPage.activeCalibrationId,
-                            workspaceVersion,
-                            calibration,
-                          });
-                          clearDraft();
-                          chooseWorkspaceTool("calibrate");
-                          clearError();
-                          focusViewer();
-                        }}
+                        onCheckScale={checkScale}
                         onAddScale={beginNewCalibration}
                         onAddCustomRatioScale={addCustomRatioScale}
                         onAddPresetScale={addStandardScalePreset}

@@ -85,6 +85,16 @@
   background: var(--color-danger-hover-surface);
 }
 
+.shortcut {
+  flex: 0 0 auto;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-secondary);
+}
+
+.item:disabled .shortcut {
+  color: inherit;
+}
+
 .label {
   min-width: 0;
   overflow: hidden;

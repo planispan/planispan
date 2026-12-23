@@ -41,7 +41,7 @@ function expectConsistent(stored: ShortcutBindings): void {
 describe("classifyCombo", () => {
   it("calls an ordinary combo free", () => {
     for (const combo of [
-      "Q",
+      "Z",
       "Mod+Z",
       "Mod+Shift+Z",
       "Mod+C",
@@ -182,7 +182,7 @@ describe("findConflict", () => {
   });
 
   it("returns null for a free combo", () => {
-    expect(findConflict(resolved, "Q")).toBeNull();
+    expect(findConflict(resolved, "Z")).toBeNull();
   });
 
   it("ignores the action being edited", () => {
@@ -193,17 +193,17 @@ describe("findConflict", () => {
 
 describe("assignBinding", () => {
   it("puts a free combo in the first slot", () => {
-    const stored = assignBinding(EMPTY_SHORTCUT_BINDINGS, "tool.line", 0, "Q");
-    expect(stored).toEqual({ "tool.line": ["Q"] });
-    expect(effective(stored)["tool.line"]).toEqual(["Q"]);
+    const stored = assignBinding(EMPTY_SHORTCUT_BINDINGS, "tool.line", 0, "Z");
+    expect(stored).toEqual({ "tool.line": ["Z"] });
+    expect(effective(stored)["tool.line"]).toEqual(["Z"]);
     expectConsistent(stored);
   });
 
   it("fills the second slot and appends when the first is empty", () => {
-    const second = assignBinding(EMPTY_SHORTCUT_BINDINGS, "tool.line", 1, "Q");
-    expect(second).toEqual({ "tool.line": ["L", "Q"] });
-    const appended = assignBinding(EMPTY_SHORTCUT_BINDINGS, "tool.calibrate", 1, "Q");
-    expect(appended).toEqual({ "tool.calibrate": ["Q"] });
+    const second = assignBinding(EMPTY_SHORTCUT_BINDINGS, "tool.line", 1, "Z");
+    expect(second).toEqual({ "tool.line": ["L", "Z"] });
+    const appended = assignBinding(EMPTY_SHORTCUT_BINDINGS, "tool.calibrate", 1, "Z");
+    expect(appended).toEqual({ "tool.calibrate": ["Z"] });
     expectConsistent(second);
     expectConsistent(appended);
   });
@@ -216,7 +216,7 @@ describe("assignBinding", () => {
 
   it("never grows past two keys", () => {
     let stored = EMPTY_SHORTCUT_BINDINGS;
-    for (const combo of ["Q", "W", "A", "Mod+J"]) {
+    for (const combo of ["Z", "W", "A", "Mod+J"]) {
       stored = assignBinding(stored, "edit.delete", 1, combo);
     }
     expect(effective(stored)["edit.delete"]).toEqual(["Delete", "Mod+J"]);
@@ -224,9 +224,9 @@ describe("assignBinding", () => {
   });
 
   it("leaves everything alone when another action owns the combo", () => {
-    const stored = { "tool.line": ["Q"] };
+    const stored = { "tool.line": ["Z"] };
     expect(assignBinding(stored, "tool.hand", 0, "V")).toBe(stored);
-    expect(assignBinding(stored, "tool.hand", 0, "Q", { reassign: false })).toBe(stored);
+    expect(assignBinding(stored, "tool.hand", 0, "Z", { reassign: false })).toBe(stored);
   });
 
   it("takes the combo from its previous owner when reassigning", () => {
@@ -249,8 +249,8 @@ describe("assignBinding", () => {
   });
 
   it("does not change anything when the combo is already in that slot", () => {
-    const stored = { "tool.line": ["Q"] };
-    expect(assignBinding(stored, "tool.line", 0, "Q")).toBe(stored);
+    const stored = { "tool.line": ["Z"] };
+    expect(assignBinding(stored, "tool.line", 0, "Z")).toBe(stored);
     expect(assignBinding(EMPTY_SHORTCUT_BINDINGS, "tool.line", 0, "L")).toBe(
       EMPTY_SHORTCUT_BINDINGS,
     );
@@ -281,20 +281,20 @@ describe("assignBinding", () => {
   });
 
   it("refuses a slot other than 0 or 1", () => {
-    expect(assignBinding(EMPTY_SHORTCUT_BINDINGS, "tool.line", 2 as 0, "Q")).toBe(
+    expect(assignBinding(EMPTY_SHORTCUT_BINDINGS, "tool.line", 2 as 0, "Z")).toBe(
       EMPTY_SHORTCUT_BINDINGS,
     );
   });
 
   it("drops the entry once the action matches Default again", () => {
-    const changed = assignBinding(EMPTY_SHORTCUT_BINDINGS, "tool.line", 0, "Q");
+    const changed = assignBinding(EMPTY_SHORTCUT_BINDINGS, "tool.line", 0, "Z");
     expect(assignBinding(changed, "tool.line", 0, "L")).toEqual({});
   });
 
   it("is a pure transition", () => {
-    const stored = Object.freeze({ "tool.line": Object.freeze(["Q"]) });
+    const stored = Object.freeze({ "tool.line": Object.freeze(["Z"]) });
     const copy = JSON.parse(JSON.stringify(stored));
-    assignBinding(stored, "tool.hand", 0, "Q", { reassign: true });
+    assignBinding(stored, "tool.hand", 0, "Z", { reassign: true });
     expect(stored).toEqual(copy);
   });
 
@@ -349,13 +349,13 @@ describe("clearBinding", () => {
 
 describe("resetAction", () => {
   it("goes back to the Default value", () => {
-    const stored = assignBinding(EMPTY_SHORTCUT_BINDINGS, "tool.line", 0, "Q");
+    const stored = assignBinding(EMPTY_SHORTCUT_BINDINGS, "tool.line", 0, "Z");
     expect(resetAction(stored, "tool.line")).toBe(EMPTY_SHORTCUT_BINDINGS);
   });
 
   it("goes back to the value of the current preset, not Default", () => {
     const left = diffFromDefault(presetBindings("left-hand"));
-    const edited = assignBinding(left, "tool.line", 0, "Q");
+    const edited = assignBinding(left, "tool.line", 0, "Z");
     const reset = resetAction(edited, "tool.line", "left-hand");
     expect(effective(reset)["tool.line"]).toEqual(["S"]);
     expect(detectPreset(reset, "left-hand")).toBe("left-hand");
@@ -370,12 +370,12 @@ describe("resetAction", () => {
 
   it("leaves the other actions as they are", () => {
     const stored = assignBinding(
-      assignBinding(EMPTY_SHORTCUT_BINDINGS, "tool.line", 0, "Q"),
+      assignBinding(EMPTY_SHORTCUT_BINDINGS, "tool.line", 0, "Z"),
       "tool.hand",
       0,
-      "G",
+      "D",
     );
-    expect(resetAction(stored, "tool.line")).toEqual({ "tool.hand": ["G"] });
+    expect(resetAction(stored, "tool.line")).toEqual({ "tool.hand": ["D"] });
   });
 
   it("takes a key back from the action that took it since", () => {
@@ -390,7 +390,7 @@ describe("resetAction", () => {
   });
 
   it("clears an action that has no key in the preset", () => {
-    const stored = assignBinding(EMPTY_SHORTCUT_BINDINGS, "tool.calibrate", 0, "Q");
+    const stored = assignBinding(EMPTY_SHORTCUT_BINDINGS, "tool.calibrate", 0, "Z");
     expect(resetAction(stored, "tool.calibrate")).toBe(EMPTY_SHORTCUT_BINDINGS);
   });
 });
@@ -416,7 +416,7 @@ describe("transitions over every preset", () => {
       const start = diffFromDefault(presetBindings(id));
       const owner = (combo: string): ActionId | null => findConflict(effective(start), combo);
       const steps: ShortcutBindings[] = [
-        assignBinding(start, "tool.line", 0, "Q", { reassign: true }),
+        assignBinding(start, "tool.line", 0, "Z", { reassign: true }),
         assignBinding(start, "tool.line", 1, "F7", { reassign: true }),
         assignBinding(start, "edit.undo", 0, "V", { reassign: true }),
         clearBinding(start, "edit.delete", 0),
@@ -424,7 +424,7 @@ describe("transitions over every preset", () => {
         resetAll(id),
       ];
       for (const stored of steps) expectConsistent(stored);
-      expect(owner("Q")).toBe(findConflict(presetBindings(id), "Q"));
+      expect(owner("Z")).toBe(findConflict(presetBindings(id), "Z"));
     }
   });
 

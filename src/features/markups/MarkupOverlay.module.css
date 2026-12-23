@@ -9,6 +9,10 @@
   pointer-events: none;
 }
 
+.ghost {
+  opacity: 0.5;
+}
+
 .highlight {
   mix-blend-mode: multiply;
 }

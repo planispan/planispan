@@ -25,6 +25,7 @@ import type {
   LinearPathMeasurement,
   PageState,
   PathMeasurement,
+  Markup,
 } from "../../types/domain";
 import { resetAppPreferences, setAppPreference } from "../../utils/appPreferences";
 import {
@@ -1218,6 +1219,32 @@ describe("annotated PDF export", () => {
     expect(
       new TextDecoder("latin1").decode(await output.save({ useObjectStreams: false })),
     ).toContain("/Helvetica-Bold");
+  });
+
+  it("draws the heads an arrow asks for and the background of a text", async () => {
+    const session = sessionFixture();
+    session.pages[1]!.measurements = [];
+    const arrow = { type: "arrow", points: markupPoints, color: "#ff0000", size: 10 } as const;
+    const paths = async (markup: Markup) => {
+      session.pages[1]!.markups = [markup];
+      const drawSvgPath = vi.spyOn(PDFPage.prototype, "drawSvgPath").mockClear();
+      await createAnnotatedPdf(session, sourceDocument(await sourcePdf()));
+      return drawSvgPath.mock.calls;
+    };
+
+    expect(await paths({ ...arrow, id: "tip" })).toHaveLength(1);
+    expect(await paths({ ...arrow, id: "both", ends: "both" })).toHaveLength(2);
+    expect(await paths({ ...arrow, id: "none", ends: "none" })).toHaveLength(0);
+    const text: Markup = {
+      ...arrow,
+      id: "text",
+      type: "text",
+      points: [markupPoints[0]!],
+      text: "a",
+    };
+    expect(await paths(text)).toHaveLength(0);
+    const [[, options] = []] = await paths({ ...text, background: true });
+    expect(options).toMatchObject({ color: { red: 1, green: 1, blue: 1 }, opacity: 0.94 });
   });
 
   it("embeds the bold font only for stamps and hides markups along with the measurements", async () => {

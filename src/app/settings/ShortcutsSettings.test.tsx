@@ -270,14 +270,14 @@ describe("ShortcutsSettings presets", () => {
 
   it("calls the state Custom once a key differs from the preset, and back once it matches", () => {
     openCapture("Line shortcut 1: L");
-    press("Q");
+    press("Z");
 
     expect(presetTrigger().textContent).toBe("Custom");
     expect(presetDescription()).toBe("Customized from Default.");
     expect(resetAllButton().disabled).toBe(false);
     expect(selectOptionLabels(presetTrigger())).toContain("Custom");
 
-    openCapture("Line shortcut 1: Q");
+    openCapture("Line shortcut 1: Z");
     press("L");
 
     expect(presetTrigger().textContent).toBe("Default");
@@ -286,7 +286,7 @@ describe("ShortcutsSettings presets", () => {
 
   it("asks before another preset replaces custom keys, and keeps them on Cancel", () => {
     openCapture("Line shortcut 1: L");
-    press("Q");
+    press("Z");
     const customized = getAppPreferences().shortcutBindings;
 
     chooseSelectOption(presetTrigger(), "Legacy");
@@ -313,7 +313,7 @@ describe("ShortcutsSettings presets", () => {
   it("resets every key to the preset only after confirming", () => {
     chooseSelectOption(presetTrigger(), "Left hand");
     openCapture("Line shortcut 1: S");
-    press("J");
+    press("P");
     const customized = getAppPreferences().shortcutBindings;
 
     click(resetAllButton());
@@ -352,14 +352,14 @@ describe("ShortcutsSettings capture", () => {
   it("applies a free key at once, closes and returns the focus to the slot", () => {
     openCapture("Line shortcut 1: L");
 
-    const event = press("Q");
+    const event = press("Z");
 
     expect(event.defaultPrevented).toBe(true);
-    expect(getAppPreferences().shortcutBindings).toEqual({ "tool.line": ["Q"] });
+    expect(getAppPreferences().shortcutBindings).toEqual({ "tool.line": ["Z"] });
     expect(capturePopover()).toBeNull();
-    expect(document.activeElement).toBe(slot("Line shortcut 1: Q"));
-    expect(liveText()).toBe("Line set to Q.");
-    expect(host!.querySelector("output")?.textContent).toBe("Q");
+    expect(document.activeElement).toBe(slot("Line shortcut 1: Z"));
+    expect(liveText()).toBe("Line set to Z.");
+    expect(host!.querySelector("output")?.textContent).toBe("Z");
   });
 
   it("fills an empty slot and offers a second one", () => {
@@ -371,9 +371,9 @@ describe("ShortcutsSettings capture", () => {
     expect(hasSlot("Add shortcut for Calibrate")).toBe(false);
 
     openCapture("Add second shortcut for Calibrate");
-    press("J");
-    expect(getAppPreferences().shortcutBindings).toEqual({ "tool.calibrate": ["B", "J"] });
-    expect(slot("Calibrate shortcut 2: J")).toBeTruthy();
+    press("X");
+    expect(getAppPreferences().shortcutBindings).toEqual({ "tool.calibrate": ["B", "X"] });
+    expect(slot("Calibrate shortcut 2: X")).toBeTruthy();
     expect(hasSlot("Add second shortcut for Calibrate")).toBe(false);
   });
 
@@ -387,9 +387,9 @@ describe("ShortcutsSettings capture", () => {
     expect(popover.textContent).toContain("Fixed key, used for next edit point");
     expect(getAppPreferences().shortcutBindings).toEqual({});
 
-    press("Q");
+    press("Z");
     expect(capturePopover()).toBeNull();
-    expect(getAppPreferences().shortcutBindings).toEqual({ "tool.line": ["Q"] });
+    expect(getAppPreferences().shortcutBindings).toEqual({ "tool.line": ["Z"] });
   });
 
   it("keeps listening and explains why when the browser keeps the key", () => {
@@ -457,10 +457,10 @@ describe("ShortcutsSettings capture", () => {
     press("L");
     expect(capturePopover()!.textContent).toContain("Used by Line");
 
-    press("Q");
+    press("Z");
 
     expect(capturePopover()).toBeNull();
-    expect(getAppPreferences().shortcutBindings).toEqual({ "tool.polygon": ["Q"] });
+    expect(getAppPreferences().shortcutBindings).toEqual({ "tool.polygon": ["Z"] });
   });
 
   it("clears the key of the slot", () => {
@@ -529,11 +529,11 @@ describe("ShortcutsSettings capture", () => {
       openCapture("Line shortcut 1: L");
       press("N");
       press("Z", { ctrlKey: true });
-      press("Q");
+      press("Z");
       expect(onWindowKey).not.toHaveBeenCalled();
 
       // Outside the capture the same keys reach the window as usual.
-      press("Q");
+      press("Z");
       expect(onWindowKey).toHaveBeenCalledTimes(1);
     } finally {
       window.removeEventListener("keydown", onWindowKey);
@@ -576,7 +576,7 @@ describe("ShortcutsSettings row reset", () => {
     );
     expect(isRowResetEnabled("Line")).toBe(false);
     openCapture("Line shortcut 1: L");
-    press("Q");
+    press("Z");
     expect(isRowResetEnabled("Line")).toBe(true);
     expect(isRowResetEnabled("Polygon")).toBe(false);
 
@@ -591,8 +591,8 @@ describe("ShortcutsSettings row reset", () => {
   it("resets to the stored preset, not to Default", () => {
     chooseSelectOption(presetTrigger(), "Left hand");
     openCapture("Line shortcut 1: S");
-    press("J");
-    expect(slot("Line shortcut 1: J")).toBeTruthy();
+    press("P");
+    expect(slot("Line shortcut 1: P")).toBeTruthy();
 
     click(rowResetButton("Line"));
 

@@ -394,7 +394,9 @@ export function ContextToolbar({
   const customSubtractShortcut = useShortcutLabel("area.subtract");
   const symbolCountActive = useSymbolCount().active;
   const planCompareActive = usePlanCompare().active;
-  const markupSelected = useMarkupState((state) => state.selectedId !== null);
+  const markupSelected = useMarkupState(
+    (state) => state.selectedIds.length > 0 || state.editing !== null,
+  );
 
   if (planCompareActive) {
     return (
