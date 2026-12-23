@@ -246,7 +246,7 @@ export const TakeoffWorkspace = memo(function TakeoffWorkspace(props: TakeoffWor
                 className={styles.blockAction}
                 aria-label="Open full workspace"
                 tooltip="Open full workspace"
-                onClick={() => props.onOpenStudio?.("takeoff")}
+                onClick={() => props.onOpenStudio?.("takeoff", dimension?.id)}
               />
             )}
           </header>

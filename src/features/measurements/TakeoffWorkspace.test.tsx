@@ -413,7 +413,7 @@ describe("TakeoffWorkspace", () => {
     expect(container.textContent).not.toContain("Add classifications");
 
     act(() => button("Open full workspace").click());
-    expect(onOpenStudio).toHaveBeenCalledWith("takeoff");
+    expect(onOpenStudio).toHaveBeenCalledWith("takeoff", undefined);
   });
 
   it("breaks totals down by size with Unclassified last and opens the studio", () => {

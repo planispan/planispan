@@ -205,7 +205,9 @@ export default function TakeoffClassificationsDialog({
   const [breakdown, setBreakdown] = useState<Breakdown>(() =>
     catalog.dimensions.length > 0 ? "classification" : "page",
   );
-  const [dimensionId, setDimensionId] = useState<string | null>(catalog.dimensions[0]?.id ?? null);
+  const [dimensionId, setDimensionId] = useState<string | null>(
+    initialDimensionId ?? catalog.dimensions[0]?.id ?? null,
+  );
   const [preferredMetric, setPreferredMetric] = useState<ChartMetric | null>(null);
   const [expandedGroupKey, setExpandedGroupKey] = useState<string | null>(null);
 

@@ -399,6 +399,16 @@ describe("TakeoffClassificationsDialog takeoff totals and studio actions", () =>
     );
   }
 
+  it("breaks the totals down by the dimension it was opened from", () => {
+    const trade = { ...catalog.dimensions[0]!, id: "trade", name: "Trade", values: [] };
+    render({
+      catalog: { dimensions: [...catalog.dimensions, trade] },
+      initialDimensionId: "trade",
+    });
+    const chosen = container.querySelector('[aria-label="Classification dimension"]');
+    expect(chosen?.textContent).toBe("Trade");
+  });
+
   it("totals each classification value, page and type from the same measurements", () => {
     render();
     const total = ["Total", "—", "7.00 m", "14.00 m", "12.00 m²", "1200.00 EUR"];
