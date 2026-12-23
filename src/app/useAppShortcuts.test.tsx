@@ -74,7 +74,7 @@ describe("project, export and settings shortcuts", () => {
 
     expect(calls.openProjectLibrary).toHaveBeenCalledOnce();
     expect(calls.openExportDialog).toHaveBeenCalledOnce();
-    expect(settingsRequests).toHaveBeenCalledExactlyOnceWith(undefined);
+    expect(settingsRequests).toHaveBeenCalledExactlyOnceWith(undefined, undefined);
   });
 
   it("offers Export only with a project open, like the app bar button", () => {

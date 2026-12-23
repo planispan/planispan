@@ -116,7 +116,13 @@ import {
   setMainPdfRasterSource,
   setMainPdfRenderMs,
 } from "./pdfRenderPriority";
-import { isPrimaryViewerClick, normalizeWheelDelta, startsViewerPan } from "./navigation";
+import {
+  isPrimaryViewerClick,
+  normalizeWheelDelta,
+  revealTransform,
+  startsViewerPan,
+} from "./navigation";
+import { subscribePlanReveal, takePlanReveal } from "./planReveal";
 import type { TouchGestureContext } from "./touchGestures";
 import {
   combineSnapTargets,
@@ -994,6 +1000,21 @@ export function PdfViewer({
     // eslint-disable-next-line react-hooks/set-state-in-effect
     commitTransform(fitTransformFor(fitMode, bounds, safeViewer.size, defaultZoom, maxZoom));
   }, [bounds, safeViewer.size, fitMode, defaultZoom, maxZoom, commitTransform]);
+
+  // After the fit above, so that a page just opened is judged by the view it opens with.
+  const pageShown = bounds !== null && safeViewer.size.width > 0 && safeViewer.size.height > 0;
+  const showRequestedPoints = useEffectEvent(() => {
+    const points = pageShown && takePlanReveal(page.pageNumber);
+    const next = points && revealTransform(transformRef.current, points, safeViewer.size);
+    if (!next) return;
+    setFitModeState(false);
+    commitTransform(next);
+  });
+  useEffect(() => {
+    if (!pageShown) return;
+    showRequestedPoints();
+    return subscribePlanReveal(() => showRequestedPoints());
+  }, [pageShown, page.pageNumber]);
 
   useEffect(() => {
     // Every zoom gesture clamps to the maximum zoom, so only a lower limit from Settings can leave

@@ -64,6 +64,7 @@ export const ACTION_IDS = [
   "app.settings",
   "app.toggleTheme",
   "app.help",
+  "app.search",
 ] as const;
 
 export type ActionId = (typeof ACTION_IDS)[number];
@@ -375,4 +376,5 @@ export const DEFAULT_BINDINGS: Readonly<Record<ActionId, readonly string[]>> = O
   ),
   "app.toggleTheme": keys(),
   "app.help": keys("?"),
+  "app.search": keys("Mod+K"),
 });

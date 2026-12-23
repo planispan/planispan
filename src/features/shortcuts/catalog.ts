@@ -233,6 +233,11 @@ const DEFINITIONS: Readonly<Record<ActionId, Omit<ActionCatalogEntry, "id">>> = 
     group: "App",
     description: "Switch between the light and dark appearance",
   },
+  "app.search": {
+    label: "Search",
+    group: "App",
+    description: "Find tools, pages, measurements, projects and settings",
+  },
 };
 
 /** Every action in panel order: by group, then by the stable action order. */

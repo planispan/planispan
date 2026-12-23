@@ -67,6 +67,7 @@ const DUPLICATE_RENAME_AND_APP: PartialBindings = {
   "app.projects": ["Mod+O"],
   "app.export": ["Mod+E"],
   "app.settings": DEFAULT_BINDINGS["app.settings"],
+  "app.search": DEFAULT_BINDINGS["app.search"],
 };
 
 /** The markup and help keys that no hand preset needs for something else. */

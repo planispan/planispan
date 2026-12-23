@@ -5,6 +5,7 @@ import {
   isPrimaryViewerClick,
   normalizeWheelDelta,
   pinchZoomTransform,
+  revealTransform,
   startsViewerPan,
   touchPointsMetrics,
 } from "./navigation";
@@ -89,6 +90,45 @@ describe("viewer navigation gestures", () => {
     expect(selectCalibrationReference(xy, [first, secondDocumentPoint])).toMatchObject({
       phase: "x",
       points: [first, second],
+    });
+  });
+});
+
+describe("revealTransform", () => {
+  const size = { width: 1000, height: 800 };
+  const points = [
+    { x: 100, y: 100 },
+    { x: 200, y: 150 },
+  ];
+
+  it("leaves the view alone when the points are in sight, or there is nothing to show", () => {
+    expect(revealTransform({ zoom: 1, panX: 0, panY: 0 }, points, size)).toBeNull();
+    expect(revealTransform({ zoom: 1, panX: -5000, panY: 0 }, [], size)).toBeNull();
+    expect(
+      revealTransform({ zoom: 1, panX: -5000, panY: 0 }, points, { width: 0, height: 0 }),
+    ).toBeNull();
+  });
+
+  it("centers points out of sight and keeps the zoom when they fit", () => {
+    expect(revealTransform({ zoom: 2, panX: -5000, panY: 0 }, points, size)).toEqual({
+      zoom: 2,
+      panX: 500 - 150 * 2,
+      panY: 400 - 125 * 2,
+    });
+  });
+
+  it("zooms out only as much as the points need", () => {
+    const wide = [points[0]!, { x: 300, y: 150 }];
+    const next = revealTransform({ zoom: 8, panX: 0, panY: 0 }, wide, size)!;
+    expect(next.zoom).toBeCloseTo((1000 - 144) / 200);
+    expect(100 * next.zoom + next.panX).toBeCloseTo(72);
+  });
+
+  it("centers a single point", () => {
+    expect(revealTransform({ zoom: 1, panX: -900, panY: 0 }, [{ x: 10, y: 20 }], size)).toEqual({
+      zoom: 1,
+      panX: 490,
+      panY: 380,
     });
   });
 });

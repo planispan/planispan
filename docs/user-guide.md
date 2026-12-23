@@ -2,7 +2,7 @@
 
 [Open Planispan](https://planispan.github.io/planispan/) · [Quick start](../README.md#quick-start)
 
-On this page: [Scales](#scales) · [Measurements and totals](#measurements-and-totals) · [View and settings](#view-and-settings) · [Install and offline](#install-the-app-and-use-it-offline) · [Projects and recovery](#projects-and-recovery) · [Exports](#exports) · [Keyboard controls](#keyboard-controls)
+On this page: [Scales](#scales) · [Measurements and totals](#measurements-and-totals) · [Search](#search) · [View and settings](#view-and-settings) · [Install and offline](#install-the-app-and-use-it-offline) · [Projects and recovery](#projects-and-recovery) · [Exports](#exports) · [Keyboard controls](#keyboard-controls)
 
 Open **?** next to Settings for ten short walkthroughs, from opening a plan to exporting a takeoff. Select a step to play that part of the video. Recordings follow your light or dark theme. The written steps are available offline in the installed web app. Each topic’s poster is cached when you open it online, and its video when you play it online.
 
@@ -73,6 +73,10 @@ In **Classifications**, create dimensions such as Trade with values such as Elec
 **Measurements** lists all pages by default; set the **Page** filter to **This page** or another page to narrow it. It has a search box, a filter menu and a grouping menu (icon buttons; hover for their names) that nests entries by classification. The eye button on a row or group hides or shows it.
 
 **Takeoff** totals all pages, hidden measurements included. The side panel shows the project totals (cost, area, length, perimeter, count and derived quantities, as they apply) and a breakdown by the values of one classification dimension: choose the dimension when there are several, and select a row, or **N more** beyond six, to open the full workspace. The breakdown compares area, or length or count when the project has no area. Lines and Polylines add length, Polygons add perimeter and area, and Count markers add items. Derived area, derived volume and cost are calculated once per value from all its measurements, and a figure that cannot be calculated shows **Not calculable**. Measurements that cannot be calculated are left out with a notice; choose **Inspect** on it to see which ones and why, and select one to jump to its page and details (lists over 50 use **Previous** and **Next**). **Open full workspace** compares totals by page, type or classification and lists the measurements behind each group. Project totals and the page and type breakdowns add every dimension; a classification breakdown there uses only the rates of that dimension, so its rows may not add up to the total, and a note says so when several dimensions have rates.
+
+## Search
+
+**Search** in the top bar (`Cmd/Ctrl+K`) finds tools and actions, pages, measurements, scales, classifications, markups, saved projects, settings and guide topics from one box. Type any part of a name, in any order and without accents, move with the arrows and press `Enter`. A measurement or markup is selected and brought into view on its page, a tool is ready to draw, and a setting opens where it is, highlighted. Something that cannot be used now says why. Before you type, the last five results you opened come first. Everything is searched on your device.
 
 ## View and settings
 
@@ -161,6 +165,7 @@ Use `Cmd` on macOS and `Ctrl` on Windows/Linux. Text fields, dialogs, and native
 | `Cmd/Ctrl+C` / `Cmd/Ctrl+V`                       | Copy / paste selected measurements                  |
 | `Cmd/Ctrl+D` / `F2`                               | Duplicate / rename the selected measurement         |
 | `Delete` or `Backspace`                           | Delete selected measurements                        |
+| `Cmd/Ctrl+K`                                      | Search                                              |
 | `Cmd/Ctrl+O` / `Cmd/Ctrl+E`                       | Projects / Export                                   |
 | `Cmd/Ctrl+Shift+E` (`Cmd/Ctrl+,` in desktop app)  | Settings                                            |
 

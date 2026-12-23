@@ -8,6 +8,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { flushSync } from "react-dom";
 import { MODULE_RELOAD_REQUIRED, retryableImport } from "./retryableImport";
 import { recoverableLazy } from "./recoverableLazy";
 import { afterPageLoad, preloadWhenIdle } from "./idlePreload";
@@ -36,9 +37,14 @@ import { usePdfPageLabels } from "./usePdfPageLabels";
 import { useFileDropZone } from "./useFileDropZone";
 import { useAppPreferenceSetters } from "./useAppPreferenceSetters";
 import { setSelectedCountItem } from "../features/measurements/countItemFocus";
+import { selectMarkups } from "../features/markups/markupStore";
+import { revealOnPlan } from "../features/viewer/planReveal";
 import { rememberLastColorForType } from "../utils/lastUsedColors";
 import { useMeasurementShortcuts } from "./useMeasurementShortcuts";
 import { useAppShortcuts } from "./useAppShortcuts";
+import { preloadSearch, SearchHost, type SearchContext } from "./SearchHost";
+import { requestHelpDialog } from "./helpDialogRequest";
+import { requestSettingsDialog } from "./settingsDialogRequest";
 import { useCalibrationActions } from "./useCalibrationActions";
 import { Modal } from "../components/Modal";
 import { Button, ConfirmationDialog } from "../components/ui";
@@ -373,6 +379,9 @@ function PlanispanApp() {
   const [exportDialogOpen, setExportDialogOpen] = useState(false);
   const [review, setReview] = useState({ version: -1, request: 0 });
   const reviewRequest = review.version === workspaceVersion ? review.request : 0;
+  // Counts the times something asked for the workspace panel, which small windows keep closed.
+  const [workspaceReveal, setWorkspaceReveal] = useState(0);
+  const revealWorkspace = () => setWorkspaceReveal((count) => count + 1);
   const [ExportDialog, setExportDialog] = useState<ExportDialogComponent | null>(null);
   const classificationRates = session?.classificationRates;
   // The currency can only be cleared while no price depends on it.
@@ -575,6 +584,7 @@ function PlanispanApp() {
       preloadSettingsDialog,
       ...editorPreloads,
       preloadPdfRuntime,
+      preloadSearch,
       preloadHelp,
       preloadWhatsNew,
     ]);
@@ -1295,6 +1305,125 @@ function PlanispanApp() {
       }
     : null;
 
+  function goToPage(pageNumber: number): boolean {
+    if (session?.currentPage === pageNumber) return true;
+    if (summaryExportBlocked) {
+      setError(
+        "Finish or cancel the current measurement or scale workflow before switching pages.",
+      );
+      return false;
+    }
+    handlePageChange(pageNumber);
+    return true;
+  }
+  /** Leaves the page ready to select something on it, unless work in progress would be lost. */
+  function selectOnPage(pageNumber: number): boolean {
+    if (summaryExportBlocked) {
+      setError("Finish or cancel the current measurement or scale workflow first.");
+      return false;
+    }
+    goToPage(pageNumber);
+    chooseWorkspaceTool("select");
+    setSelectedCountItem(null);
+    clearSelection();
+    focusViewer();
+    return true;
+  }
+  const requestCloseProject = () => {
+    if (hasUnsavedMemoryProject()) setConfirmingCloseProject(true);
+    else void closeProject();
+  };
+  const openPdfPicker = () => fileInputRef.current?.click();
+  const planSession = activePdf ? session : null;
+  const getSearchContext = (): SearchContext => ({
+    sourcePageLabels,
+    projects: savedProjects,
+    activeProjectId,
+    state: {
+      session: planSession,
+      activeTool,
+      selectedMeasurementIds,
+      canUndo,
+      canRedo,
+      canPaste: measurementClipboard !== null,
+      toolAvailability,
+    },
+    commands: [
+      {
+        id: "open-pdf",
+        title: "Open PDF",
+        detail: "Measure another plan",
+        words: "new file upload import",
+        run: openPdfPicker,
+      },
+      {
+        id: "import-backup",
+        title: "Import project backup",
+        detail: "Open a .planispan or .planmeasure file",
+        words: "restore file open",
+        run: () => projectFileInputRef.current?.click(),
+      },
+      ...(planSession
+        ? [
+            {
+              id: "export-backup",
+              title: "Export project backup",
+              detail: "Save an editable copy as a file",
+              words: "save download planispan",
+              run: () => void exportProject(),
+            },
+            {
+              id: "close-project",
+              title: "Close project",
+              detail: "Go back to the start screen",
+              run: requestCloseProject,
+            },
+          ]
+        : [
+            {
+              id: "sample",
+              title: "Try a sample",
+              detail: "Open the example plan",
+              words: "demo example",
+              run: () => void openSampleProject(),
+            },
+          ]),
+    ],
+    navigation: {
+      goToPage,
+      selectMeasurement: (pageNumber, id) => {
+        const measurement = session?.pages[pageNumber]?.measurements.find((one) => one.id === id);
+        // The page on screen answers a reveal, so the new one has to be there first.
+        if (!measurement || !flushSync(() => selectOnPage(pageNumber))) return;
+        selectWorkspaceMeasurement(id);
+        revealOnPlan(pageNumber, measurement.points);
+      },
+      selectMarkup: (pageNumber, id) => {
+        const markup = session?.pages[pageNumber]?.markups?.find((one) => one.id === id);
+        // Leaving a page drops its selected markups, so the new page has to be there first.
+        if (!markup || !flushSync(() => selectOnPage(pageNumber))) return;
+        selectMarkups([id]);
+        revealOnPlan(pageNumber, markup.points);
+      },
+      openScales: () => setWorkspaceModule("scales"),
+      openClassification: (dimensionId) => setStudioLaunch({ tab: "classifications", dimensionId }),
+      openProject: (projectId) => {
+        if (projectId === activeProjectId && planSession) return;
+        // The project list asks before a project that only exists in memory is lost.
+        if (hasUnsavedMemoryProject()) openProjectLibrary();
+        else void openProject(projectId);
+      },
+      openSetting: requestSettingsDialog,
+      openHelp: requestHelpDialog,
+      chooseTool: (tool) => {
+        chooseTool(tool);
+        focusViewer();
+      },
+      revealWorkspace,
+      onError: setError,
+    },
+  });
+
   return (
     <>
       <AppShell
@@ -1357,10 +1486,7 @@ function PlanispanApp() {
         onPrepareProjects={() => {
           void ProjectLibraryDialog.preload().catch(() => undefined);
         }}
-        onCloseProject={() => {
-          if (hasUnsavedMemoryProject()) setConfirmingCloseProject(true);
-          else void closeProject();
-        }}
+        onCloseProject={requestCloseProject}
         onUndo={undo}
         onRedo={redo}
         onViewSettingsChange={updateSettings}
@@ -1485,7 +1611,7 @@ function PlanispanApp() {
             onDragOver={handleDragOver}
             onDragLeave={handleDragLeave}
             onDrop={handleDrop}
-            revealWorkspaceRequest={reviewRequest}
+            revealWorkspaceRequest={workspaceReveal}
             pdfDocument={activePdf.document}
             sourcePageLabels={sourcePageLabels}
             sourcePageLabelsPending={sourcePageLabelsPending}
@@ -1932,6 +2058,7 @@ function PlanispanApp() {
           </Modal>
         )}
 
+        <SearchHost disabled={loading} plan={activePdf} getContext={getSearchContext} />
         <OverlayHost
           onDialogConfirm={confirmPdfReplacement}
           onDialogCancel={cancelPdfReplacement}
@@ -2032,6 +2159,7 @@ function PlanispanApp() {
               setExportDialogOpen(false);
               setWorkspaceModule("takeoff");
               setReview({ version: workspaceVersion, request: reviewRequest + 1 });
+              revealWorkspace();
             }}
             pageLabels={sourcePageLabels}
             onExportAnnotatedPdf={

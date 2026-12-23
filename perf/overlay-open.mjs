@@ -37,6 +37,7 @@ const surfaces = [
     event: "contextmenu",
     trigger: (page) => page.locator("canvas").last(),
   },
+  { name: "Search", trigger: button(/^Search/) },
   { name: "Help", trigger: button("Help & getting started") },
   { name: "Settings", trigger: button("Settings") },
   { name: "Projects", trigger: button(/^Projects/) },

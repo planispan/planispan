@@ -27,9 +27,9 @@ function press(key: string, overrides: Partial<ComboEvent> = {}): ComboEvent {
 }
 
 describe("action and preset ids", () => {
-  it("lists the 58 stable action ids once each", () => {
-    expect(ACTION_IDS).toHaveLength(58);
-    expect(new Set(ACTION_IDS).size).toBe(58);
+  it("lists the 59 stable action ids once each", () => {
+    expect(ACTION_IDS).toHaveLength(59);
+    expect(new Set(ACTION_IDS).size).toBe(59);
     for (const id of ACTION_IDS) expect(id).toMatch(/^[a-z]+\.[A-Za-z]+$/);
   });
 

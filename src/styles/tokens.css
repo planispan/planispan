@@ -348,6 +348,7 @@
   );
   --dialog-width-export: 1040px;
   --dialog-width-guide: 1184px;
+  --geometry-search-dialog-height: 480px;
   --geometry-studio-dialog-width: 1080px;
   --geometry-studio-dialog-height: 820px;
   --geometry-studio-sidebar-width: 248px;

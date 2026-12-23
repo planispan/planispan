@@ -481,9 +481,21 @@ function Lesson({ topic, clip }: { topic: Topic; clip: string }) {
   );
 }
 
-export default function HelpGuideDialog({ onClose }: { onClose: () => void }) {
+export default function HelpGuideDialog({
+  initialTopic,
+  onClose,
+}: {
+  /** The id of the topic shown first; the first one when omitted. */
+  initialTopic?: string;
+  onClose: () => void;
+}) {
   const { resolvedTheme } = useTheme();
-  const [index, setIndex] = useState(0);
+  const [index, setIndex] = useState(() =>
+    Math.max(
+      0,
+      topics.findIndex((candidate) => candidate.id === initialTopic),
+    ),
+  );
   const tabs = useRef<(HTMLButtonElement | null)[]>([]);
   const id = useId();
   const topic = topics[index]!;

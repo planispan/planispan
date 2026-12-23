@@ -1,5 +1,5 @@
 import type { Point, Tool, ViewTransform } from "../../types/domain";
-import { zoomViewAtPoint } from "../../utils/coordinates";
+import { clampViewerZoom, zoomViewAtPoint } from "../../utils/coordinates";
 
 /**
  * Hand and Space use the primary button; the middle button always invokes the
@@ -36,6 +36,50 @@ export function pinchZoomTransform(
     ...zoomed,
     panX: zoomed.panX + (currentMidpoint.x - startMidpoint.x),
     panY: zoomed.panY + (currentMidpoint.y - startMidpoint.y),
+  };
+}
+
+/** Room left around revealed points, clear of the floating toolbars. */
+const REVEAL_MARGIN_PX = 72;
+
+/**
+ * The view that shows all the points: the current one, as null, when they are already in sight,
+ * otherwise centered on them, zoomed out only as much as they need.
+ */
+export function revealTransform(
+  transform: ViewTransform,
+  points: readonly Point[],
+  size: { width: number; height: number },
+): ViewTransform | null {
+  if (points.length === 0 || size.width <= 0 || size.height <= 0) return null;
+  let [left, top, right, bottom] = [Infinity, Infinity, -Infinity, -Infinity];
+  for (const { x, y } of points) {
+    left = Math.min(left, x);
+    right = Math.max(right, x);
+    top = Math.min(top, y);
+    bottom = Math.max(bottom, y);
+  }
+  const { zoom, panX, panY } = transform;
+  if (
+    left * zoom + panX >= 0 &&
+    right * zoom + panX <= size.width &&
+    top * zoom + panY >= 0 &&
+    bottom * zoom + panY <= size.height
+  )
+    return null;
+  const marginX = Math.min(REVEAL_MARGIN_PX, size.width / 4);
+  const marginY = Math.min(REVEAL_MARGIN_PX, size.height / 4);
+  const next = clampViewerZoom(
+    Math.min(
+      zoom,
+      (size.width - marginX * 2) / Math.max(right - left, Number.EPSILON),
+      (size.height - marginY * 2) / Math.max(bottom - top, Number.EPSILON),
+    ),
+  );
+  return {
+    zoom: next,
+    panX: size.width / 2 - ((left + right) / 2) * next,
+    panY: size.height / 2 - ((top + bottom) / 2) * next,
   };
 }
 

@@ -14,7 +14,7 @@ export const preloadSettingsDialog = () => LazySettingsDialog.preload().catch(()
 
 export interface SettingsButtonProps extends Omit<
   SettingsDialogProps,
-  "onClose" | "initialSection"
+  "onClose" | "initialSection" | "initialSetting"
 > {
   trigger: ReactNode;
   triggerClassName?: string;
@@ -30,13 +30,13 @@ export function SettingsButton({
   ...dialogProps
 }: SettingsButtonProps) {
   const [open, setOpen] = useState(false);
-  const [initialSection, setInitialSection] = useState<SettingsSectionId | undefined>();
+  const [initial, setInitial] = useState<{ section?: SettingsSectionId; setting?: string }>({});
   const shortcut = useShortcutLabel("app.settings");
   const keyShortcuts = useShortcutAria("app.settings");
   useEffect(
     () =>
-      subscribeSettingsDialogRequests((section) => {
-        setInitialSection(section);
+      subscribeSettingsDialogRequests((section, setting) => {
+        setInitial({ section, setting });
         setOpen(true);
       }),
     [],
@@ -56,7 +56,7 @@ export function SettingsButton({
         onPointerEnter={preloadSettingsDialog}
         onFocus={preloadSettingsDialog}
         onClick={() => {
-          setInitialSection(undefined);
+          setInitial({});
           setOpen(true);
         }}
       />
@@ -64,7 +64,8 @@ export function SettingsButton({
         <Suspense fallback={null}>
           <LazySettingsDialog
             {...dialogProps}
-            initialSection={initialSection}
+            initialSection={initial.section}
+            initialSetting={initial.setting}
             onClose={() => setOpen(false)}
           />
         </Suspense>

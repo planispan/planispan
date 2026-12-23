@@ -9,6 +9,8 @@ import { ThemeProvider } from "./themeState";
 import { AppBar } from "./AppBar";
 import { stubDialogMethods, stubMatchMedia } from "../test/domTestUtils";
 import { resetAppPreferences, setAppPreference } from "../utils/appPreferences";
+import * as dispatcher from "../utils/shortcuts/dispatcher";
+import { requestHelpDialog } from "./helpDialogRequest";
 import { requestSettingsDialog } from "./settingsDialogRequest";
 
 const appBarCss = stylesheet("AppBar.module.css");
@@ -154,6 +156,7 @@ describe("AppBar", () => {
       ).map((action) => action.getAttribute("aria-label") || action.textContent?.trim()),
     ).toEqual([
       "Close project",
+      "Search",
       "Undo",
       "Redo",
       "Export",
@@ -202,6 +205,20 @@ describe("AppBar", () => {
     expect(ready.onRedo).not.toHaveBeenCalled();
   });
 
+  it("opens the search from its button and the guide on the topic asked for", async () => {
+    const run = vi.spyOn(dispatcher, "runShortcutAction").mockReturnValue(true);
+    renderAppBar();
+    act(() => buttonByLabel("Search").click());
+    expect(run).toHaveBeenCalledExactlyOnceWith("app.search");
+    await import("./HelpGuideDialog");
+    await act(async () => requestHelpDialog("rates"));
+    await vi.waitFor(() =>
+      expect(document.querySelector('[role="tab"][aria-selected="true"]')?.textContent).toBe(
+        "Rates",
+      ),
+    );
+  });
+
   it("uses the ghost variant for Export alongside Projects", () => {
     renderAppBar();
     const actions = Array.from(container!.querySelectorAll<HTMLButtonElement>("header button"));
@@ -223,6 +240,7 @@ describe("AppBar", () => {
     expect(
       actions.map((action) => action.getAttribute("aria-label") || action.textContent),
     ).toEqual([
+      "Search",
       "Undo",
       "Redo",
       "Export",
@@ -231,7 +249,7 @@ describe("AppBar", () => {
       "Help & getting started",
       "Settings",
     ]);
-    expect(actions.map((action) => action.tabIndex)).toEqual([0, -1, -1, -1, -1, -1, -1]);
+    expect(actions.map((action) => action.tabIndex)).toEqual([0, -1, -1, -1, -1, -1, -1, -1]);
 
     act(() => actions[0]?.focus());
     press("ArrowRight");
@@ -239,7 +257,7 @@ describe("AppBar", () => {
     press("ArrowRight");
     expect(document.activeElement).toBe(actions[2]);
     press("End");
-    expect(document.activeElement).toBe(actions[6]);
+    expect(document.activeElement).toBe(actions[7]);
     press("ArrowRight");
     expect(document.activeElement).toBe(actions[0]);
     expect(actions.filter((action) => action.tabIndex === 0)).toEqual([actions[0]]);
