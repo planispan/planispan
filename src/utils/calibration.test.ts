@@ -145,13 +145,20 @@ describe("calibration helpers and reference edits", () => {
       },
     };
     expect(isValidCalibrationForAuthoring(tiltedXy)).toBe(false);
-    expect(isValidCalibrationReferenceEdit(uniform, "uniform")).toBe(true);
-    expect(isValidCalibrationReferenceEdit(uniform, "x")).toBe(false);
-    expect(isValidCalibrationReferenceEdit(validXy, "uniform")).toBe(false);
-    expect(isValidCalibrationReferenceEdit(validXy, "x")).toBe(true);
-    expect(isValidCalibrationReferenceEdit(validXy, "y")).toBe(true);
-    expect(isValidCalibrationReferenceEdit(tiltedXy, "x")).toBe(false);
-    expect(isValidCalibrationReferenceEdit(tiltedXy, "y")).toBe(false);
+    expect(isValidCalibrationReferenceEdit(uniform, "uniform", null)).toBe(true);
+    expect(isValidCalibrationReferenceEdit(uniform, "x", null)).toBe(false);
+    expect(isValidCalibrationReferenceEdit(validXy, "uniform", null)).toBe(false);
+    expect(isValidCalibrationReferenceEdit(validXy, "x", null)).toBe(true);
+    expect(isValidCalibrationReferenceEdit(validXy, "y", null)).toBe(true);
+    expect(isValidCalibrationReferenceEdit(tiltedXy, "x", null)).toBe(false);
+    expect(isValidCalibrationReferenceEdit(tiltedXy, "y", null)).toBe(false);
+    // One that was already slanted can move, but not turn.
+    const slantedXy: PageState["calibrations"][number] = {
+      ...validXy,
+      xReference: { start: { x: 0, y: 0 }, end: { x: 10, y: 3 }, referenceDistanceMm: 2000 },
+    };
+    expect(isValidCalibrationReferenceEdit(slantedXy, "x", slantedXy)).toBe(true);
+    expect(isValidCalibrationReferenceEdit(slantedXy, "x", validXy)).toBe(false);
   });
 
   it("extracts and replaces reference endpoints without mutating the source calibration", () => {

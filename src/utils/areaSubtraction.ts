@@ -25,6 +25,8 @@ export const SUBTRACTION_ELLIPSE_SEGMENTS = 72;
 const VERTEX_TOLERANCE = 1e-6;
 const PROBE_OFFSET = 1e-7;
 const MIN_AREA = 1e-3;
+/** Page points. What a hand-drawn cut leaves along an edge below this is not worth a measurement. */
+const MIN_PIECE_THICKNESS = 1;
 
 /** A ring of canonical vertex ids, remembering the shape it came from. */
 interface InputRing {
@@ -340,6 +342,21 @@ function netArea(piece: SubtractedArea): number {
     return Math.PI * rx * ry;
   };
   return (piece.cutouts ?? []).reduce((total, cutout) => total - area(cutout), area(piece));
+}
+
+/** Mean width of a long piece: a strip of area A and outline P is about 2A / P wide. */
+function thickness(piece: SubtractedArea): number {
+  const outline = shapeRing(piece);
+  const perimeter = outline.reduce((total, point, index) => {
+    const next = outline[(index + 1) % outline.length]!;
+    return total + Math.hypot(next.x - point.x, next.y - point.y);
+  }, 0);
+  return (2 * netArea(piece)) / perimeter;
+}
+
+/** The pieces worth a measurement of their own: the largest, and any wide enough to be seen. */
+export function withoutSlivers(pieces: readonly SubtractedArea[]): SubtractedArea[] {
+  return pieces.filter((piece, index) => index === 0 || thickness(piece) >= MIN_PIECE_THICKNESS);
 }
 
 /** Boolean subtraction of the participating shapes, as pieces with their own holes. */

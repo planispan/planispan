@@ -862,6 +862,10 @@ function PlanispanApp() {
     isValidCalibrationReferenceEdit(
       calibrationReferencePreview,
       calibrationReferenceEdit.reference,
+      findPageCalibration(
+        session!.pages[calibrationReferenceEdit.pageNumber]!,
+        calibrationReferenceEdit.calibrationId,
+      ),
     ),
   );
   const previewPage = getPreviewPage(

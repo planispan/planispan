@@ -339,7 +339,7 @@ export function useCalibrationActions({
       !edit ||
       !preview ||
       !calibration ||
-      !isValidCalibrationReferenceEdit(preview, edit.reference)
+      !isValidCalibrationReferenceEdit(preview, edit.reference, calibration)
     ) {
       setError("Place the reference points in a valid position before saving.");
       return;

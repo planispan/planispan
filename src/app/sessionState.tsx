@@ -39,14 +39,12 @@ import {
   hasValidAreaCutouts,
   hasValidMeasurementPoints,
   isAreaMeasurement,
-  isValidPageCalibration,
   measurementPathSpecs,
 } from "../utils/geometry";
 import {
   findPageCalibration,
   getActiveCalibration,
   getCalibrationReference,
-  isReferenceMove,
   isValidCalibrationForAuthoring,
   isValidCalibrationReferenceEdit,
   replaceCalibrationReferencePoints,
@@ -1006,6 +1004,15 @@ export function sessionReducer(
       ) {
         return { ...state, error: "This cutout leaves an area that cannot be drawn." };
       }
+      // Cutting "Room" or "Room (2)" again goes on counting instead of repeating a name.
+      const baseName = measurement.name.replace(/ \(\d+\)$/, "");
+      const usedNames = new Set(state.session.pages[pageNumber]!.measurements.map((m) => m.name));
+      const nextName = () => {
+        let number = 2;
+        while (usedNames.has(`${baseName} (${number})`)) number += 1;
+        usedNames.add(`${baseName} (${number})`);
+        return `${baseName} (${number})`;
+      };
       const areas = pieces.map((piece, index): Measurement => {
         const area = {
           ...measurement,
@@ -1017,7 +1024,7 @@ export function sessionReducer(
         if (piece.cutouts?.length) area.cutouts = cloneCutouts(piece.cutouts);
         if (index > 0) {
           area.id = newIds[index - 1]!;
-          area.name = `${measurement.name} (${index + 1})`;
+          area.name = nextName();
           delete area.labelOffset;
         }
         return area;
@@ -1896,9 +1903,7 @@ function updateCalibrationReferencePoints(
     !page ||
     !current ||
     !updatedCalibration ||
-    // Older projects can hold slanted X/Y references; moving one keeps it as it was.
-    (!(isReferenceMove(current, points) && isValidPageCalibration(updatedCalibration)) &&
-      !isValidCalibrationReferenceEdit(updatedCalibration, reference))
+    !isValidCalibrationReferenceEdit(updatedCalibration, reference, calibration)
   ) {
     return {
       ...state,

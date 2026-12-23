@@ -3,6 +3,7 @@ import type { AreaCutout, Point } from "../types/domain";
 import {
   subtractFromArea,
   SUBTRACTION_ELLIPSE_SEGMENTS,
+  withoutSlivers,
   type SubtractedArea,
 } from "./areaSubtraction";
 import {
@@ -51,6 +52,20 @@ function pieces(area: SubtractedArea, cutout: AreaCutout): SubtractedArea[] {
 }
 
 const areas = (result: SubtractedArea[]) => result.map((piece) => Math.round(netArea(piece)));
+
+describe("withoutSlivers", () => {
+  it("drops the strip a hand-drawn cut leaves along an edge, but not a narrow piece", () => {
+    const strip = pieces(square, rect(80, -5, 99.8, 105));
+    expect(areas(strip)).toEqual([8000, 20]);
+    expect(areas(withoutSlivers(strip))).toEqual([8000]);
+    expect(withoutSlivers(pieces(square, rect(80, -5, 97, 105)))).toHaveLength(2);
+  });
+
+  it("keeps the largest piece however thin it is", () => {
+    const thin = pieces(square, rect(0.4, -5, 105, 105));
+    expect(withoutSlivers(thin)).toEqual(thin);
+  });
+});
 
 describe("subtractFromArea", () => {
   it("adds an interior cutout without touching the shapes", () => {

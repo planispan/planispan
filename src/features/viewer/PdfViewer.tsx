@@ -80,7 +80,7 @@ import {
   useShortcutHandlers,
 } from "../../utils/shortcuts/dispatcher";
 import { getShortcutSnapshot } from "../../utils/shortcuts/store";
-import { subtractFromArea } from "../../utils/areaSubtraction";
+import { subtractFromArea, withoutSlivers } from "../../utils/areaSubtraction";
 import { boxFromCorners } from "../../utils/quickShapesCore";
 import { buildDraftPreviewPoints } from "./draftPreview";
 import { drawMeasurementOutlineScene } from "./annotationKonva";
@@ -576,22 +576,22 @@ export function PdfViewer({
         const result =
           target && isAreaMeasurement(target) ? subtractFromArea(target, cutout) : null;
         // A cutout inside the area only adds a hole; any other reshapes it, maybe into pieces.
-        const [piece] = result?.status === "ok" ? result.pieces : [];
-        const accepted =
-          result?.status === "ok" && piece
-            ? result.pieces.length === 1 && piece.points === target!.points
-              ? setPolygonCutouts({
-                  pageNumber: page.pageNumber,
-                  id: targetId,
-                  cutouts: piece.cutouts ?? [],
-                })
-              : replaceArea({
-                  pageNumber: page.pageNumber,
-                  id: targetId,
-                  pieces: result.pieces,
-                  newIds: result.pieces.slice(1).map(() => crypto.randomUUID()),
-                })
-            : false;
+        const pieces = result?.status === "ok" ? withoutSlivers(result.pieces) : [];
+        const [piece] = pieces;
+        const accepted = piece
+          ? pieces.length === 1 && piece.points === target!.points
+            ? setPolygonCutouts({
+                pageNumber: page.pageNumber,
+                id: targetId,
+                cutouts: piece.cutouts ?? [],
+              })
+            : replaceArea({
+                pageNumber: page.pageNumber,
+                id: targetId,
+                pieces,
+                newIds: pieces.slice(1).map(() => crypto.randomUUID()),
+              })
+          : false;
         if (!accepted) {
           if (result && result.status !== "ok") setError(SUBTRACTION_ERRORS[result.status]);
           if (completedDraftCommandRef.current === sourceDraft)

@@ -94,6 +94,29 @@ describe("replacing an area with what a cutout leaves", () => {
     expect(measurements[2]).not.toHaveProperty("labelOffset");
   });
 
+  it("goes on counting when a piece is cut again", () => {
+    const halves: AreaPiece[] = [
+      { type: "polygon", points: square(0, 0, 40) },
+      { type: "polygon", points: square(60, 0, 40) },
+    ];
+    const cut = (state: ReturnType<typeof fixture>, id: string, newId: string) =>
+      sessionReducer(state, {
+        type: "REPLACE_AREA",
+        pageNumber: 1,
+        id,
+        pieces: halves,
+        newIds: [newId],
+      }) as ReturnType<typeof fixture>;
+    const state = cut(cut(cut(fixture(), "room", "b"), "room", "c"), "b", "d");
+    const names = state.session!.pages[1]!.measurements.map((item) => item.name);
+    expect(names.filter((name) => name.startsWith("Room")).sort()).toEqual([
+      "Room",
+      "Room (2)",
+      "Room (3)",
+      "Room (4)",
+    ]);
+  });
+
   it.each([
     ["no pieces", [], [], "room", "Measurement IDs must be unique across the session."],
     [
