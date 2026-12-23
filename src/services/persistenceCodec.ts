@@ -21,6 +21,7 @@ import type {
   SessionV18,
   SessionV19,
   SessionV20,
+  SessionV21,
 } from "../types/domain";
 import { hasValidMeasurementPoints, hasValidMeasurementPointSequence } from "../utils/geometry";
 import { placeholderPointsFor } from "../utils/quickShapesCore";
@@ -47,6 +48,7 @@ import {
   assertValidSessionV19,
   assertValidSessionV20,
   assertValidSessionV21,
+  assertValidSessionV22,
   isObject,
   isPageCalibrationV2,
   isPageCalibrationV3,
@@ -64,6 +66,7 @@ import {
   canonicalizeSessionV19,
   canonicalizeSessionV20,
   canonicalizeSessionV21,
+  canonicalizeSessionV22,
   migrateAndCanonicalizeSessionV9,
   migrateSessionV1,
   migrateSessionV2,
@@ -84,10 +87,11 @@ import {
   migrateSessionV18,
   migrateSessionV19,
   migrateSessionV20,
+  migrateSessionV21,
 } from "./persistenceMigrations";
 
 export function serializeSession(session: CurrentSession): string {
-  assertValidSessionV21(session as unknown as Record<string, unknown>);
+  assertValidSessionV22(session as unknown as Record<string, unknown>);
   return JSON.stringify(session);
 }
 
@@ -223,6 +227,7 @@ function finalizeDecodedSession(
     | SessionV18
     | SessionV19
     | SessionV20
+    | SessionV21
     | CurrentSession,
   classificationRepairRequired = false,
 ): DecodedSession {
@@ -235,7 +240,8 @@ function finalizeDecodedSession(
   const sessionV18 = sessionV17.schemaVersion === 17 ? migrateSessionV17(sessionV17) : sessionV17;
   const sessionV19 = sessionV18.schemaVersion === 18 ? migrateSessionV18(sessionV18) : sessionV18;
   const sessionV20 = sessionV19.schemaVersion === 19 ? migrateSessionV19(sessionV19) : sessionV19;
-  const session = sessionV20.schemaVersion === 20 ? migrateSessionV20(sessionV20) : sessionV20;
+  const sessionV21 = sessionV20.schemaVersion === 20 ? migrateSessionV20(sessionV20) : sessionV20;
+  const session = sessionV21.schemaVersion === 21 ? migrateSessionV21(sessionV21) : sessionV21;
   const incompatibleMeasurementIds = Object.values(session.pages).flatMap((page) =>
     page.measurements
       .filter((measurement) => !hasValidMeasurementPoints(measurement.type, measurement.points))
@@ -246,12 +252,12 @@ function finalizeDecodedSession(
     incompatibleMeasurementIds,
   };
   if (!needsSessionRepair(repairNeeded)) {
-    assertValidSessionV21(session as unknown as Record<string, unknown>);
+    assertValidSessionV22(session as unknown as Record<string, unknown>);
     return { session, repairNeeded };
   }
 
   // Validate every other migrated field without changing the repairable snapshot returned below.
-  const validationProbe = canonicalizeSessionV21(session);
+  const validationProbe = canonicalizeSessionV22(session);
   for (const page of Object.values(validationProbe.pages)) {
     page.measurements = page.measurements.map((measurement) =>
       hasValidMeasurementPoints(measurement.type, measurement.points)
@@ -262,7 +268,7 @@ function finalizeDecodedSession(
           },
     );
   }
-  assertValidSessionV21(
+  assertValidSessionV22(
     validationProbe as unknown as Record<string, unknown>,
     classificationRepairRequired,
   );
@@ -526,12 +532,22 @@ export function deserializeSessionForRecovery(serialized: string): DecodedSessio
       value.classificationCatalog,
     );
     assertValidSessionV21(value, classificationRepairRequired);
-    const session = canonicalizeSessionV21(value as unknown as CurrentSession);
-    assertValidSessionV21(
+    return finalizeDecodedSession(
+      canonicalizeSessionV21(value as unknown as SessionV21),
+      classificationRepairRequired,
+    );
+  }
+  if (value.schemaVersion === 22) {
+    const classificationRepairRequired = requiresClassificationNameRepair(
+      value.classificationCatalog,
+    );
+    assertValidSessionV22(value, classificationRepairRequired);
+    const session = canonicalizeSessionV22(value as unknown as CurrentSession);
+    assertValidSessionV22(
       session as unknown as Record<string, unknown>,
       classificationRepairRequired,
     );
-    // Both the V21 input and its canonical form must have valid measurement
+    // Both the V22 input and its canonical form must have valid measurement
     // geometry. Only migrated older schemas can need separate geometry repair.
     return {
       session,

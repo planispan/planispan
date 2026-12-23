@@ -22,7 +22,7 @@
   color: var(--color-text-primary);
   font-family: var(--font-family-sans);
   font-size: var(--font-size-base);
-  font-weight: var(--font-weight-medium);
+  font-weight: var(--font-weight-regular);
   line-height: var(--line-height-base);
 }
 
@@ -35,7 +35,7 @@
   color: var(--color-text-primary);
   font-family: var(--font-family-sans);
   font-size: var(--font-size-base);
-  font-weight: var(--font-weight-medium);
+  font-weight: var(--font-weight-regular);
   line-height: var(--line-height-base);
   background-color: var(--color-surface-field);
   border: var(--border-width) solid transparent;
@@ -131,5 +131,5 @@
 
 .error {
   color: var(--color-danger-semantic);
-  font-weight: var(--font-weight-medium);
+  font-weight: var(--font-weight-regular);
 }

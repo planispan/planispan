@@ -1,0 +1,103 @@
+/* A fixed height: the box stays still while the results change under it. */
+.dialog {
+  height: var(--geometry-search-dialog-height);
+}
+
+.header > :last-child {
+  flex: 1 1 auto;
+}
+
+/* The bar is the field: no box inside another one. */
+.header {
+  padding: 0 var(--space-8);
+}
+
+.header .field {
+  background: transparent;
+}
+
+.body {
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  overflow: hidden;
+}
+
+.list {
+  composes: scrollSurface overlayScroll from global;
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: var(--space-8);
+  overflow-y: auto;
+}
+
+.rows {
+  box-sizing: border-box;
+}
+
+/* Every row has the same height, headings included, so the visible ones come from the scroll. */
+.heading,
+.row {
+  box-sizing: border-box;
+  height: var(--target-current);
+  display: flex;
+  align-items: center;
+  padding: 0 var(--space-8);
+  line-height: var(--line-height-base);
+}
+
+.heading {
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-secondary);
+  font-weight: var(--font-weight-medium);
+}
+
+.row {
+  gap: var(--space-12);
+  border-radius: var(--radius-control);
+  color: var(--color-text-primary);
+  font-size: var(--font-size-base);
+  cursor: pointer;
+}
+
+.row[aria-selected="true"] {
+  background: var(--color-selection-surface);
+}
+
+.title,
+.detail {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.title {
+  flex: 0 1 auto;
+}
+
+.detail {
+  flex: 1 1 0;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-secondary);
+}
+
+.shortcut {
+  flex: none;
+  margin-left: auto;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-secondary);
+}
+
+.row[aria-disabled="true"] {
+  color: var(--color-text-disabled);
+  cursor: not-allowed;
+}
+
+.empty {
+  padding: var(--space-16);
+  font-size: var(--font-size-base);
+}
+
+.status {
+  composes: visuallyHidden from global;
+}

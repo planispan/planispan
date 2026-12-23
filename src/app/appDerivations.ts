@@ -87,7 +87,11 @@ export function getToolAvailability(
     disabledReason: primaryToolsLocked ? primaryToolLockReason : precisionAuthoringDisabledReason,
   };
   // Every measurement tool gets an entry, so a new tool cannot appear enabled without a scale.
-  const availability: ToolAvailabilityMap = { select: navigation, hand: navigation };
+  const availability: ToolAvailabilityMap = {
+    select: navigation,
+    hand: navigation,
+    markup: navigation,
+  };
   for (const type of MEASUREMENT_TYPES) {
     availability[type] = measurementTypeRequiresScale(type) ? scaled : unscaled;
   }

@@ -28,7 +28,7 @@ export function Row({ label, help, children }: RowProps) {
   const labelId = useId();
   const helpId = useId();
   return (
-    <div className={styles.settingRow}>
+    <div className={styles.settingRow} data-setting={label}>
       <div className={styles.settingCopy}>
         {/* A span, not a <label for>: clicking the name must not activate the control. */}
         <span id={labelId} className={styles.settingLabel}>

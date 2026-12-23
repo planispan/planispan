@@ -24,6 +24,7 @@ import {
   moveKeyboardCursor,
   type KeyboardMeasurement,
 } from "./keyboardGeometry";
+import { constrainMeasurementTranslation, translateMeasurementPoints } from "./measurementDrag";
 import type { SnapTarget } from "./snapping";
 import type { CalibrationReferenceEditPreview } from "./PdfAnnotationLayer";
 
@@ -260,11 +261,12 @@ export function useKeyboardGeometry(options: KeyboardGeometryOptions) {
     );
   }
 
-  function chooseReferenceTarget(vertex: number) {
-    if (disabled || !options.referenceEdit || (vertex !== 0 && vertex !== 1)) return;
-    referenceVertexRef.current = vertex;
-    setReferenceTarget(vertex);
-    const point = options.referenceEdit.points[vertex]!;
+  /** 0 and 1 are the ends of the reference; 2 moves both, which keeps its scale. */
+  function chooseReferenceTarget(target: number) {
+    if (disabled || !options.referenceEdit || ![0, 1, 2].includes(target)) return;
+    referenceVertexRef.current = target;
+    setReferenceTarget(target);
+    const point = options.referenceEdit.points[target % 2]!;
     updateCursor(point);
     options.revealPoint?.(point);
   }
@@ -322,14 +324,26 @@ export function useKeyboardGeometry(options: KeyboardGeometryOptions) {
     const currentEdit = editRef.current;
     if (options.referenceEdit) {
       if (event.key === "[" || event.key === "]" || event.key.toLowerCase() === "n") {
-        chooseReferenceTarget(1 - referenceVertexRef.current);
+        const step = event.key === "[" || (event.key !== "]" && event.shiftKey) ? 2 : 1;
+        chooseReferenceTarget((referenceVertexRef.current + step) % 3);
         return true;
       }
       if (arrow) {
         options.cancelPointerEdit();
-        const points: [Point, Point] = [...options.referenceEdit.points];
-        const next = movementPoint(points[referenceVertexRef.current]!, event);
-        points[referenceVertexRef.current] = next;
+        const target = referenceVertexRef.current;
+        let points: [Point, Point] = [...options.referenceEdit.points];
+        const from = points[target % 2]!;
+        let next = movementPoint(from, event);
+        if (target === 2) {
+          const delta = { x: next.x - from.x, y: next.y - from.y };
+          points = translateMeasurementPoints(
+            points,
+            constrainMeasurementTranslation(points, delta, bounds),
+          ) as [Point, Point];
+          next = points[0];
+        } else {
+          points[target] = next;
+        }
         options.onReferenceChange(points);
         options.revealPoint?.(next);
         updateCursor(next);

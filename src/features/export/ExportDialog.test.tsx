@@ -60,7 +60,7 @@ let restoreDialogMethods = () => {};
 
 function sessionFixture(): CurrentSession {
   return {
-    schemaVersion: 21,
+    schemaVersion: 22,
     pdf: { name: "sample.pdf", size: 10, lastModified: 1 },
     pageCount: 1,
     currentPage: 1,

@@ -40,9 +40,9 @@ const RECOVERED_PLAN_STARTUP_OPTIONS: Array<{
   value: RecoveredPlanStartupWorkspace;
   label: string;
 }> = [
-  { value: "scales", label: "Scales" },
   { value: "measurements", label: "Measurements" },
   { value: "takeoff", label: "Takeoff" },
+  { value: "scales", label: "Scales" },
 ];
 
 const PROJECTS_SHOWN_OPTIONS = [

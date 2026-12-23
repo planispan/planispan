@@ -1,9 +1,9 @@
 .checkControls {
-  composes: overlaySurface from global;
+  composes: overlaySurface overlayEnter from global;
 }
 
 .checkResult {
-  composes: overlaySurface from global;
+  composes: overlaySurface overlayEnter from global;
 }
 
 .checkControls,
@@ -29,6 +29,11 @@
   gap: var(--space-4);
 }
 
+.precisionModes {
+  display: flex;
+  gap: var(--space-4);
+}
+
 .instructions span {
   overflow: hidden;
   color: var(--color-text-secondary);
@@ -39,7 +44,7 @@
 }
 
 .instructions strong {
-  font-weight: var(--font-weight-semibold);
+  font-weight: var(--font-weight-medium);
 }
 
 .checkOverlay {
@@ -137,7 +142,7 @@
 .comparison dd,
 .differences dd {
   margin: 0;
-  font-weight: var(--font-weight-semibold);
+  font-weight: var(--font-weight-medium);
   font-variant-numeric: var(--font-variant-numeric-quantities);
   overflow-wrap: anywhere;
 }

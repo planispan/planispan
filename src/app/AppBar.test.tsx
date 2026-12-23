@@ -9,6 +9,8 @@ import { ThemeProvider } from "./themeState";
 import { AppBar } from "./AppBar";
 import { stubDialogMethods, stubMatchMedia } from "../test/domTestUtils";
 import { resetAppPreferences, setAppPreference } from "../utils/appPreferences";
+import * as dispatcher from "../utils/shortcuts/dispatcher";
+import { requestHelpDialog } from "./helpDialogRequest";
 import { requestSettingsDialog } from "./settingsDialogRequest";
 
 const appBarCss = stylesheet("AppBar.module.css");
@@ -154,6 +156,7 @@ describe("AppBar", () => {
       ).map((action) => action.getAttribute("aria-label") || action.textContent?.trim()),
     ).toEqual([
       "Close project",
+      "Search",
       "Undo",
       "Redo",
       "Export",
@@ -202,6 +205,20 @@ describe("AppBar", () => {
     expect(ready.onRedo).not.toHaveBeenCalled();
   });
 
+  it("opens the search from its button and the guide on the topic asked for", async () => {
+    const run = vi.spyOn(dispatcher, "runShortcutAction").mockReturnValue(true);
+    renderAppBar();
+    act(() => buttonByLabel("Search").click());
+    expect(run).toHaveBeenCalledExactlyOnceWith("app.search");
+    await import("./HelpGuideDialog");
+    await act(async () => requestHelpDialog("rates"));
+    await vi.waitFor(() =>
+      expect(document.querySelector('[role="tab"][aria-selected="true"]')?.textContent).toBe(
+        "Rates",
+      ),
+    );
+  });
+
   it("uses the ghost variant for Export alongside Projects", () => {
     renderAppBar();
     const actions = Array.from(container!.querySelectorAll<HTMLButtonElement>("header button"));
@@ -223,6 +240,7 @@ describe("AppBar", () => {
     expect(
       actions.map((action) => action.getAttribute("aria-label") || action.textContent),
     ).toEqual([
+      "Search",
       "Undo",
       "Redo",
       "Export",
@@ -231,7 +249,7 @@ describe("AppBar", () => {
       "Help & getting started",
       "Settings",
     ]);
-    expect(actions.map((action) => action.tabIndex)).toEqual([0, -1, -1, -1, -1, -1, -1]);
+    expect(actions.map((action) => action.tabIndex)).toEqual([0, -1, -1, -1, -1, -1, -1, -1]);
 
     act(() => actions[0]?.focus());
     press("ArrowRight");
@@ -239,7 +257,7 @@ describe("AppBar", () => {
     press("ArrowRight");
     expect(document.activeElement).toBe(actions[2]);
     press("End");
-    expect(document.activeElement).toBe(actions[6]);
+    expect(document.activeElement).toBe(actions[7]);
     press("ArrowRight");
     expect(document.activeElement).toBe(actions[0]);
     expect(actions.filter((action) => action.tabIndex === 0)).toEqual([actions[0]]);
@@ -276,6 +294,13 @@ describe("AppBar", () => {
       expect(appBarCss.rule(selector, "@media (max-width: 620px)").display).toBe("none");
     for (const selector of [".documentName", ".actions .feedbackTrigger"])
       expect(appBarCss.rule(selector, "@media (max-width: 420px)").display).toBe("none");
+    for (const action of ["helpAction", "feedbackTrigger"])
+      expect(
+        appBarCss.rule(
+          `.appBar:has(.identityGroup[data-document]) .${action}`,
+          "@media (max-width: 580px)",
+        ).display,
+      ).toBe("none");
   });
 
   it("does not route portal Home/End keys back through the AppBar toolbar", async () => {
@@ -294,6 +319,18 @@ describe("AppBar", () => {
     expect(document.activeElement).toBe(focusedSetting);
   });
 
+  it("opens help with its key, but not over another dialog", () => {
+    renderAppBar();
+    const help = () => buttonByLabel("Help & getting started").getAttribute("aria-expanded");
+    const dialog = document.body.appendChild(document.createElement("dialog"));
+    dialog.setAttribute("open", "");
+    press("?");
+    expect(help()).toBe("false");
+    dialog.remove();
+    expect(press("?").defaultPrevented).toBe(true);
+    expect(help()).toBe("true");
+  });
+
   it("opens progressive help, navigates the videos and hands off to Shortcuts", async () => {
     renderAppBar();
     await import("./HelpGuideDialog");
@@ -301,21 +338,21 @@ describe("AppBar", () => {
     await act(async () => help.click());
     const selected = () =>
       document.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]');
-    expect(selected()?.textContent).toBe("Scale");
+    expect(selected()?.textContent).toBe("Open");
     const video = () => document.querySelector("video")!;
     expect(video().autoplay).toBe(false);
     expect(video().preload).toBe("none");
-    expect(video().src).toContain("scale-light.mp4");
-    expect(video().poster).toContain("scale-light.jpg");
+    expect(video().src).toContain("open-light.mp4");
+    expect(video().poster).toContain("open-light.jpg");
     expect(
       Array.from(document.querySelectorAll("dialog a"), (link) => link.textContent?.trim()),
     ).toEqual(["User guide", "Feedback"]);
-    expect(document.querySelectorAll('[role="tab"]')).toHaveLength(6);
+    expect(document.querySelectorAll('[role="tab"]')).toHaveLength(10);
     const play = vi.spyOn(video(), "play").mockResolvedValue(undefined);
     const steps = document.querySelectorAll<HTMLButtonElement>("dialog ol button");
     act(() => steps[2]!.click());
     expect(play).toHaveBeenCalledOnce();
-    expect(video().currentTime).toBe(9);
+    expect(video().currentTime).toBe(7);
     act(() => {
       video().dispatchEvent(new Event("timeupdate"));
     });
@@ -323,8 +360,8 @@ describe("AppBar", () => {
     expect(document.querySelectorAll('dialog a[rel="noopener noreferrer"]')).toHaveLength(2);
     act(() => selected()?.focus());
     press("ArrowRight");
-    expect(selected()?.textContent).toBe("Measure");
-    expect(video().src).toContain("measure-light.mp4");
+    expect(selected()?.textContent).toBe("Scale");
+    expect(video().src).toContain("scale-light.mp4");
     expect(video().currentTime).toBe(0);
     press("End");
     expect(selected()?.textContent).toBe("Export");

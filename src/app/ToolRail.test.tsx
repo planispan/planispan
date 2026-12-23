@@ -108,7 +108,7 @@ afterEach(() => {
 });
 
 describe("ToolRail V2", () => {
-  it("renders exactly the nine mutually exclusive primary tools", () => {
+  it("renders exactly the ten mutually exclusive primary tools", () => {
     renderRail();
 
     expect(toolButtons().map((candidate) => candidate.dataset.toolId)).toEqual([
@@ -121,6 +121,7 @@ describe("ToolRail V2", () => {
       "ellipse",
       "cloud",
       "count",
+      "markup",
     ]);
     expect(container?.querySelector('[data-tool-id="snap"]')).toBeNull();
     expect(container?.querySelector('[data-tool-id="orthogonal"]')).toBeNull();
@@ -155,7 +156,7 @@ describe("ToolRail V2", () => {
     press("ArrowDown");
     expect(document.activeElement).toBe(button("polyline"));
     press("End");
-    expect(document.activeElement).toBe(button("count"));
+    expect(document.activeElement).toBe(button("markup"));
     press("Home");
     expect(document.activeElement).toBe(button("select"));
     expect(toolButtons().filter((candidate) => candidate.tabIndex === 0)).toHaveLength(1);
@@ -173,7 +174,7 @@ describe("ToolRail V2", () => {
     ]);
   });
 
-  it("uses one Narrow launcher and exposes the same nine tools on demand", () => {
+  it("uses one Narrow launcher and exposes the same ten tools on demand", () => {
     renderRail({}, { narrow: true });
     const launcher = container?.querySelector<HTMLButtonElement>('button[aria-label="Tools"]');
     expect(launcher).not.toBeNull();
@@ -192,6 +193,7 @@ describe("ToolRail V2", () => {
       "ellipse",
       "cloud",
       "count",
+      "markup",
     ]);
     expect(container?.querySelector('[role="toolbar"]')?.getAttribute("aria-orientation")).toBe(
       "vertical",
@@ -289,7 +291,7 @@ describe("ToolRail V2", () => {
     const firstLauncher = container?.querySelector<HTMLButtonElement>('button[aria-label="Tools"]');
     if (!firstLauncher) throw new Error("Tools launcher was not rendered.");
     act(() => firstLauncher.click());
-    expect(toolButtons()).toHaveLength(9);
+    expect(toolButtons()).toHaveLength(10);
 
     act(() => {
       root!.render(
@@ -349,6 +351,7 @@ describe("ToolRail shortcut labels", () => {
       ["Ellipse, shortcut I", "I"],
       ["Cloud, shortcut K", "K"],
       ["Count, shortcut C", "C"],
+      ["Markup, shortcut U", "U"],
     ]);
   });
 

@@ -37,7 +37,7 @@
   gap: var(--space-4);
   color: var(--color-text-secondary);
   font-size: var(--font-size-base);
-  font-weight: var(--font-weight-medium);
+  font-weight: var(--font-weight-regular);
   line-height: var(--line-height-base);
 }
 
@@ -55,7 +55,7 @@
 .fractionField > span {
   color: var(--color-text-secondary);
   font-size: var(--font-size-base);
-  font-weight: var(--font-weight-medium);
+  font-weight: var(--font-weight-regular);
   line-height: var(--line-height-base);
 }
 
@@ -105,7 +105,7 @@
   margin-bottom: calc(var(--space-8) - var(--space-16));
   color: var(--color-text-secondary);
   font-size: var(--font-size-secondary);
-  font-weight: var(--font-weight-medium);
+  font-weight: var(--font-weight-regular);
   line-height: var(--line-height-secondary);
 }
 

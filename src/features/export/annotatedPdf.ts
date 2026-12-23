@@ -4,12 +4,14 @@ import type {
   ClassificationDimension,
   CurrentSession,
   LogicalPageBounds,
+  Markup,
   Measurement,
   PageState,
   Point,
   SessionSettings,
 } from "../../types/domain";
 import { withHexAlpha } from "../../utils/cloudColors";
+import { measurementStackingOrder } from "../../utils/measurementStacking";
 import {
   findAutoColorDimension,
   resolveMeasurementColor,
@@ -38,6 +40,19 @@ import {
   type LabelDimensions,
   type LabelPlacement,
 } from "../../utils/labelLayout";
+import {
+  arrowParts,
+  boxBetween,
+  calloutLeader,
+  HIGHLIGHT_OPACITY,
+  MARKUP_LINE_HEIGHT,
+  markupBox,
+  markupLines,
+  markupStrokeWidth,
+  markupTextOrigin,
+  type ArrowShape,
+  type Box,
+} from "../../utils/markups";
 import { shouldRenderMeasurement } from "../measurements/measurementViewModels";
 import { CANVAS_VISUAL_METRICS, resolveCanvasVisualRoles } from "../viewer/canvasVisualRoles";
 
@@ -45,6 +60,7 @@ const LABEL_PADDING_PDF_PT = CANVAS_VISUAL_METRICS.labelPaddingScreenPx;
 const LABEL_FONT_SIZE_PDF_PT = CANVAS_VISUAL_METRICS.measurementLabelFontSizeScreenPx;
 const MEASUREMENT_STROKE_PDF_PT = CANVAS_VISUAL_METRICS.measurementStrokeScreenPx;
 const LABEL_BACKGROUND_OPACITY = 0.88;
+const CALLOUT_BACKGROUND_OPACITY = 0.94;
 const DOWNLOAD_URL_LIFETIME_MS = 60_000;
 const exportVisualRoles = resolveCanvasVisualRoles("light");
 
@@ -141,10 +157,11 @@ function roundedLabelBackgroundPath(
   viewport: PdfViewportLike,
   placement: LabelPlacement,
   dimensions: LabelDimensions,
+  cornerRadius: number = CANVAS_VISUAL_METRICS.labelCornerRadiusScreenPx,
 ): string {
   const { x, y } = placement;
   const { width, height } = dimensions;
-  const radius = Math.min(CANVAS_VISUAL_METRICS.labelCornerRadiusScreenPx, width / 2, height / 2);
+  const radius = Math.min(cornerRadius, width / 2, height / 2);
   const kappa = 0.5522847498307936;
   const control = radius * kappa;
   const right = x + width;
@@ -305,7 +322,9 @@ export function planAnnotatedPdfMeasurements(
     planned.push({ measurement, label, itemLabels });
   }
 
-  return planned;
+  // Labels take their places in the order of the measurements; the drawing stacks as on the plan.
+  const order = measurementStackingOrder(planned.map(({ measurement }) => measurement));
+  return order.map((index) => planned[index]!);
 }
 
 type GraphicsStateOptions = { opacity?: number; borderOpacity?: number; blendMode?: string };
@@ -528,6 +547,121 @@ function drawMeasurementLabel(
   });
 }
 
+function drawMarkup(
+  page: PDFPage,
+  viewport: PdfViewportLike,
+  markup: Markup,
+  box: Box,
+  pdfLib: typeof import("pdf-lib"),
+) {
+  const unitScale = logicalUnitScale(viewport);
+  const parsed = parseHexColor(markup.color);
+  const color = pdfLib.rgb(parsed.red, parsed.green, parsed.blue);
+  const strokeWidth = markupStrokeWidth(markup) * unitScale;
+
+  const drawArrow = (shaft: ArrowShape["shaft"], heads: readonly ArrowShape["head"][]) => {
+    page.drawLine({
+      start: pdfPoint(viewport, shaft[0]),
+      end: pdfPoint(viewport, shaft[1]),
+      thickness: strokeWidth,
+      color,
+      lineCap: pdfLib.LineCapStyle.Round,
+    });
+    for (const head of heads)
+      page.drawSvgPath(svgRingPath(head.map((point) => pdfPoint(viewport, point))), {
+        x: 0,
+        y: 0,
+        color,
+      });
+  };
+  const boxPath = () => roundedLabelBackgroundPath(viewport, box, box, markup.size * 0.25);
+
+  if (markup.type === "arrow") {
+    const { shaft, heads } = arrowParts(markup);
+    drawArrow(shaft, heads);
+  } else if (markup.type === "highlight") {
+    const { x, y, width, height } = boxBetween(markup.points[0]!, markup.points[1]!);
+    const corners = [
+      { x, y },
+      { x: x + width, y },
+      { x: x + width, y: y + height },
+      { x, y: y + height },
+    ];
+    page.drawSvgPath(svgRingPath(corners.map((point) => pdfPoint(viewport, point))), {
+      x: 0,
+      y: 0,
+      color,
+      opacity: HIGHLIGHT_OPACITY,
+      blendMode: pdfLib.BlendMode.Multiply,
+    });
+  } else if (markup.type === "callout") {
+    const leader = calloutLeader(markup, box);
+    if (leader) drawArrow(leader.shaft, [leader.head]);
+    page.drawSvgPath(boxPath(), {
+      x: 0,
+      y: 0,
+      color: pdfLib.rgb(1, 1, 1),
+      opacity: CALLOUT_BACKGROUND_OPACITY,
+      borderColor: color,
+      borderWidth: strokeWidth,
+    });
+  } else if (markup.background) {
+    page.drawSvgPath(boxPath(), {
+      x: 0,
+      y: 0,
+      color: pdfLib.rgb(1, 1, 1),
+      opacity: CALLOUT_BACKGROUND_OPACITY,
+    });
+  } else if (markup.type === "stamp") {
+    page.drawSvgPath(boxPath(), { x: 0, y: 0, borderColor: color, borderWidth: strokeWidth });
+  }
+}
+
+/** Draws the markups in their order, so later ones cover earlier ones as on the plan. */
+function drawMarkups(
+  page: PDFPage,
+  viewport: PdfViewportLike,
+  markups: readonly Markup[],
+  fonts: { regular: PDFFont; bold: PDFFont | null },
+  currentFont: PDFFont | null,
+  pdfLib: typeof import("pdf-lib"),
+) {
+  const rotation = pdfLib.degrees(logicalXAxisAngleDegrees(viewport));
+  const unitScale = logicalUnitScale(viewport);
+  const fontFor = (bold: boolean) => (bold ? fonts.bold! : fonts.regular);
+
+  for (const markup of markups) {
+    // An arrow and a highlight have no text: their box is never read.
+    const box = markupBox(markup, (line, size, bold) =>
+      fontFor(bold).widthOfTextAtSize(winAnsiLabelText(line), size),
+    );
+    drawMarkup(page, viewport, markup, box, pdfLib);
+    if (markup.type === "arrow" || markup.type === "highlight") continue;
+
+    const font = fontFor(markup.type === "stamp");
+    // As with labels, set the font only when it changes to keep the resources small.
+    if (font !== currentFont) {
+      page.setFont(font);
+      currentFont = font;
+    }
+    const parsed = parseHexColor(markup.color);
+    const origin = markupTextOrigin(markup, box);
+    markupLines(markup).forEach((line, index) => {
+      const baseline = pdfPoint(viewport, {
+        x: origin.x,
+        y: origin.y + index * markup.size * MARKUP_LINE_HEIGHT,
+      });
+      page.drawText(winAnsiLabelText(line), {
+        x: baseline.x,
+        y: baseline.y,
+        size: markup.size * unitScale,
+        rotate: rotation,
+        color: pdfLib.rgb(parsed.red, parsed.green, parsed.blue),
+      });
+    });
+  }
+}
+
 export async function createAnnotatedPdf(
   session: CurrentSession,
   sourceDocument: PDFDocumentProxy,
@@ -553,6 +687,10 @@ export async function createAnnotatedPdf(
   }
 
   const font = await output.embedFont(pdfLib.StandardFonts.Helvetica);
+  const hasStamps = Object.values(session.pages).some((page) =>
+    page.markups?.some((markup) => markup.type === "stamp"),
+  );
+  const boldFont = hasStamps ? await output.embedFont(pdfLib.StandardFonts.HelveticaBold) : null;
   const autoColorDimension = findAutoColorDimension(
     session.classificationCatalog,
     session.settings.colorClassificationDimensionId,
@@ -560,13 +698,15 @@ export async function createAnnotatedPdf(
 
   for (let pageNumber = 1; pageNumber <= session.pageCount; pageNumber += 1) {
     const pageState = session.pages[pageNumber];
-    if (
-      !session.settings.showMeasurements ||
-      !pageState?.measurements.some((measurement) =>
+    if (!pageState) continue;
+    // As in the viewer, hiding the measurements hides the markups with them.
+    const markups = (session.settings.showMeasurements && pageState.markups) || [];
+    const hasMeasurements =
+      session.settings.showMeasurements &&
+      pageState.measurements.some((measurement) =>
         shouldRenderMeasurement(measurement, session.settings.showMeasurements),
-      )
-    )
-      continue;
+      );
+    if (!hasMeasurements && markups.length === 0) continue;
 
     const sourcePage = await sourceDocument.getPage(pageNumber);
     const rotation = normalizeRotation(sourcePage.rotate);
@@ -584,13 +724,22 @@ export async function createAnnotatedPdf(
     }
     // Passing a font to each drawText makes pdf-lib scan and grow the resource dictionary
     // for every label. Set it once on pages that actually have labels.
-    if (plans.some((plan) => plan.label || plan.itemLabels.length)) outputPage.setFont(font);
+    const hasLabels = plans.some((plan) => plan.label || plan.itemLabels.length);
+    if (hasLabels) outputPage.setFont(font);
     for (const plan of plans) {
       if (plan.label) drawMeasurementLabel(outputPage, viewport, font, plan.label, pdfLib);
       for (const itemLabel of plan.itemLabels) {
         drawMeasurementLabel(outputPage, viewport, font, itemLabel, pdfLib);
       }
     }
+    drawMarkups(
+      outputPage,
+      viewport,
+      markups,
+      { regular: font, bold: boldFont },
+      hasLabels ? font : null,
+      pdfLib,
+    );
   }
 
   return output.save();

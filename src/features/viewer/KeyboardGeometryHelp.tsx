@@ -67,17 +67,18 @@ export function KeyboardGeometryHelp({
             {measurement || referenceEditing ? (
               <div className={styles.keyboardTarget}>
                 <span className={styles.keyboardMeasurementName} title={measurement?.name}>
-                  {referenceEditing ? "Edit reference point" : `Edit ${measurement!.name}`}
+                  {referenceEditing ? "Edit reference" : `Edit ${measurement!.name}`}
                 </span>
                 <Select
                   id={targetId}
-                  label={referenceEditing ? "Edit reference point" : `Edit ${measurement!.name}`}
+                  label={referenceEditing ? "Edit reference" : `Edit ${measurement!.name}`}
                   value={String(target)}
                   options={
                     referenceEditing
                       ? [
                           { value: "0", label: "Start point" },
                           { value: "1", label: "End point" },
+                          { value: "2", label: "Whole reference" },
                         ]
                       : [
                           { value: "-1", label: "Whole measurement" },

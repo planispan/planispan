@@ -8,6 +8,7 @@ import {
   getMeasurementCalibration,
   getMeasuringCalibration,
   isCloudMeasured,
+  isReferenceMove,
   isValidCalibrationForAuthoring,
   isValidCalibrationReferenceEdit,
   replaceCalibrationReferencePoints,
@@ -144,13 +145,20 @@ describe("calibration helpers and reference edits", () => {
       },
     };
     expect(isValidCalibrationForAuthoring(tiltedXy)).toBe(false);
-    expect(isValidCalibrationReferenceEdit(uniform, "uniform")).toBe(true);
-    expect(isValidCalibrationReferenceEdit(uniform, "x")).toBe(false);
-    expect(isValidCalibrationReferenceEdit(validXy, "uniform")).toBe(false);
-    expect(isValidCalibrationReferenceEdit(validXy, "x")).toBe(true);
-    expect(isValidCalibrationReferenceEdit(validXy, "y")).toBe(true);
-    expect(isValidCalibrationReferenceEdit(tiltedXy, "x")).toBe(false);
-    expect(isValidCalibrationReferenceEdit(tiltedXy, "y")).toBe(false);
+    expect(isValidCalibrationReferenceEdit(uniform, "uniform", null)).toBe(true);
+    expect(isValidCalibrationReferenceEdit(uniform, "x", null)).toBe(false);
+    expect(isValidCalibrationReferenceEdit(validXy, "uniform", null)).toBe(false);
+    expect(isValidCalibrationReferenceEdit(validXy, "x", null)).toBe(true);
+    expect(isValidCalibrationReferenceEdit(validXy, "y", null)).toBe(true);
+    expect(isValidCalibrationReferenceEdit(tiltedXy, "x", null)).toBe(false);
+    expect(isValidCalibrationReferenceEdit(tiltedXy, "y", null)).toBe(false);
+    // One that was already slanted can move, but not turn.
+    const slantedXy: PageState["calibrations"][number] = {
+      ...validXy,
+      xReference: { start: { x: 0, y: 0 }, end: { x: 10, y: 3 }, referenceDistanceMm: 2000 },
+    };
+    expect(isValidCalibrationReferenceEdit(slantedXy, "x", slantedXy)).toBe(true);
+    expect(isValidCalibrationReferenceEdit(slantedXy, "x", validXy)).toBe(false);
   });
 
   it("extracts and replaces reference endpoints without mutating the source calibration", () => {
@@ -193,5 +201,24 @@ describe("calibration helpers and reference edits", () => {
         { x: 1, y: 0 },
       ]),
     ).toBeNull();
+  });
+});
+
+describe("isReferenceMove", () => {
+  const reference = { start: { x: 10, y: 20 }, end: { x: 60, y: 20 } };
+  it.each([
+    ["the same points", 0, 0, 0, 0, true],
+    ["both ends shifted alike", 7.3, -4.1, 7.3, -4.1, true],
+    ["one end shifted", 0, 0, 5, 0, false],
+    ["a turned reference", 0, 0, 0, 5, false],
+    ["swapped ends", 50, 0, -50, 0, false],
+  ])("%s", (_name, startX, startY, endX, endY, expected) => {
+    const { start, end } = reference;
+    expect(
+      isReferenceMove(reference, [
+        { x: start.x + startX, y: start.y + startY },
+        { x: end.x + endX, y: end.y + endY },
+      ]),
+    ).toBe(expected);
   });
 });

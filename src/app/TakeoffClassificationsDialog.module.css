@@ -53,7 +53,7 @@ dialog.dialog {
   color: var(--color-text-secondary);
   font-family: var(--font-family-sans);
   font-size: var(--font-size-base);
-  font-weight: var(--font-weight-medium);
+  font-weight: var(--font-weight-regular);
   line-height: var(--line-height-base);
   white-space: nowrap;
   cursor: pointer;
@@ -68,16 +68,26 @@ dialog.dialog {
 .tab[aria-selected="true"] {
   background: var(--color-selection-surface);
   color: var(--color-text-primary);
+  font-weight: var(--font-weight-medium);
 }
 
 .tabCount {
   color: var(--color-text-secondary);
   font-size: var(--font-size-secondary);
+  font-weight: var(--font-weight-regular);
   font-variant-numeric: var(--font-variant-numeric-quantities);
   line-height: var(--line-height-secondary);
 }
 
 /* Takeoff and Templates hold chrome/summary fixed and scroll only their data region. */
+.tabPanelTakeoff {
+  composes: overlayEnter from global;
+}
+
+.tabPanelTemplates {
+  composes: overlayEnter from global;
+}
+
 .tabPanelTakeoff,
 .tabPanelTemplates {
   flex: 1 1 auto;
@@ -92,6 +102,7 @@ dialog.dialog {
 
 /* Classifications tab owns its own two-column scrollers with zero outer padding. */
 .tabPanelFlush {
+  composes: overlayEnter from global;
   flex: 1 1 auto;
   min-width: 0;
   min-height: 0;
@@ -135,7 +146,7 @@ dialog.dialog {
 .kpiLabel {
   color: var(--color-text-secondary);
   font-size: var(--font-size-secondary);
-  font-weight: var(--font-weight-medium);
+  font-weight: var(--font-weight-regular);
   line-height: var(--line-height-secondary);
   white-space: nowrap;
 }
@@ -225,7 +236,7 @@ dialog.dialog {
 .controlLabel {
   color: var(--color-text-secondary);
   font-size: var(--font-size-secondary);
-  font-weight: var(--font-weight-medium);
+  font-weight: var(--font-weight-regular);
   line-height: var(--line-height-secondary);
   white-space: nowrap;
 }
@@ -252,7 +263,7 @@ dialog.dialog {
   color: var(--color-text-secondary);
   font-family: var(--font-family-sans);
   font-size: var(--font-size-secondary);
-  font-weight: var(--font-weight-medium);
+  font-weight: var(--font-weight-regular);
   line-height: var(--line-height-secondary);
   cursor: pointer;
   transition: var(--transition-interactive);
@@ -266,6 +277,7 @@ dialog.dialog {
 .metricButton[aria-pressed="true"] {
   background: var(--color-selection-surface);
   color: var(--color-text-primary);
+  font-weight: var(--font-weight-medium);
 }
 
 .barArea {
@@ -302,7 +314,7 @@ dialog.dialog {
 .barColumnLabel {
   color: var(--color-text-secondary);
   font-size: var(--font-size-secondary);
-  font-weight: var(--font-weight-medium);
+  font-weight: var(--font-weight-regular);
   line-height: var(--line-height-secondary);
   text-align: right;
   white-space: nowrap;
@@ -324,7 +336,7 @@ dialog.dialog {
   overflow: hidden;
   color: var(--color-text-primary);
   font-size: var(--font-size-secondary);
-  font-weight: var(--font-weight-medium);
+  font-weight: var(--font-weight-regular);
   line-height: var(--line-height-secondary);
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -597,7 +609,7 @@ dialog.dialog {
   color: var(--color-text-secondary);
   font-family: var(--font-family-sans);
   font-size: var(--font-size-base);
-  font-weight: var(--font-weight-medium);
+  font-weight: var(--font-weight-regular);
   line-height: var(--line-height-base);
   text-align: left;
   cursor: pointer;
@@ -612,6 +624,7 @@ dialog.dialog {
 .dimButton[aria-current="true"] {
   background: var(--color-selection-surface);
   color: var(--color-text-primary);
+  font-weight: var(--font-weight-medium);
 }
 
 .dimName {
@@ -628,6 +641,7 @@ dialog.dialog {
   gap: var(--space-4);
   color: var(--color-text-secondary);
   font-size: var(--font-size-secondary);
+  font-weight: var(--font-weight-regular);
   font-variant-numeric: var(--font-variant-numeric-quantities);
 }
 
@@ -719,6 +733,13 @@ dialog.dialog {
 /* Value rows hold 32px action buttons, so 4px vertical cell padding keeps row height tight at 40px. */
 .valuesTableScroll .table tbody td {
   padding-block: var(--space-4);
+}
+
+/* Where the columns do not fit, they scroll under the actions of each row. */
+.valuesTableScroll .table :is(th, td):last-child {
+  position: sticky;
+  right: 0;
+  background: var(--color-surface-shell);
 }
 
 .emptyValues {
@@ -818,7 +839,12 @@ dialog.dialog {
 
   .tabTrack {
     width: 100%;
-    grid-auto-columns: minmax(0, 1fr);
+    grid-auto-columns: minmax(0, auto);
+    justify-content: stretch;
+  }
+
+  .tab {
+    padding-inline: var(--space-8);
   }
 
   .tabPanelFlush {
@@ -853,6 +879,14 @@ dialog.dialog {
   .barTrack {
     grid-column: 1 / -1;
     order: 4;
+  }
+}
+
+/* The negative margin follows the height, so the row grows only as much as its button needs. */
+@media (any-pointer: coarse) {
+  .groupButton {
+    min-height: var(--target-current);
+    margin-block: calc(-1 * var(--space-8));
   }
 }
 

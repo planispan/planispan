@@ -22,6 +22,11 @@
   font-weight: var(--font-weight-regular);
 }
 
+/* Marked when the search leads to it, as any other setting. */
+.toolbar[data-found] .presetSelect {
+  background: var(--color-selection-surface);
+}
+
 .search {
   min-width: 0;
 }

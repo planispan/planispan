@@ -457,7 +457,7 @@ export function ShortcutsSettings() {
   return (
     <>
       <div className={styles.header}>
-        <div className={styles.toolbar}>
+        <div className={styles.toolbar} data-setting="Preset">
           <Select<PresetChoice>
             id={presetSelectId}
             className={styles.presetSelect}

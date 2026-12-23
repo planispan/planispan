@@ -58,7 +58,7 @@
   background: var(--color-surface-shell);
   color: var(--color-text-secondary);
   font-size: var(--font-size-micro);
-  font-weight: var(--font-weight-medium);
+  font-weight: var(--font-weight-regular);
   white-space: nowrap;
 }
 
@@ -79,7 +79,7 @@
   color: var(--color-text-primary);
   font-size: var(--font-size-base);
   font-weight: var(--font-weight-semibold);
-  line-height: var(--line-height-secondary);
+  line-height: var(--line-height-base);
 }
 
 .card {
@@ -104,7 +104,7 @@
 }
 
 .rowLabel {
-  color: var(--color-text-secondary);
+  color: var(--color-text-primary);
   font-size: var(--font-size-base);
   font-weight: var(--font-weight-regular);
   line-height: var(--line-height-base);
@@ -127,7 +127,7 @@
   color: var(--color-text-primary);
   font-size: var(--font-size-base);
   font-variant-numeric: var(--font-variant-numeric-quantities);
-  font-weight: var(--font-weight-medium);
+  font-weight: var(--font-weight-regular);
   line-height: var(--line-height-base);
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -149,7 +149,7 @@
 .rowControl .select {
   width: var(--geometry-select-width);
   max-width: 100%;
-  font-weight: var(--font-weight-medium);
+  font-weight: var(--font-weight-regular);
 }
 
 .colorTrigger {
@@ -168,7 +168,7 @@
   font-family: var(--font-family-sans);
   font-size: var(--font-size-base);
   font-variant-numeric: var(--font-variant-numeric-quantities);
-  font-weight: var(--font-weight-medium);
+  font-weight: var(--font-weight-regular);
   line-height: var(--line-height-base);
   cursor: pointer;
   transition: var(--transition-interactive);
@@ -234,7 +234,7 @@
   color: var(--color-text-primary);
   font-size: var(--font-size-secondary);
   font-variant-numeric: var(--font-variant-numeric-quantities);
-  font-weight: var(--font-weight-medium);
+  font-weight: var(--font-weight-regular);
   line-height: var(--line-height-secondary);
   text-align: right;
 }
@@ -358,7 +358,7 @@
   color: var(--color-text-primary);
   font-size: var(--font-size-secondary);
   font-variant-numeric: var(--font-variant-numeric-quantities);
-  font-weight: var(--font-weight-medium);
+  font-weight: var(--font-weight-regular);
   line-height: var(--line-height-secondary);
 }
 

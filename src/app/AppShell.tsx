@@ -83,11 +83,12 @@ export function AppShell({
               />
             )}
             {updateNotice}
-            {errorNotifications.map(({ id, message }) => (
+            {errorNotifications.map(({ id, message, brief }) => (
               <StatusNotification
                 key={id}
                 message={message}
                 tone="error"
+                brief={brief}
                 onDismiss={onDismissError ? () => onDismissError(id) : undefined}
               />
             ))}
@@ -100,18 +101,23 @@ export function AppShell({
   );
 }
 
+const NOTICE_MS = 8000;
+const BRIEF_NOTICE_MS = 4000;
+
 function StatusNotification({
   message,
   tone,
   actions,
   onDismiss,
   autoDismiss = true,
+  brief = false,
 }: {
   message: string;
   tone: StatusTone;
   actions?: ReactNode;
   onDismiss?: () => void;
   autoDismiss?: boolean;
+  brief?: boolean;
 }) {
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
@@ -119,10 +125,11 @@ function StatusNotification({
   const dismiss = useEffectEvent(() => onDismiss?.());
 
   useEffect(() => {
-    if (!dismissible || hovered || focused) return;
-    const timer = window.setTimeout(dismiss, 8000);
+    // A brief notice can open right under a resting pointer, which must not keep it there.
+    if (!dismissible || (hovered && !brief) || focused) return;
+    const timer = window.setTimeout(dismiss, brief ? BRIEF_NOTICE_MS : NOTICE_MS);
     return () => window.clearTimeout(timer);
-  }, [dismissible, hovered, focused]);
+  }, [dismissible, hovered, focused, brief]);
 
   return (
     <div

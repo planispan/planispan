@@ -56,6 +56,7 @@ vi.mock("react-konva", () => ({
     } else if (ref && captured.isolatedPreview) {
       ref.current = {
         getStage: () => ({ add: vi.fn() }),
+        getLayer: () => null,
         visible: vi.fn(),
         clone: () => {
           const initialText = captured.texts.at(-1)?.text;
@@ -1753,15 +1754,16 @@ describe("PdfAnnotationLayer behavior", () => {
           labelDimension: LABEL_DIMENSION,
         });
         expect(captured.texts.map((item) => item.text)).toEqual([
-          "HVAC · 5.00 m",
+          // The line is drawn over the cloud, whatever their order.
           "Revision A · HVAC",
+          "HVAC · 5.00 m",
         ]);
 
         captured.texts.length = 0;
         act(() => setAppPreference("labelContent", "name-value"));
         expect(captured.texts.map((item) => item.text)).toEqual([
-          "Main Run · HVAC · 5.00 m",
           "Revision A · HVAC",
+          "Main Run · HVAC · 5.00 m",
         ]);
       } finally {
         act(() => resetAppPreferences());

@@ -7,6 +7,8 @@ import { createEmptySession, SessionProvider, useSessionState } from "../../app/
 import { AppProvider } from "../../app/state";
 import { WorkspaceProvider } from "../../app/workspaceState";
 import { rect } from "../../test/domTestUtils";
+import { useShortcutHandlers } from "../../utils/shortcuts/dispatcher";
+import { resetMarkupState, setMarkupState } from "../markups/markupStore";
 import { getSelectedCountItem, setSelectedCountItem } from "../measurements/countItemFocus";
 import type { Measurement } from "../../types/domain";
 import {
@@ -107,14 +109,24 @@ function menuItems(): HTMLButtonElement[] {
   return Array.from(document.body.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'));
 }
 
+const labels = () => menuItems().map((item) => item.firstElementChild!.textContent);
+
 describe("ViewerContextMenu", () => {
+  it("shows the keys that do the same", () => {
+    renderHost();
+    const keys = Object.fromEntries(
+      menuItems().map((item) => [item.children[0]!.textContent, item.children[1]?.textContent]),
+    );
+    expect(keys).toMatchObject({ Duplicate: "Ctrl+D", "Subtract area": "S", Delete: "Delete" });
+  });
+
   it("returns to the entire count and labels actions that affect all items", () => {
     setSelectedCountItem({ measurementId: "c1", index: 0 });
     const props = renderHost({
       request: { kind: "measurement", clientX: 120, clientY: 160, measurementId: "c1" },
       selectedMeasurements: [{ ...lineMeasurement, type: "count", id: "c1", calibrationId: null }],
     });
-    expect(menuItems().map((item) => item.textContent)).toEqual([
+    expect(labels()).toEqual([
       "Select entire count",
       "Count details",
       "Duplicate count",
@@ -130,14 +142,7 @@ describe("ViewerContextMenu", () => {
 
   it("shows single area measurement actions including Subtract area and runs callbacks", () => {
     const props = renderHost();
-    expect(menuItems().map((item) => item.textContent)).toEqual([
-      "Details",
-      "Duplicate",
-      "Copy",
-      "Hide",
-      "Subtract area",
-      "Delete",
-    ]);
+    expect(labels()).toEqual(["Details", "Duplicate", "Copy", "Hide", "Subtract area", "Delete"]);
 
     act(() => menuItems()[4]!.click());
     expect(props.onSubtractArea).toHaveBeenCalledOnce();
@@ -149,23 +154,12 @@ describe("ViewerContextMenu", () => {
       request: { kind: "measurement", clientX: 120, clientY: 160, measurementId: "line-1" },
       selectedMeasurements: [lineMeasurement],
     });
-    expect(menuItems().map((item) => item.textContent)).toEqual([
-      "Details",
-      "Duplicate",
-      "Copy",
-      "Hide",
-      "Delete",
-    ]);
+    expect(labels()).toEqual(["Details", "Duplicate", "Copy", "Hide", "Delete"]);
 
     renderHost({
       selectedMeasurements: [polygonMeasurement, lineMeasurement],
     });
-    expect(menuItems().map((item) => item.textContent)).toEqual([
-      "Duplicate",
-      "Copy",
-      "Hide",
-      "Delete",
-    ]);
+    expect(labels()).toEqual(["Duplicate", "Copy", "Hide", "Delete"]);
   });
 
   it("shows empty-canvas actions and draft actions with disabled states", () => {
@@ -177,13 +171,7 @@ describe("ViewerContextMenu", () => {
       showLabels: false,
     });
     const canvasButtons = menuItems();
-    expect(canvasButtons.map((item) => item.textContent)).toEqual([
-      "Paste",
-      "Fit page",
-      "Actual size",
-      "Show labels",
-      "Select all",
-    ]);
+    expect(labels()).toEqual(["Paste", "Fit page", "Actual size", "Show labels", "Select all"]);
     expect(canvasButtons[0]!.disabled).toBe(true);
     act(() => canvasButtons[1]!.click());
     expect(onFitPage).toHaveBeenCalledOnce();
@@ -207,11 +195,7 @@ describe("ViewerContextMenu", () => {
       },
     });
     const draftButtons = menuItems();
-    expect(draftButtons.map((item) => item.textContent)).toEqual([
-      "Finish",
-      "Undo last point",
-      "Cancel",
-    ]);
+    expect(labels()).toEqual(["Finish", "Undo last point", "Cancel"]);
     expect(draftButtons[0]!.disabled).toBe(true);
     expect(draftButtons[1]!.disabled).toBe(false);
     act(() => draftButtons[1]!.click());
@@ -413,5 +397,62 @@ describe("ViewerContextMenu focus, dismissal and placement", () => {
     press("Escape");
     expect(document.querySelector('[role="menu"]')).toBeNull();
     expect(onFocusViewer).toHaveBeenCalledOnce();
+  });
+
+  it("pastes the copied markups on the empty plan", () => {
+    const pasted = vi.fn();
+    function Shortcuts() {
+      useShortcutHandlers((action) => {
+        pasted(action);
+        return true;
+      });
+      return null;
+    }
+    act(() => {
+      root!.render(
+        <AppProvider>
+          <SessionProvider>
+            <WorkspaceProvider>
+              <SessionLoader />
+              <Shortcuts />
+              <ViewerContextMenuLayer
+                onFocusViewer={vi.fn()}
+                selectedMeasurements={[]}
+                viewerPageBounds={null}
+                getViewerZoom={() => null}
+                markApplicationCopy={vi.fn()}
+                measurementEditActive={false}
+                duplicateDisabled
+                canSubtractArea={false}
+                onOpenDetails={vi.fn()}
+                onDuplicate={vi.fn()}
+                onSubtractArea={vi.fn()}
+                onDelete={vi.fn()}
+              />
+            </WorkspaceProvider>
+          </SessionProvider>
+        </AppProvider>,
+      );
+    });
+    const open = () =>
+      act(() =>
+        openViewerContextMenu({
+          kind: "canvas",
+          clientX: 10,
+          clientY: 10,
+          onFitPage: vi.fn(),
+          onActualSize: vi.fn(),
+        }),
+      );
+    open();
+    expect(menuItems()[0]!.disabled).toBe(true);
+    act(() => setMarkupState({ clipboard: { pageNumber: 1, markups: [] } }));
+    // As with another tool: nothing would take the shortcut.
+    expect(menuItems()[0]!.disabled).toBe(true);
+    act(() => setMarkupState({ enabled: true }));
+    expect(menuItems()[0]!.disabled).toBe(false);
+    act(() => menuItems()[0]!.click());
+    expect(pasted).toHaveBeenCalledExactlyOnceWith("edit.paste");
+    act(() => resetMarkupState());
   });
 });

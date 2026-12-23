@@ -70,7 +70,7 @@ function page(measurements: Measurement[]): PageState {
 
 function session(pages: Record<number, PageState>, withCatalog = true): CurrentSession {
   return {
-    schemaVersion: 21,
+    schemaVersion: 22,
     pageCount: Object.keys(pages).length,
     currentPage: 1,
     pages,
@@ -766,12 +766,12 @@ describe("MeasurementPanel and TakeoffWorkspace", () => {
       );
     });
     expect(container?.querySelector('[aria-label="Takeoff workspace"]')).not.toBeNull();
-    expect(container?.textContent).toContain("Project totals");
+    expect(container?.textContent).toContain("Totals");
     expect(container?.textContent).toContain("1.00 m");
-    const openFullButton = Array.from(container.querySelectorAll<HTMLButtonElement>("button")).find(
-      (button) => button.textContent?.includes("Open full workspace"),
+    const openFullButton = container.querySelector<HTMLButtonElement>(
+      'button[aria-label="Open full workspace"]',
     );
-    expect(openFullButton).toBeDefined();
+    expect(openFullButton).not.toBeNull();
     act(() => openFullButton!.click());
     expect(onOpenStudio).toHaveBeenCalledOnce();
   });
@@ -843,8 +843,8 @@ describe("MeasurementPanel and TakeoffWorkspace", () => {
         />,
       ),
     );
-    expect(container?.textContent).toContain("Project totals");
-    expect(container?.textContent).toContain("No measurements in this project.");
+    expect(container?.textContent).toContain("Totals");
+    expect(container?.textContent).toContain("No measurements yet");
     act(() => root?.unmount());
     container?.remove();
 
@@ -867,9 +867,7 @@ describe("MeasurementPanel and TakeoffWorkspace", () => {
         />,
       ),
     );
-    expect(container?.textContent).toContain(
-      "1 measurement was excluded because it cannot be calculated.",
-    );
+    expect(container?.textContent).toContain("1 excluded from totals");
     expect(container?.textContent).toContain("No calculable quantities.");
   });
 });

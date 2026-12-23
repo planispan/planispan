@@ -19,6 +19,7 @@ import {
   nearestPointOnSegment,
   resolveDrawingPoint,
   resolveDrawingPreview,
+  resolveReferenceMove,
   resolveSnapCandidate,
   resolveSnapWithOrtho,
   resolveVertexDragPoint,
@@ -1635,12 +1636,12 @@ describe("Snap + Ortho", () => {
 });
 
 describe("Snap interaction scope", () => {
-  it("is active only for new measurement point placement", () => {
+  it("is active only while placing measurement or scale points", () => {
     expect(isSnapPointPlacementActive("line", false, false, false, false)).toBe(true);
     expect(isSnapPointPlacementActive("polyline", false, false, false, false)).toBe(true);
     expect(isSnapPointPlacementActive("polygon", false, false, false, false)).toBe(true);
     expect(isSnapPointPlacementActive("count", false, false, false, false)).toBe(false);
-    expect(isSnapPointPlacementActive("calibrate", false, false, false, false)).toBe(false);
+    expect(isSnapPointPlacementActive("calibrate", false, false, false, false)).toBe(true);
     expect(isSnapPointPlacementActive("select", false, false, false, false)).toBe(false);
     expect(isSnapPointPlacementActive("hand", false, false, false, false)).toBe(false);
     expect(isSnapPointPlacementActive("line", true, false, false, false)).toBe(false);
@@ -1780,7 +1781,6 @@ describe("Snap interaction scope", () => {
     expect(resolveDrawingPreview({ ...base, isPanning: true })).toBeNull();
     expect(resolveDrawingPreview({ ...base, calibrationReferenceEditActive: true })).toBeNull();
     expect(resolveDrawingPreview({ ...base, measurementEditActive: true })).toBeNull();
-    expect(resolveDrawingPreview({ ...base, tool: "calibrate" })).toBeNull();
     expect(resolveDrawingPreview({ ...base, tool: "select" })).toBeNull();
   });
 
@@ -2108,5 +2108,57 @@ describe("composite snap target index", () => {
 
     expect(afterFirst).toBeGreaterThan(0);
     expect(reads).toBe(afterFirst);
+  });
+});
+
+describe("moving a whole scale reference", () => {
+  const points: [Point, Point] = [
+    { x: 100, y: 100 },
+    { x: 200, y: 100 },
+  ];
+  const vertex = (point: Point): SnapTarget => ({
+    kind: "vertex",
+    measurementId: "wall",
+    measurementIndex: 0,
+    primitiveIndex: 0,
+    point,
+  });
+  const move = (delta: Point, options: Partial<Parameters<typeof resolveReferenceMove>[0]> = {}) =>
+    resolveReferenceMove({
+      points,
+      delta,
+      transform: transform(),
+      bounds,
+      snapEnabled: true,
+      orthogonal: false,
+      targets: [],
+      ...options,
+    });
+
+  it("shifts both ends alike and stops at the page edge without shrinking", () => {
+    expect(move({ x: 12, y: 30 })).toEqual([
+      { x: 112, y: 130 },
+      { x: 212, y: 130 },
+    ]);
+    expect(move({ x: 1000, y: -1000 })).toEqual([
+      { x: 400, y: 0 },
+      { x: 500, y: 0 },
+    ]);
+  });
+
+  it("snaps the end that is closest to a target", () => {
+    const targets = [vertex({ x: 116, y: 130 }), vertex({ x: 213, y: 131 })];
+    expect(move({ x: 12, y: 30 }, { targets })).toEqual([
+      { x: 113, y: 131 },
+      { x: 213, y: 131 },
+    ]);
+    expect(move({ x: 12, y: 30 }, { targets, snapEnabled: false })[0]).toEqual({ x: 112, y: 130 });
+  });
+
+  it("keeps to one axis with Ortho, also when snapping", () => {
+    expect(move({ x: 40, y: 6 }, { orthogonal: true })[0]).toEqual({ x: 140, y: 100 });
+    expect(
+      move({ x: 40, y: 0 }, { orthogonal: true, targets: [vertex({ x: 243, y: 100 })] })[1],
+    ).toEqual({ x: 243, y: 100 });
   });
 });

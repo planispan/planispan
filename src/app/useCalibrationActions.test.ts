@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { CurrentSession, PageCalibration } from "../types/domain";
+import { getCalibrationReference } from "../utils/calibration";
 import { createEmptySession } from "./sessionState";
 import { useCalibrationActions } from "./useCalibrationActions";
 
@@ -605,6 +606,17 @@ describe("editing a scale reference", () => {
       measurementCount: 1,
     });
     expect(calls.updateCalibration).not.toHaveBeenCalled();
+  });
+
+  it("does not ask when the reference only moved, since no measurement changes", () => {
+    const { start, end } = getCalibrationReference(scale("s1"), "uniform")!;
+    const points = [start, end].map(({ x, y }) => ({ x: x + 25, y: y + 40 }));
+    const { actions, calls } = setup({
+      calibrationReferenceEdit: { ...referenceEdit, points: [points[0]!, points[1]!] },
+    });
+    actions.requestCalibrationReferenceEditSave();
+    expect(calls.updateCalibration).toHaveBeenCalledWith(expect.objectContaining({ points }));
+    expect(calls.openCalibrationReferenceEditConfirmation).not.toHaveBeenCalled();
   });
 
   it.each([

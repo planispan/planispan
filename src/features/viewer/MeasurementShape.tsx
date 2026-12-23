@@ -25,6 +25,7 @@ import type { Circle as KonvaCircleNode } from "konva/lib/shapes/Circle";
 import type { Label as KonvaLabelNode } from "konva/lib/shapes/Label";
 import { Text as KonvaTextNode } from "konva/lib/shapes/Text";
 import type { Line as KonvaLineNode } from "konva/lib/shapes/Line";
+import { preferHandles } from "./handlePriority";
 import { trackIsolatedDragScene } from "./isolatedDragScene";
 import { Circle, Group, Label, Line, Tag, Text } from "react-konva";
 import type { KonvaEventObject } from "konva/lib/Node";
@@ -518,6 +519,12 @@ export const MeasurementShape = memo(function MeasurementShape({
       zoom,
     ],
   );
+
+  useEffect(() => {
+    const group = measurementGroupRef.current;
+    const layer = group?.getLayer();
+    if (vertexHandlesShown && group && layer) return preferHandles(layer, group);
+  }, [vertexHandlesShown]);
 
   function startDragPreview(node: KonvaNode, renderInitial: () => void): boolean {
     const source = measurementGroupRef.current;

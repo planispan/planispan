@@ -2,9 +2,9 @@
 
 [Open Planispan](https://planispan.github.io/planispan/) · [Quick start](../README.md#quick-start)
 
-On this page: [Scales](#scales) · [Measurements and totals](#measurements-and-totals) · [View and settings](#view-and-settings) · [Install and offline](#install-the-app-and-use-it-offline) · [Projects and recovery](#projects-and-recovery) · [Exports](#exports) · [Keyboard controls](#keyboard-controls)
+On this page: [Scales](#scales) · [Measurements and totals](#measurements-and-totals) · [Search](#search) · [View and settings](#view-and-settings) · [Install and offline](#install-the-app-and-use-it-offline) · [Projects and recovery](#projects-and-recovery) · [Exports](#exports) · [Keyboard controls](#keyboard-controls)
 
-Open **?** next to Settings for six short walkthroughs, from setting a scale to exporting a takeoff. Select a step to play that part of the video. Recordings follow your light or dark theme. The written steps are available offline in the installed web app. Each topic’s poster is cached when you open it online, and its video when you play it online.
+Open **?** next to Settings for ten short walkthroughs, from opening a plan to exporting a takeoff. Select a step to play that part of the video. Recordings follow your light or dark theme. The written steps are available offline in the installed web app. Each topic’s poster is cached when you open it online, and its video when you play it online.
 
 ## Scales
 
@@ -19,7 +19,7 @@ Each page supports multiple named scales. In **Scales → Add scale**, choose:
 
 Reference input accepts metric units, decimal inches or feet, and feet-and-inches notation. Choose the active scale below the plan before drawing. Existing measurements keep their assigned scale; recalibrating it updates their results.
 
-Expand a scale to rename it or edit its calibration. Choose the **Check scale** icon in a scale row, mark two points, and enter their known distance to see the measured distance and signed absolute and percentage differences; dismiss or press Escape to clear the temporary result without changing scales or measurements. To reuse it on another page, copy it in **Scales**, switch pages, and choose **Apply copied scale**. The copy is independent.
+Expand a scale to rename it or edit its calibration. Choose the **Check scale** icon in a scale row, mark two points, and enter their known distance to see the measured distance and signed absolute and percentage differences; dismiss or press Escape to clear the temporary result without changing scales or measurements. To move a scale reference without changing its ratio or any measurement, drag its line or label on the plan with **Select**. Dragging one of its ends in **Edit reference points** recalibrates it instead. To reuse a scale on another page, copy it in **Scales**, switch pages, and choose **Apply copied scale**. The copy is independent.
 
 ## Measurements and totals
 
@@ -35,7 +35,7 @@ Expand a scale to rename it or edit its calibration. Choose the **Check scale** 
 | **Cloud**     | Perimeter and area  | Like a Polygon; it is drawn as a revision cloud.                    |
 | **Count**     | Number of items     | Click once per item, then choose **Done**. No scale needed.         |
 
-**Cutouts and segments.** Select a polygon, rectangle or ellipse and open **Details → Cutouts**. Use **+** to subtract an opening that stays inside the shape and clear of other cutouts. Use the trash button on its row to remove it. The area excludes openings and the perimeter includes their edges. Both edits support Undo and Redo.
+**Cutouts and segments.** Select a polygon, rectangle or ellipse and open **Details → Cutouts**. Use **+** to subtract a zone. Inside the shape it becomes an opening, and the trash button on its row removes it. A zone that crosses the outline or another opening trims the area instead, and one that cuts it in two leaves a measurement for each part, with the same scale, style, classifications and note. The area excludes openings and the perimeter includes their edges. Both edits support Undo and Redo.
 
 For polygons and rectangles, **Segments** lists the outer sides, including the closing edge. Hover over a side or cutout to highlight it in the preview and on the plan. Polylines show only their open path.
 
@@ -47,11 +47,15 @@ For polygons and rectangles, **Segments** lists the outer sides, including the c
 
 **Find similar symbols.** With a count selected (or none), choose **Find similar** (`Y` by default) in the Count toolbar and drag a box around one symbol. The app searches the current page on your device, nothing is uploaded, and outlines every similar symbol it finds. Choose a **Similarity** level (Exact, High, Balanced, Loose) to show fewer or more matches, turn **Any orientation** off to ignore rotated and mirrored copies (both start from your choices in **Settings > Drawing**), and click an outline to exclude it or include it again. **Add N items** adds the accepted matches to the selected count, or starts a new one, as a single undo step. Escape or **Cancel** leaves without adding anything.
 
+**Markups.** Choose **Markup** (`U` by default) to write on the plan without measuring anything, and pick a kind in its toolbar. **Text** starts where you click; `Enter` adds a line, and `Escape` or a click elsewhere finishes and keeps it. A **Callout** takes one click for what it points to and another for its text. An **Arrow** or a **Highlight** is dragged, or drawn with two clicks; `Shift` or **Ortho** keeps an arrow straight. A **Stamp** reads Approved, Reviewed, Revise or Void. The toolbar says what the next click does, and holds the size of the text or the line, the color, the arrowheads and a white background. After each markup you are back in **Select** with it selected; turn on **Keep adding** to place several in a row.
+
+In **Select**, drag a markup to move it, drag its handles to reshape it, and press `Enter` or double-click a text to edit it. The box of a callout moves on its own; drag its line to move the whole callout. `Shift`+click adds markups to the selection, `Alt`+click reaches what lies underneath, and a right-click opens the actions, with **Bring to front** and **Send to back** among them. Markups are saved with the project and its backup, appear in the annotated PDF and hide along with the measurements. They never count in totals, Takeoff or data exports.
+
 **Compare two versions.** Choose **View → Compare with another PDF…** and pick a second revision of the plan. The app overlays one of its pages on the current page on your device, nothing is uploaded, and the file is not saved with the project. Ink in both versions is gray, ink only in the current version is **Added** and ink only in the other one is **Removed**. By default the other PDF's page with the same number is used (change it with the page selector), and pages of the same format line up at their origin. If they do not, choose **Align**, click a reference point on the other version and then the same point on the current one; **Reset alignment** undoes it. If either dimension differs by more than 1%, check the page sizes in points. **Fit to width** scales the other page proportionally and resets alignment. **Original size** restores its scale. The choice stays when you change pages. A different crop can still prevent an exact match. Your measurements stay on the current version. Escape or **Close** ends the comparison.
 
 ### Editing and selecting
 
-- **Snap** aligns points with visible measurement geometry and, on vector PDFs, with plan line endpoints, midpoints, intersections, and edges (**Settings > Drawing → Snap to plan geometry**). On very dense plans, the longest lines take priority. **Ortho** keeps segments horizontal or vertical. Both also work when dragging vertices and scale references.
+- **Snap** aligns points with visible measurement geometry and, on vector PDFs, with plan line endpoints, midpoints, intersections, and edges (**Settings > Drawing → Snap to plan geometry**). On very dense plans, the longest lines take priority. **Ortho** keeps segments horizontal or vertical. Both also work when dragging vertices, when marking or moving scale references, and in **Check scale**.
 - **Select** moves measurements or drags single vertices. Rename a selected measurement from the context bar. Drag its label away from the plan text. The annotated PDF keeps the position.
 - **Details** shows a preview and saves notes automatically. Rename a count item with the pencil on its row to label its point.
 - **Details → Properties** lets you change color, stroke style and fill opacity where applicable. To color measurements by classification instead, give the values a color in **Classifications** and choose the dimension in **Settings → View → Auto-color by classification**; a measurement's own color takes priority. Use **Reset label position** to restore automatic placement.
@@ -68,7 +72,11 @@ In **Classifications**, create dimensions such as Trade with values such as Elec
 
 **Measurements** lists all pages by default; set the **Page** filter to **This page** or another page to narrow it. It has a search box, a filter menu and a grouping menu (icon buttons; hover for their names) that nests entries by classification. The eye button on a row or group hides or shows it.
 
-**Takeoff** totals all pages, hidden measurements included, in collapsible sections. **Project totals** is open by default; **Derived & cost** appears when a value has a quantity or price and shows its first figure while closed. Choose a **Breakdown** by page, type or classification to compare totals: each group starts closed with its main figure on the row. Lines and Polylines add length, Polygons add perimeter and area, and Count markers add items. Derived area, derived volume and cost are calculated once per value from all its measurements. Project totals and the page and type breakdowns add every dimension; a classification breakdown uses only the rates of that dimension, so its rows may not add up to the total. A note says so when several dimensions have rates. Measurements that cannot be calculated are left out with a notice, and a derived quantity or cost that cannot be calculated shows **Not calculable**; choose **Inspect** on it to see which ones and why. Open a group and use its **N measurements** row to see its sources, then select one to jump to its page and details. Source lists over 50 measurements use **Previous** and **Next**.
+**Takeoff** totals all pages, hidden measurements included. The side panel shows the project totals (cost, area, length, perimeter, count and derived quantities, as they apply) and a breakdown by the values of one classification dimension: choose the dimension when there are several, and select a row, or **N more** beyond six, to open the full workspace. The breakdown compares area, or length or count when the project has no area. Lines and Polylines add length, Polygons add perimeter and area, and Count markers add items. Derived area, derived volume and cost are calculated once per value from all its measurements, and a figure that cannot be calculated shows **Not calculable**. Measurements that cannot be calculated are left out with a notice; choose **Inspect** on it to see which ones and why, and select one to jump to its page and details (lists over 50 use **Previous** and **Next**). **Open full workspace** compares totals by page, type or classification and lists the measurements behind each group. Project totals and the page and type breakdowns add every dimension; a classification breakdown there uses only the rates of that dimension, so its rows may not add up to the total, and a note says so when several dimensions have rates.
+
+## Search
+
+**Search** in the top bar (`Cmd/Ctrl+K`) finds tools and actions, pages, measurements, scales, classifications, markups, saved projects, settings and guide topics from one box. Type any part of a name, in any order and without accents, move with the arrows and press `Enter`. A measurement or markup is selected and brought into view on its page, a tool is ready to draw, and a setting opens where it is, highlighted. Something that cannot be used now says why. Before you type, the last five results you opened come first. Everything is searched on your device.
 
 ## View and settings
 
@@ -111,7 +119,7 @@ Older data is migrated when possible. If repair is required, autosave stays paus
 | CSV           | Measurements from all pages, including hidden ones, classification assignments, or Count items linked by `measurement_id`.                                         |
 | XLSX / ODS    | Measurements and classification assignments in separate sheets (plus Count items when any count item is named); quantities are numeric cells.                      |
 | JSON          | All pages, geometry, scales, and classifications, including hidden measurements, archived entries, and Count item names. No PDF; see the [schema](export-json.md). |
-| Annotated PDF | Original pages with visible measurements; labels (including named Count items) follow the Labels setting. The source PDF is unchanged.                             |
+| Annotated PDF | Original pages with visible measurements and markups; labels (including named Count items) follow the Labels setting. The source PDF is unchanged.                 |
 | `.planispan`  | PDF and editable project data, via **Projects → Export**.                                                                                                          |
 
 **Takeoff summaries:** select project totals, page/type breakdowns, or classification dimensions in Export. Use **Data → Takeoff summary** for a standalone CSV/XLSX/ODS; otherwise add them to the dataset. CSV bundles separate files in a ZIP; workbooks add sheets. Summaries include hidden measurements, excluded counts and quantity statuses. JSON uses mm/mm²/mm³; other formats use display units (decimal feet for ft-in). Derived area follows the area unit, derived volume uses cubic linear units (`volume_unit`), and cost is in the project `currency`; their columns (`derived_area`, `derived_volume`, `cost` and their statuses) come last and are blank when not applicable. Classification summaries use only the rates of their own dimension.
@@ -124,7 +132,7 @@ Spreadsheet exports reject unsupported text or values exceeding format limits. C
 
 For password-protected plans, enter the password when opening the PDF, comparing revisions or reopening a saved project or backup. You can retry or cancel. Planispan keeps the original encrypted PDF and never saves the password. Measurement and spreadsheet exports remain available.
 
-Encrypted PDFs cannot be exported as annotated PDFs, even if they open without a password. Save an unencrypted copy in a PDF editor and open that copy to export annotations.
+Encrypted PDFs cannot be exported as annotated PDFs, even if they open without a password. Save an unencrypted copy in a PDF editor and open that copy to export annotations. The annotated PDF writes names and markup texts in Western European characters; any other, such as Greek or Chinese letters or `→`, is printed as `?`.
 
 ## Keyboard controls
 
@@ -136,6 +144,12 @@ Use `Cmd` on macOS and `Ctrl` on Windows/Linux. Text fields, dialogs, and native
 | `L` / `M` / `P`                                   | Line / Polyline / Polygon                           |
 | `R` / `I` / `K`                                   | Rectangle / Ellipse / Cloud                         |
 | `C`                                               | Count                                               |
+| `U`                                               | Markup                                              |
+| `5` / `6` / `7` / `8` / `9`                       | Text / Callout / Arrow / Highlight / Stamp          |
+| `Q` (Markup)                                      | Keep adding                                         |
+| `[` / `]` (Markup, or with a markup selected)     | Previous / next markup                              |
+| `<` / `>` (Markup, or with a markup selected)     | Smaller / larger                                    |
+| `Alt+Home` / `Alt+End` (markup selected)          | Bring to front / send to back                       |
 | `Y` / `A`                                         | Find similar / Add items (Count)                    |
 | `S` / `O`                                         | Toggle Snap / Ortho                                 |
 | `Enter` / `Escape`                                | Finish / cancel drawing; leave an idle drawing tool |
@@ -145,11 +159,13 @@ Use `Cmd` on macOS and `Ctrl` on Windows/Linux. Text fields, dialogs, and native
 | `F` / `W` / `0`                                   | Fit page / fit width / actual size                  |
 | `PageUp` / `PageDown` / `Home` / `End`            | Previous / next / first / last page                 |
 | `T`                                               | Open or close Pages                                 |
-| `1` / `2` / `3` / `4`                             | Measurements / Takeoff / Classifications / Scales   |
+| `G` / `J` / `?`                                   | Check scale / Compare with another PDF / Help       |
+| `1` / `2` / `3` / `4`                             | Measurements / Takeoff / Scales / Classifications   |
 | `Cmd/Ctrl+Z` / `Cmd/Ctrl+Shift+Z` or `Cmd/Ctrl+Y` | Undo / redo                                         |
 | `Cmd/Ctrl+C` / `Cmd/Ctrl+V`                       | Copy / paste selected measurements                  |
 | `Cmd/Ctrl+D` / `F2`                               | Duplicate / rename the selected measurement         |
 | `Delete` or `Backspace`                           | Delete selected measurements                        |
+| `Cmd/Ctrl+K`                                      | Search                                              |
 | `Cmd/Ctrl+O` / `Cmd/Ctrl+E`                       | Projects / Export                                   |
 | `Cmd/Ctrl+Shift+E` (`Cmd/Ctrl+,` in desktop app)  | Settings                                            |
 

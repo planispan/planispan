@@ -439,7 +439,7 @@ it("persists a custom Uniform ratio as the existing PageCalibration shape and pr
   await replaceSavedSession(state.session!, new Blob(["pdf"], { type: "application/pdf" }), null);
   const recovered = await loadSavedSession();
   const page = recovered?.session.pages[1];
-  expect(recovered?.session.schemaVersion).toBe(21);
+  expect(recovered?.session.schemaVersion).toBe(22);
   expect(page?.calibrations[0]).toEqual({ id: "custom-uniform", name: "Scale 1", ...calibration });
   expect(page?.activeCalibrationId).toBe("custom-uniform");
   expect(page?.measurements[0]?.calibrationId).toBe("custom-uniform");
@@ -1216,7 +1216,7 @@ describe("session persistence", () => {
 
     expect(migrated).toEqual({
       ...v7,
-      schemaVersion: 21,
+      schemaVersion: 22,
       classificationRates: [],
       pages: withQuickShapeCounters(v7.pages),
       pageLabelOverrides: {},
@@ -1240,7 +1240,7 @@ describe("session persistence", () => {
 
     const migrated = deserializeSession(JSON.stringify(v8));
 
-    expect(migrated.schemaVersion).toBe(21);
+    expect(migrated.schemaVersion).toBe(22);
     expect(migrated.pageLabelOverrides).toEqual({});
     expect(migrated.settings).toEqual({
       ...v8.settings,
@@ -1261,7 +1261,7 @@ describe("session persistence", () => {
 
     const migrated = deserializeSession(JSON.stringify(v9));
 
-    expect(migrated.schemaVersion).toBe(21);
+    expect(migrated.schemaVersion).toBe(22);
     expect(migrated.pageLabelOverrides).toEqual({});
     expect(migrated.settings).toEqual({
       ...v9.settings,
@@ -1285,7 +1285,7 @@ describe("session persistence", () => {
 
     expect(migrated).toEqual({
       ...v10,
-      schemaVersion: 21,
+      schemaVersion: 22,
       classificationRates: [],
       pages: withQuickShapeCounters(v10.pages),
       pageLabelOverrides: {},
@@ -1304,7 +1304,7 @@ describe("session persistence", () => {
     const migrated = deserializeSession(JSON.stringify(legacySession(false)));
     const page = migrated.pages[1]!;
 
-    expect(migrated.schemaVersion).toBe(21);
+    expect(migrated.schemaVersion).toBe(22);
     expect(migrated.pageLabelOverrides).toEqual({});
     expect(migrated.classificationCatalog).toEqual({ dimensions: [] });
     expect(migrated.settings.csvExport).toEqual({ columnOverrides: {} });
@@ -1413,7 +1413,7 @@ describe("session persistence", () => {
     );
     const migrated = deserializeSession(JSON.stringify(v2));
     const page = migrated.pages[1]!;
-    expect(migrated.schemaVersion).toBe(21);
+    expect(migrated.schemaVersion).toBe(22);
     expect(page.calibrations[0]).toMatchObject({
       id: "v2-scale",
       name: "V2 scale",
@@ -1429,7 +1429,7 @@ describe("session persistence", () => {
     const v3 = v3MeasuredSession();
     const migrated = deserializeSession(JSON.stringify(v3));
 
-    expect(migrated.schemaVersion).toBe(21);
+    expect(migrated.schemaVersion).toBe(22);
     expect(migrated.pages[1]!.measurements).toEqual(
       v3.pages[1]!.measurements.map((measurement) => ({
         ...measurement,
@@ -1452,7 +1452,7 @@ describe("session persistence", () => {
     const v4 = v4MeasuredSession();
     const migrated = deserializeSession(JSON.stringify(v4));
 
-    expect(migrated.schemaVersion).toBe(21);
+    expect(migrated.schemaVersion).toBe(22);
     expect(migrated.pages[1]!.measurements).toEqual([
       {
         ...v4.pages[1]!.measurements[0],
@@ -1476,7 +1476,7 @@ describe("session persistence", () => {
     it("migrates a hand-serialized V13 session to V14 with no label classification", () => {
       const migrated = deserializeSession(v13Serialized());
 
-      expect(migrated.schemaVersion).toBe(21);
+      expect(migrated.schemaVersion).toBe(22);
       expect(migrated.settings.labelClassificationDimensionId).toBeNull();
       expect(migrated.classificationCatalog).toEqual(
         archivedCurrentSession().classificationCatalog,
@@ -1516,7 +1516,7 @@ describe("session persistence", () => {
         labelClassificationDimensionId: null,
       });
       const migrated = deserializeSession(JSON.stringify(v7MeasuredSession()));
-      expect(migrated.schemaVersion).toBe(21);
+      expect(migrated.schemaVersion).toBe(22);
       expect(migrated.settings.labelClassificationDimensionId).toBeNull();
     });
   });
@@ -1587,7 +1587,7 @@ describe("session persistence", () => {
 
       const migrated = deserializeSession(v14Serialized(session));
 
-      expect(migrated.schemaVersion).toBe(21);
+      expect(migrated.schemaVersion).toBe(22);
       expect(migrated.settings.measureClouds).toBe(false);
       expect(migrated).toEqual(session);
     });
@@ -1821,7 +1821,7 @@ describe("session persistence", () => {
 
       const migrated = deserializeSession(v15Serialized(session));
 
-      expect(migrated.schemaVersion).toBe(21);
+      expect(migrated.schemaVersion).toBe(22);
       expect(migrated.settings.defaultMeasurementFilters).toBeNull();
       expect(migrated).toEqual(session);
     });
@@ -1925,7 +1925,7 @@ describe("session persistence", () => {
     it("migrates V12 to V13 adding the quick shape counters", () => {
       const migrated = deserializeSession(v12Serialized());
 
-      expect(migrated.schemaVersion).toBe(21);
+      expect(migrated.schemaVersion).toBe(22);
       for (const page of Object.values(migrated.pages)) {
         expect(page.nextMeasurementNumber).toMatchObject({ rectangle: 1, ellipse: 1, cloud: 1 });
       }
@@ -2042,7 +2042,7 @@ describe("session persistence", () => {
     };
     session.settings.measurementDecimalPlaces = 6;
     const serialized = serializeSession(session);
-    expect(JSON.parse(serialized).schemaVersion).toBe(21);
+    expect(JSON.parse(serialized).schemaVersion).toBe(22);
     expect(deserializeSession(serialized)).toEqual(session);
   });
 
@@ -2115,7 +2115,7 @@ describe("session persistence", () => {
     const v5 = v5MeasuredSession();
     const migrated = deserializeSession(JSON.stringify(v5));
 
-    expect(migrated.schemaVersion).toBe(21);
+    expect(migrated.schemaVersion).toBe(22);
     expect(migrated.pages[2]!.measurements[0]).toMatchObject({
       id: "custom",
       name: "Custom name",
@@ -2139,7 +2139,7 @@ describe("session persistence", () => {
     const migratedDimension = migrated.classificationCatalog.dimensions[0]!;
     const migratedMeasurement = migrated.pages[2]!.measurements[0]!;
 
-    expect(migrated.schemaVersion).toBe(21);
+    expect(migrated.schemaVersion).toBe(22);
     expect(migrated.pdf).toEqual(v6.pdf);
     expect(migrated.settings).toEqual({
       ...v6.settings,
@@ -2168,7 +2168,7 @@ describe("session persistence", () => {
     const session = archivedCurrentSession();
     const restored = deserializeSession(serializeSession(session));
 
-    expect(restored.schemaVersion).toBe(21);
+    expect(restored.schemaVersion).toBe(22);
     expect(restored.classificationCatalog).toEqual(session.classificationCatalog);
     expect(restored.pages[2]!.measurements[0]!.classificationValueIds).toEqual(["legacy"]);
   });
@@ -2489,7 +2489,7 @@ describe("session persistence", () => {
       classificationNames: true,
       incompatibleMeasurementIds: [],
     });
-    expect(recovered.session.schemaVersion).toBe(21);
+    expect(recovered.session.schemaVersion).toBe(22);
     expect(recovered.session.classificationCatalog.dimensions).toEqual([
       {
         id: "discipline",
@@ -2632,7 +2632,7 @@ describe("session persistence", () => {
     };
     const restored = deserializeSession(serializeSession(session));
 
-    expect(restored.schemaVersion).toBe(21);
+    expect(restored.schemaVersion).toBe(22);
     expect(restored.pages[2]!.calibrations[0]).toMatchObject({
       id: "custom-scale",
       start: { x: 15, y: 16 },
@@ -3297,7 +3297,7 @@ describe("session persistence", () => {
 
     const recovered = await loadSavedSession();
 
-    expect(recovered?.session.schemaVersion).toBe(21);
+    expect(recovered?.session.schemaVersion).toBe(22);
     expect(recovered?.session.pdf).toEqual(historical.pdf);
     expect(recovered?.session.pages[1]!.measurements.map(({ id }) => id)).toEqual([
       "legacy-line",

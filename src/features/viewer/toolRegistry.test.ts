@@ -24,6 +24,7 @@ describe("viewer tool registry", () => {
       "ellipse",
       "cloud",
       "count",
+      "markup",
     ]);
     expect(toolRegistry.find((tool) => tool.id === "calibrate")?.inRail).toBe(false);
     expect(toolRegistry.find((tool) => tool.id === "orthogonal")?.inRail).toBe(false);
@@ -46,6 +47,7 @@ describe("viewer tool registry", () => {
       ["ellipse", "tool.ellipse", ["I"]],
       ["cloud", "tool.cloud", ["K"]],
       ["count", "tool.count", ["C"]],
+      ["markup", "tool.markup", ["U"]],
       ["calibrate", null, null],
       ["orthogonal", "mode.orthogonal", ["O"]],
       ["snap", "mode.snap", ["S"]],
@@ -61,8 +63,8 @@ describe("viewer tool registry", () => {
     expect(getToolRailVerticalNeighbor("rectangle", "down")).toBe("ellipse");
     expect(getToolRailVerticalNeighbor("ellipse", "down")).toBe("cloud");
     expect(getToolRailVerticalNeighbor("cloud", "down")).toBe("count");
-    expect(getToolRailVerticalNeighbor("select", "up")).toBe("count");
-    expect(getToolRailVerticalNeighbor("count", "down")).toBe("select");
+    expect(getToolRailVerticalNeighbor("select", "up")).toBe("markup");
+    expect(getToolRailVerticalNeighbor("markup", "down")).toBe("select");
     expect(getToolRailVerticalNeighbor("snap", "down")).toBeNull();
   });
 

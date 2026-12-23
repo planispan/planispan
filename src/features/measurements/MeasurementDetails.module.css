@@ -69,7 +69,7 @@
 .heroLabelWarning {
   color: var(--color-text-secondary);
   font-size: var(--font-size-base);
-  font-weight: var(--font-weight-medium);
+  font-weight: var(--font-weight-regular);
   line-height: var(--line-height-base);
 }
 
@@ -86,7 +86,7 @@
   border-radius: var(--radius-control);
   color: var(--color-status-success);
   font-size: var(--font-size-micro);
-  font-weight: var(--font-weight-medium);
+  font-weight: var(--font-weight-regular);
   line-height: var(--line-height-micro);
 }
 
@@ -116,14 +116,14 @@
 .heroValueMuted {
   color: var(--color-text-secondary);
   font-size: var(--font-size-base);
-  font-weight: var(--font-weight-medium);
+  font-weight: var(--font-weight-regular);
   line-height: var(--line-height-base);
 }
 
 .heroValueWarning {
   color: var(--color-status-warning);
   font-size: var(--font-size-base);
-  font-weight: var(--font-weight-medium);
+  font-weight: var(--font-weight-regular);
   line-height: var(--line-height-base);
 }
 
@@ -167,7 +167,7 @@
   color: var(--color-text-primary);
   font-size: var(--font-size-base);
   font-variant-numeric: var(--font-variant-numeric-quantities);
-  font-weight: var(--font-weight-semibold);
+  font-weight: var(--font-weight-medium);
   line-height: var(--line-height-base);
   overflow-wrap: anywhere;
 }
@@ -511,7 +511,7 @@
   flex: none;
   background: var(--color-surface-shell);
   font-size: var(--font-size-micro);
-  font-weight: var(--font-weight-medium);
+  font-weight: var(--font-weight-regular);
   line-height: var(--line-height-micro);
 }
 
@@ -537,7 +537,7 @@
 
 .segmentLength {
   color: var(--color-text-primary);
-  font-weight: var(--font-weight-medium);
+  font-weight: var(--font-weight-regular);
 }
 
 .metricLabel {

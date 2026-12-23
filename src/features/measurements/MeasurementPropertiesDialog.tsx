@@ -163,7 +163,7 @@ export function MeasurementPropertiesDialog({
     statItems.push({ label: "Vertices", value: String(measurement.points.length) });
     if (geometry.boundsMm) {
       statItems.push({
-        label: "Bounding box",
+        label: "Size",
         value: `${formatLinearValue(geometry.boundsMm.widthMm, displayUnit, measurementDecimalPlaces)} × ${formatLinearValue(geometry.boundsMm.heightMm, displayUnit, measurementDecimalPlaces)}`,
       });
     }

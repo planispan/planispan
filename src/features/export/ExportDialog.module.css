@@ -36,27 +36,15 @@ dialog.dialog {
 }
 
 .fieldLabel {
-  color: var(--color-text-secondary);
+  color: var(--color-text-primary);
   font-size: var(--font-size-base);
-  font-weight: var(--font-weight-medium);
+  font-weight: var(--font-weight-regular);
   line-height: var(--line-height-base);
 }
 
-/* Format and Data are primary top-level selectors: keep an explicit hairline border and surface. */
+/* Under their labels they are fields, like an Input. */
 .primarySelect {
-  border-color: var(--color-divider);
-  background-color: var(--color-surface-panel);
-}
-
-.primarySelect:hover:not(:disabled) {
-  border-color: var(--color-control-hover-border);
-  background-color: var(--color-control-hover-surface);
-}
-
-.primarySelect:active:not(:disabled),
-.primarySelect[aria-expanded="true"]:not(:disabled) {
-  border-color: var(--color-control-active-border);
-  background-color: var(--color-control-active-surface);
+  background-color: var(--color-surface-field);
 }
 
 .formatDescription {
@@ -117,7 +105,6 @@ dialog.dialog {
 /* A tab is a ghost chip like the presets beside it; hover and press never touch the selected one. */
 .tab {
   composes: focusRing from global;
-  position: relative;
   display: flex;
   min-width: 0;
   min-height: var(--control-height-compact);
@@ -129,7 +116,7 @@ dialog.dialog {
   background: transparent;
   color: var(--color-text-secondary);
   font-size: var(--font-size-base);
-  font-weight: var(--font-weight-medium);
+  font-weight: var(--font-weight-regular);
   line-height: var(--line-height-base);
   cursor: pointer;
   transition: var(--transition-interactive);
@@ -142,25 +129,10 @@ dialog.dialog {
   white-space: nowrap;
 }
 
-/* The selected tab's rule sits over the band's hairline, as wide as its chip: its bottom edge is the
-   band's, one border and the gap below the chip's padding edge. It is a border, so it survives forced
-   colours and fades with the other state colours. */
-.tab::after {
-  position: absolute;
-  inset-inline: calc(-1 * var(--border-width));
-  bottom: calc(-1 * (var(--space-4) + 2 * var(--border-width)));
-  border-bottom: var(--geometry-selection-indicator-width) solid transparent;
-  content: "";
-  pointer-events: none;
-  transition: var(--transition-interactive);
-}
-
 .tab[aria-selected="true"] {
+  background: var(--color-selection-surface);
   color: var(--color-text-primary);
-}
-
-.tab[aria-selected="true"]::after {
-  border-bottom-color: var(--color-accent);
+  font-weight: var(--font-weight-medium);
 }
 
 .tab:hover:not(:disabled):not([aria-selected="true"]) {
@@ -412,7 +384,7 @@ dialog.dialog {
   gap: var(--space-4);
   color: var(--color-text-secondary);
   font-size: var(--font-size-secondary);
-  font-weight: var(--font-weight-medium);
+  font-weight: var(--font-weight-regular);
   line-height: var(--line-height-secondary);
 }
 
@@ -498,7 +470,8 @@ dialog.dialog {
   gap: var(--space-8);
 }
 
-@media (max-width: 760px) {
+/* The tabs and the presets share a line only where every label fits whole. */
+@media (max-width: 860px) {
   .columnToolbar {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -514,7 +487,9 @@ dialog.dialog {
   .selectedCount {
     padding-inline: calc(var(--space-12) + var(--border-width));
   }
+}
 
+@media (max-width: 760px) {
   .exportFooter {
     grid-template-columns: minmax(0, 1fr);
     gap: var(--space-8);

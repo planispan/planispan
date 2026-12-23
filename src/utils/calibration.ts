@@ -6,7 +6,11 @@ import type {
   PageState,
   Point,
 } from "../types/domain";
-import { isAlignedXyReference, isValidPageCalibration } from "./geometry";
+import {
+  calibrationPointTolerance,
+  isAlignedXyReference,
+  isValidPageCalibration,
+} from "./geometry";
 
 export function isValidCalibrationForAuthoring(calibration: PageCalibration): boolean {
   return (
@@ -17,15 +21,34 @@ export function isValidCalibrationForAuthoring(calibration: PageCalibration): bo
   );
 }
 
+/** `previous` is the scale before the edit. */
 export function isValidCalibrationReferenceEdit(
   calibration: PageCalibration,
   reference: CalibrationReferenceKey,
+  previous: PageCalibration | null,
 ): boolean {
   const selected = getCalibrationReference(calibration, reference);
-  return Boolean(
-    selected &&
-    isValidPageCalibration(calibration) &&
-    (reference === "uniform" || isAlignedXyReference(selected.start, selected.end, reference)),
+  if (!selected || !isValidPageCalibration(calibration)) return false;
+  if (reference === "uniform" || isAlignedXyReference(selected.start, selected.end, reference))
+    return true;
+  // Older projects can hold slanted X/Y references; moving one keeps it as it was.
+  const before = previous && getCalibrationReference(previous, reference);
+  return Boolean(before && isReferenceMove(before, [selected.start, selected.end]));
+}
+
+/** Whether `points` only shift the reference: same length and direction, so the scale is the same. */
+export function isReferenceMove(
+  reference: Pick<Calibration, "start" | "end">,
+  points: readonly [Point, Point],
+): boolean {
+  const [start, end] = points;
+  const tolerance =
+    calibrationPointTolerance(reference.start, reference.end) +
+    calibrationPointTolerance(start, end);
+  return (["x", "y"] as const).every(
+    (axis) =>
+      Math.abs(end[axis] - start[axis] - (reference.end[axis] - reference.start[axis])) <=
+      tolerance,
   );
 }
 

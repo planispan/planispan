@@ -30,7 +30,7 @@
 }
 
 .dialog {
-  transform: translateY(var(--dialog-offset)) scale(var(--dialog-scale-from));
+  transform: translateY(var(--dialog-offset));
 }
 
 .dialog[open],
@@ -54,7 +54,7 @@
   }
 
   .dialog[open] {
-    transform: translateY(var(--dialog-offset)) scale(var(--dialog-scale-from));
+    transform: translateY(var(--dialog-offset));
   }
 }
 

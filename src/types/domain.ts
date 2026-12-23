@@ -331,6 +331,36 @@ export interface PageState {
   nextCalibrationNumber: number;
   measurements: Measurement[];
   nextMeasurementNumber: MeasurementCounters;
+  /** Notes drawn over the plan, in drawing order (V22+); absent when the page has none. */
+  markups?: Markup[];
+}
+
+export type MarkupType = "text" | "callout" | "arrow" | "highlight" | "stamp";
+export type MarkupStamp = "approved" | "reviewed" | "revise" | "void";
+/** Which ends of an arrow have a head besides the usual one at the tip. */
+export type ArrowEnds = "both" | "none";
+
+/** A note over the plan. It measures nothing, so totals, tables and data exports leave it out. */
+export interface Markup {
+  id: string;
+  type: MarkupType;
+  /**
+   * In page points. Text: top left corner. Callout: tip, then top left corner of its box.
+   * Arrow: tail, then head. Highlight: two opposite corners. Stamp: center.
+   */
+  points: Point[];
+  /** Lowercase `#rrggbb`. */
+  color: string;
+  /** Height of the text in page points; an arrow scales its line and head with it. */
+  size: number;
+  /** Text and callout only; lines are separated by `\n`. */
+  text?: string;
+  /** Stamp only. */
+  stamp?: MarkupStamp;
+  /** Arrow only; without it the head is at the tip. */
+  ends?: ArrowEnds;
+  /** Text only: white behind the letters, to read them over the drawing. */
+  background?: true;
 }
 
 export interface SessionV6 {
@@ -487,9 +517,14 @@ export interface SessionV21 extends Omit<SessionV20, "schemaVersion" | "settings
   settings: SessionSettings;
 }
 
-export type CurrentSession = SessionV21;
+/** Adds `PageState.markups`. */
+export interface SessionV22 extends Omit<SessionV21, "schemaVersion"> {
+  schemaVersion: 22;
+}
 
-export type Tool = "select" | "hand" | "calibrate" | MeasurementType;
+export type CurrentSession = SessionV22;
+
+export type Tool = "select" | "hand" | "calibrate" | "markup" | MeasurementType;
 
 export interface ViewTransform {
   zoom: number;

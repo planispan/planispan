@@ -5,8 +5,9 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createEmptySession } from "../../app/sessionState";
 import { resetAppPreferences, setAppPreference } from "../../utils/appPreferences";
-import type { PageCalibration, PathMeasurement } from "../../types/domain";
+import type { ClassificationDimension, PageCalibration, PathMeasurement } from "../../types/domain";
 import { TakeoffWorkspace } from "./TakeoffWorkspace";
+import { chooseSelectOption, selectOptionLabels } from "../../components/ui/selectTestUtils";
 
 let container: HTMLDivElement;
 let root: Root;
@@ -65,13 +66,52 @@ function button(label: string) {
 }
 
 const PROJECT = '[aria-label="Project totals"]';
-const DERIVED = '[aria-label="Derived and cost"]';
+const BREAKDOWN = '[aria-label="Breakdown"]';
 
 function rowsOf(selector: string) {
   return Array.from(container.querySelectorAll(`${selector} dl > div`), (row) => [
     row.querySelector("dt")!.textContent,
     row.querySelector("dd")!.textContent,
   ]);
+}
+
+function breakdown() {
+  return Array.from(
+    container.querySelectorAll<HTMLButtonElement>(`${BREAKDOWN} li button`),
+    (row) => row.getAttribute("aria-label"),
+  );
+}
+
+/** One line per value, `lengths[i]` metres long, plus an unclassified one. */
+function classified(lengths: number[], unclassified = 0) {
+  const session = fixture();
+  const values = lengths.map((_, index) => ({
+    id: `v:${index}`,
+    name: `Value ${index}`,
+    archived: false,
+    color: "#112233",
+  }));
+  session.classificationCatalog.dimensions = [
+    { id: "trade", name: "Trade", archived: false, values },
+  ];
+  const line = (id: string, metres: number, valueIds: string[]): PathMeasurement => ({
+    id,
+    name: id,
+    type: "line",
+    points: [
+      { x: 0, y: 0 },
+      { x: metres * 10, y: 0 },
+    ],
+    calibrationId: "scale",
+    classificationValueIds: valueIds,
+    visible: true,
+  });
+  session.pages[1]!.measurements = lengths.map((metres, index) =>
+    line(`m-${index}`, metres, [`v:${index}`]),
+  );
+  if (unclassified) session.pages[1]!.measurements.push(line("loose", unclassified, []));
+  session.pages[2]!.measurements = [];
+  return session;
 }
 
 function render(session = fixture(), blocked = false, onOpen = vi.fn(), onOpenStudio?: () => void) {
@@ -110,7 +150,7 @@ afterEach(() => {
 });
 
 describe("TakeoffWorkspace", () => {
-  it("shows project totals immediately with measurement count and Count after physical quantities", () => {
+  it("shows project totals immediately with Count after physical quantities", () => {
     const session = fixture();
     session.pages[1]!.measurements = [
       {
@@ -141,7 +181,6 @@ describe("TakeoffWorkspace", () => {
     session.pages[2]!.measurements = [];
     render(session);
 
-    expect(container.querySelector(PROJECT)!.textContent).toContain("2 measurements");
     expect(rowsOf(PROJECT)).toEqual([
       ["Length", "1.00 m"],
       ["Count", "2"],
@@ -172,9 +211,7 @@ describe("TakeoffWorkspace", () => {
   it("inspects excluded measurements, paginates large excluded lists, and removes notice after repair", () => {
     const session = fixture();
     const onOpen = render(session);
-    expect(container.textContent).toContain(
-      "1 measurement was excluded because it cannot be calculated.",
-    );
+    expect(container.textContent).toContain("1 excluded from totals");
 
     act(() => button("Inspect excluded measurements").click());
     expect(sourceRows()).toHaveLength(1);
@@ -263,7 +300,7 @@ describe("TakeoffWorkspace", () => {
     expect(rowsOf(PROJECT)).toEqual([["Length", "Not calculable"]]);
   });
 
-  it("shows Derived & cost openly when rates produce derived quantities or cost, and warns across dimensions", () => {
+  it("puts cost first and derived quantities in the totals grid", () => {
     const session = fixture();
     session.classificationCatalog.dimensions = [
       {
@@ -319,13 +356,51 @@ describe("TakeoffWorkspace", () => {
     };
 
     act(() => root.render(<TakeoffWorkspace {...props} />));
-    expect(rowsOf(DERIVED)).toEqual([
-      ["Derived area", "27.00 m²"],
+    expect(rowsOf(PROJECT)).toEqual([
       ["Cost", "590.00 EUR"],
+      ["Length", "10.00 m"],
+      ["Derived area", "27.00 m²"],
     ]);
-    expect(container.querySelector(DERIVED)!.textContent).toContain(
-      "Derived quantities and costs from several classification dimensions are added together.",
-    );
+    const cells = container.querySelectorAll(`${PROJECT} dl > div`);
+    expect(Array.from(cells, (cell) => cell.hasAttribute("data-wide"))).toEqual([
+      true,
+      false,
+      false,
+    ]);
+    expect(container.textContent).not.toContain("added together");
+  });
+
+  it("orders the grid as Area, Perimeter, Count and widens an odd last cell", () => {
+    const session = fixture();
+    session.pages[1]!.measurements = [
+      {
+        id: "count",
+        name: "Outlets",
+        type: "count",
+        calibrationId: null,
+        points: [{ x: 1, y: 1 }],
+        classificationValueIds: [],
+        visible: true,
+      },
+      {
+        id: "room",
+        name: "Room",
+        type: "polygon",
+        calibrationId: "scale",
+        points: [
+          { x: 0, y: 0 },
+          { x: 10, y: 0 },
+          { x: 10, y: 10 },
+          { x: 0, y: 10 },
+        ],
+        classificationValueIds: [],
+        visible: true,
+      },
+    ];
+    session.pages[2]!.measurements = [];
+    render(session);
+    expect(rowsOf(PROJECT).map(([label]) => label)).toEqual(["Area", "Perimeter", "Count"]);
+    expect(container.querySelector(`${PROJECT} dl > div:last-child[data-wide]`)).not.toBeNull();
   });
 
   it("shows only the empty state in an empty project and triggers Open full workspace", () => {
@@ -333,41 +408,98 @@ describe("TakeoffWorkspace", () => {
     const onOpenStudio = vi.fn();
     render(session, false, vi.fn(), onOpenStudio);
 
-    expect(container.textContent).toContain("No measurements in this project.");
-    expect(container.querySelector(DERIVED)).toBeNull();
+    expect(container.textContent).toContain("No measurements yet");
+    expect(container.querySelector("dl")).toBeNull();
+    expect(container.textContent).not.toContain("Add classifications");
 
-    const trigger = Array.from(container.querySelectorAll<HTMLButtonElement>("button")).find(
-      (btn) => btn.textContent?.includes("Open full workspace"),
-    )!;
-    act(() => trigger.click());
-    expect(onOpenStudio).toHaveBeenCalledWith("takeoff");
+    act(() => button("Open full workspace").click());
+    expect(onOpenStudio).toHaveBeenCalledWith("takeoff", undefined);
   });
 
-  it("summarizes project classifications and jumps directly into the Classifications tab", () => {
+  it("breaks totals down by size with Unclassified last and opens the studio", () => {
+    const onOpenStudio = vi.fn();
+    render(classified([1, 3, 2], 9), false, vi.fn(), onOpenStudio);
+
+    expect(breakdown()).toEqual([
+      "Value 1: 3.00 m",
+      "Value 2: 2.00 m",
+      "Value 0: 1.00 m",
+      "Unclassified: 9.00 m",
+    ]);
+
+    act(() => button("Value 1: 3.00 m").click());
+    expect(onOpenStudio).toHaveBeenLastCalledWith("takeoff", "trade");
+    act(() => button("Manage classifications").click());
+    expect(onOpenStudio).toHaveBeenLastCalledWith("classifications", "trade");
+  });
+
+  it("caps the breakdown at six rows and offers the rest in the full workspace", () => {
+    const onOpenStudio = vi.fn();
+    render(classified([1, 2, 3, 4, 5, 6, 7, 8]), false, vi.fn(), onOpenStudio);
+
+    expect(breakdown()).toHaveLength(6);
+    const more = Array.from(container.querySelectorAll<HTMLButtonElement>("button")).find(
+      (candidate) => candidate.textContent === "2 more",
+    )!;
+    act(() => more.click());
+    expect(onOpenStudio).toHaveBeenCalledWith("takeoff", "trade");
+  });
+
+  it("compares area ahead of length and omits values without it", () => {
+    const session = classified([1, 2]);
+    session.pages[1]!.measurements[0] = {
+      ...(session.pages[1]!.measurements[0] as PathMeasurement),
+      type: "polygon",
+      calibrationId: "scale",
+      points: [
+        { x: 0, y: 0 },
+        { x: 10, y: 0 },
+        { x: 10, y: 10 },
+        { x: 0, y: 10 },
+      ],
+    };
+    render(session);
+    expect(breakdown()).toEqual(["Value 0: 1.00 m²"]);
+  });
+
+  it("switches dimension, skips archived ones and falls back when the choice disappears", () => {
+    const session = classified([1]);
+    const [trade] = session.classificationCatalog.dimensions;
+    const room = { id: "room", name: "Room", archived: false, values: [] };
+    const old = { id: "old", name: "Old", archived: true, values: [] };
+    const catalog = (dimensions: ClassificationDimension[]) => ({
+      ...session,
+      classificationCatalog: { dimensions },
+    });
+    render(catalog([trade!, room, old]));
+
+    const select = container.querySelector<HTMLElement>("[data-select-trigger]")!;
+    expect(selectOptionLabels(select)).toEqual(["Trade", "Room"]);
+    chooseSelectOption(select, "Room");
+    expect(breakdown()).toEqual(["Unclassified: 1.00 m"]);
+
+    render(catalog([trade!, old]));
+    expect(container.querySelector("[data-select-trigger]")).toBeNull();
+    expect(container.querySelector(`${BREAKDOWN} h2`)!.textContent).toBe("Trade");
+    expect(breakdown()).toEqual(["Value 0: 1.00 m"]);
+  });
+
+  it("offers only Add classifications when there are measurements but no dimensions", () => {
     const session = fixture();
+    session.classificationCatalog.dimensions = [];
     const onOpenStudio = vi.fn();
     render(session, false, vi.fn(), onOpenStudio);
 
-    const section = container.querySelector('[aria-label="Classifications"]')!;
-    expect(section.textContent).toContain("Trade");
-    expect(section.textContent).toContain("Old");
-
-    const manageButton = Array.from(section.querySelectorAll<HTMLButtonElement>("button")).find(
-      (btn) => btn.textContent?.trim() === "Manage",
+    expect(container.querySelector(BREAKDOWN)).toBeNull();
+    const add = Array.from(container.querySelectorAll<HTMLButtonElement>("button")).find(
+      (candidate) => candidate.textContent === "Add classifications",
     )!;
-    act(() => manageButton.click());
+    act(() => add.click());
     expect(onOpenStudio).toHaveBeenCalledWith("classifications");
-
-    const dimButton = Array.from(section.querySelectorAll<HTMLButtonElement>("button")).find(
-      (btn) => btn.textContent?.includes("Trade"),
-    )!;
-    act(() => dimButton.click());
-    expect(onOpenStudio).toHaveBeenCalledWith("classifications", "trade");
   });
 
-  it("aligns the studio trigger to the 4px header frame and separates summary blocks cleanly", () => {
+  it("separates summary blocks cleanly", () => {
     const takeoffCss = stylesheet("TakeoffWorkspace.module.css");
-    expect(takeoffCss.rule(".studioBar").padding).toBe("var(--space-4)");
     expect(takeoffCss.rule(".body")).toMatchObject({
       gap: "var(--space-8)",
       background: "var(--color-surface-viewer)",

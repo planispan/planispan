@@ -13,8 +13,8 @@ describe("recovered plan startup workspace preference", () => {
     vi.restoreAllMocks();
   });
 
-  it("defaults to Scales when no preference has been stored", () => {
-    expect(readRecoveredPlanStartupWorkspacePreference()).toBe("scales");
+  it("defaults to Measurements when no preference has been stored", () => {
+    expect(readRecoveredPlanStartupWorkspacePreference()).toBe("measurements");
   });
 
   it.each(["scales", "measurements", "takeoff"] as const)(
@@ -33,16 +33,16 @@ describe("recovered plan startup workspace preference", () => {
     expect(readRecoveredPlanStartupWorkspacePreference()).toBe("takeoff");
   });
 
-  it("falls back to Scales for an unrecognized stored value", () => {
+  it("falls back to Measurements for an unrecognized stored value", () => {
     window.localStorage.setItem(RECOVERED_PLAN_STARTUP_WORKSPACE_STORAGE_KEY, "details");
-    expect(readRecoveredPlanStartupWorkspacePreference()).toBe("scales");
+    expect(readRecoveredPlanStartupWorkspacePreference()).toBe("measurements");
   });
 
-  it("falls back to Scales when localStorage cannot be read", () => {
+  it("falls back to Measurements when localStorage cannot be read", () => {
     vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
       throw new Error("storage unavailable");
     });
-    expect(readRecoveredPlanStartupWorkspacePreference()).toBe("scales");
+    expect(readRecoveredPlanStartupWorkspacePreference()).toBe("measurements");
   });
 
   it("does not throw when localStorage cannot be written", () => {

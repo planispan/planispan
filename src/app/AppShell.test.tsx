@@ -66,6 +66,9 @@ function ErrorStackHarness() {
       <button data-error="Second" onClick={() => setError("Second")}>
         Second error
       </button>
+      <button data-error="Brief" onClick={() => setError("Brief", { brief: true })}>
+        Brief error
+      </button>
       <button data-clear onClick={clearError}>
         Successful action
       </button>
@@ -132,6 +135,21 @@ describe("AppShell notifications", () => {
     expect(messages()).toEqual(["Autosave is unavailable.", "First", "Second"]);
     advance(8000);
     expect(messages()).toEqual(["Autosave is unavailable."]);
+  });
+
+  it("lets a brief notice go soon, even under the pointer, and keeps only the last one", () => {
+    renderStack();
+    triggerError("First");
+    triggerError("Brief");
+    advance(3000);
+    triggerError("Brief");
+    expect(messages()).toEqual(["Autosave is unavailable.", "First", "Brief"]);
+    const brief = container.querySelectorAll('[role="alert"]')[2]!;
+    act(() => brief.dispatchEvent(new MouseEvent("mouseover", { bubbles: true })));
+    advance(3999);
+    expect(messages()).toContain("Brief");
+    advance(1);
+    expect(messages()).toEqual(["Autosave is unavailable.", "First"]);
   });
 
   it("pauses only the notice under interaction", () => {

@@ -83,6 +83,19 @@ function findAction(combo: string, event: KeyboardEvent): ActionId | null {
 
 const handlers: ShortcutHandler[] = [];
 
+/**
+ * Runs an action as its shortcut would, for a button far from the owner of the action. Returns
+ * whether something handled it.
+ */
+export function runShortcutAction(action: ActionId): boolean {
+  return runHandlers(action, new KeyboardEvent("keydown"));
+}
+
+/** Most recent registration first, so a more specific owner can claim an action. */
+function runHandlers(action: ActionId, event: KeyboardEvent): boolean {
+  return [...handlers].reverse().some((handler) => handler(action, event));
+}
+
 function handleKeyDown(event: KeyboardEvent): void {
   if (event.defaultPrevented || event.isComposing) return;
   const combo = eventToCombo(event);
@@ -100,10 +113,7 @@ function handleKeyDown(event: KeyboardEvent): void {
   ) {
     return;
   }
-  // Most recent registration first, so a more specific owner can claim an action.
-  for (const handler of [...handlers].reverse()) {
-    if (handler(action, event)) return;
-  }
+  runHandlers(action, event);
 }
 
 /**

@@ -1,13 +1,21 @@
-import { Suspense, useState, useRef, type ReactNode } from "react";
+import { Suspense, useEffect, useState, useRef, type ReactNode } from "react";
 import {
   AnchoredMenu,
   Button,
   CloseIcon,
   IconButton,
+  SearchIcon,
   type AnchoredMenuItem,
 } from "../components/ui";
 import { useRovingFocusGroup } from "../components/ui/rovingFocus";
+import {
+  isBlockingOverlayOpen,
+  runShortcutAction,
+  useShortcutHandlers,
+} from "../utils/shortcuts/dispatcher";
 import { useShortcutAria, useShortcutLabel } from "../utils/shortcuts/store";
+import { subscribeHelpDialogRequests } from "./helpDialogRequest";
+import { preloadSearch } from "./SearchHost";
 import { SettingsButton, type SettingsButtonProps } from "./SettingsButton";
 import { recoverableLazy } from "./recoverableLazy";
 import { retryableImport } from "./retryableImport";
@@ -19,7 +27,7 @@ const Help = recoverableLazy(
   "direct",
 );
 
-const prepareHelp = () => Help.preload().catch(() => undefined);
+export const preloadHelp = () => Help.preload().catch(() => undefined);
 
 const FEEDBACK_ITEMS: readonly AnchoredMenuItem[] = [
   {
@@ -116,7 +124,9 @@ function HistoryButton({
   return (
     <IconButton
       quiet
-      className={styles.iconAction}
+      className={
+        actionId === "edit.redo" ? `${styles.iconAction} ${styles.redoAction}` : styles.iconAction
+      }
       icon={icon}
       aria-label={label}
       aria-keyshortcuts={keyShortcuts || undefined}
@@ -143,13 +153,25 @@ export function AppBar({
   onRedo,
   ...settingsProps
 }: AppBarProps) {
-  const [help, setHelp] = useState(false);
+  /** The topic the open guide starts on; null while it is closed. */
+  const [help, setHelp] = useState<{ topic?: string } | null>(null);
+  useEffect(() => subscribeHelpDialogRequests((topic) => setHelp({ topic })), []);
   const actionsRef = useRef<HTMLDivElement>(null);
   const actionsFocus = useRovingFocusGroup(actionsRef, { orientation: "horizontal" });
   const exportShortcut = useShortcutLabel("app.export");
   const exportKeys = useShortcutAria("app.export");
   const projectsShortcut = useShortcutLabel("app.projects");
   const projectsKeys = useShortcutAria("app.projects");
+  const helpShortcut = useShortcutLabel("app.help");
+  const helpKeys = useShortcutAria("app.help");
+  const searchShortcut = useShortcutLabel("app.search");
+  const searchKeys = useShortcutAria("app.search");
+  useShortcutHandlers((action, event) => {
+    if (action !== "app.help" || isBlockingOverlayOpen()) return false;
+    event.preventDefault();
+    setHelp({});
+    return true;
+  });
 
   return (
     <header className={styles.appBar} aria-label="Application bar">
@@ -180,6 +202,22 @@ export function AppBar({
         aria-label="Application actions"
         aria-orientation="horizontal"
       >
+        <Button
+          variant="ghost"
+          size="compact"
+          className={styles.searchAction}
+          aria-haspopup="dialog"
+          aria-label="Search"
+          aria-keyshortcuts={searchKeys || undefined}
+          onClick={() => runShortcutAction("app.search")}
+          onPointerEnter={preloadSearch}
+          onFocus={preloadSearch}
+        >
+          <SearchIcon />
+          <span className={styles.searchLabel}>Search</span>
+          {searchShortcut && <span className={styles.searchKeys}>{searchShortcut}</span>}
+        </Button>
+        <span className={styles.groupDivider} aria-hidden="true" />
         <div className={styles.group}>
           <HistoryButton
             label="Undo"
@@ -250,11 +288,14 @@ export function AppBar({
           />
           <IconButton
             quiet
-            className={styles.iconAction}
+            className={`${styles.iconAction} ${styles.helpAction}`}
             aria-label="Help & getting started"
             aria-haspopup="dialog"
-            aria-expanded={help}
-            tooltip="Help & getting started"
+            aria-expanded={help !== null}
+            aria-keyshortcuts={helpKeys || undefined}
+            tooltip={
+              helpShortcut ? `Help & getting started (${helpShortcut})` : "Help & getting started"
+            }
             tooltipPosition="bottom"
             icon={
               <svg viewBox="0 0 20 20" aria-hidden="true">
@@ -262,9 +303,9 @@ export function AppBar({
                 <path d="M8.25 8.25a1.8 1.8 0 1 1 2.8 1.5Q10 10.4 10 11.25M10 13.4v.08" />
               </svg>
             }
-            onPointerEnter={prepareHelp}
-            onFocus={prepareHelp}
-            onClick={() => setHelp(true)}
+            onPointerEnter={preloadHelp}
+            onFocus={preloadHelp}
+            onClick={() => setHelp({})}
           />
           <SettingsButton
             trigger={<SettingsIcon />}
@@ -276,7 +317,7 @@ export function AppBar({
       </div>
       {help && (
         <Suspense fallback={null}>
-          <Help onClose={() => setHelp(false)} />
+          <Help initialTopic={help.topic} onClose={() => setHelp(null)} />
         </Suspense>
       )}
     </header>

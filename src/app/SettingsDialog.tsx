@@ -1,5 +1,5 @@
 import { createPortal } from "react-dom";
-import { useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Button, Dialog, EyeIcon } from "../components/ui";
 import type {
   ClassificationDimension,
@@ -190,6 +190,8 @@ export interface SettingsDialogProps {
   onClose: () => void;
   /** The section shown when the dialog opens; the first available one when omitted. */
   initialSection?: SettingsSectionId;
+  /** The label of the setting of that section to go to, focused and marked. */
+  initialSetting?: string;
   measurementDecimalPlaces?: MeasurementDecimalPlaces | null;
   /** Null when no project is open: project view settings are then shown disabled. */
   viewSettings?: ProjectViewSettings | null;
@@ -216,6 +218,7 @@ export interface SettingsDialogProps {
 export function SettingsDialog({
   onClose,
   initialSection,
+  initialSetting,
   measurementDecimalPlaces = null,
   viewSettings = null,
   classificationDimensions = [],
@@ -225,7 +228,7 @@ export function SettingsDialog({
   confirmValueDeletion = true,
   confirmDimensionDeletion = true,
   confirmScaleDeletion = true,
-  recoveredPlanStartupWorkspace = "scales",
+  recoveredPlanStartupWorkspace = "measurements",
   onMeasurementDecimalPlacesChange,
   onViewSettingsChange,
   onKeyboardAuthoringEnabledChange,
@@ -251,6 +254,20 @@ export function SettingsDialog({
     SECTIONS.find(isAvailable)!.id;
   /** Focus starts on the open tab, so the ring never sits on a tab that is not shown. */
   const selectedTabRef = useRef<HTMLButtonElement | null>(null);
+  const panelRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    if (!initialSetting) return;
+    const row = panelRef.current?.querySelector<HTMLElement>(
+      `[data-setting="${CSS.escape(initialSetting)}"]`,
+    );
+    if (!row) return;
+    // The mark goes with its section: another tab, or the next opening, starts without it.
+    row.dataset.found = "";
+    row.scrollIntoView({ block: "center" });
+    row
+      .querySelector<HTMLElement>("button:not([aria-label^='About ']), input")
+      ?.focus({ preventScroll: true });
+  }, [initialSetting]);
 
   function selectSection(next: SettingsSectionId) {
     setSection(next);
@@ -347,7 +364,7 @@ export function SettingsDialog({
     onConfirmValueDeletionChange?.(true);
     onConfirmDimensionDeletionChange?.(true);
     onConfirmScaleDeletionChange?.(true);
-    onRecoveredPlanStartupWorkspaceChange?.("scales");
+    onRecoveredPlanStartupWorkspaceChange?.("measurements");
     setConfirmingReset(false);
   }
 
@@ -453,8 +470,10 @@ export function SettingsDialog({
             </div>
 
             <div
-              // The overlay scrollbar is decided once per scroller, so the contained panel is a new element.
-              key={section === "shortcuts" ? "contained" : "scrolling"}
+              // A new element per section: it starts at the top and fades in, and the overlay
+              // scrollbar, decided once per scroller, is right for the contained one.
+              key={section}
+              ref={panelRef}
               className={[styles.panel, section === "shortcuts" ? styles.panelContained : ""]
                 .filter(Boolean)
                 .join(" ")}

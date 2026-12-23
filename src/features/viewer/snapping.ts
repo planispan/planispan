@@ -23,6 +23,7 @@ import {
 import { ellipseParams } from "../../utils/quickShapesCore";
 import { measurementOutlinePoints } from "../../utils/quickShapesOutline";
 import { shouldRenderMeasurement } from "../measurements/measurementViewModels";
+import { constrainMeasurementTranslation, translateMeasurementPoints } from "./measurementDrag";
 
 import { getAppPreferences, SENSITIVITY_PX } from "../../utils/appPreferences";
 
@@ -1045,15 +1046,21 @@ export function isScreenPointInPage(
   );
 }
 
+/** The measurement whose Snap and Ortho rules place this tool's points; a scale reference is a line. */
+function placementMeasurementType(tool: Tool): MeasurementType | null {
+  if (tool === "calibrate") return "line";
+  return isMeasurementType(tool) ? tool : null;
+}
+
 export function isSnapPointPlacementActive(
   tool: Tool,
   spacePan: boolean,
   isPanning: boolean,
   calibrationReferenceEditActive: boolean,
   measurementEditActive: boolean,
-): tool is MeasurementType {
+): boolean {
   return (
-    isMeasurementType(tool) &&
+    placementMeasurementType(tool) !== null &&
     tool !== "count" &&
     !spacePan &&
     !isPanning &&
@@ -1239,6 +1246,51 @@ export function resolveVertexDragPoint({
 }
 
 /**
+ * Moves a whole scale reference: both ends shift by the same amount, so its length and direction
+ * do not change. Ortho keeps the move on one axis and Snap applies to whichever end is closest.
+ */
+export function resolveReferenceMove({
+  points,
+  delta,
+  transform,
+  bounds,
+  snapEnabled,
+  orthogonal,
+  targets,
+}: {
+  points: readonly [Point, Point];
+  delta: Point;
+  transform: ViewTransform;
+  bounds: LogicalPageBounds;
+  snapEnabled: boolean;
+  orthogonal: boolean;
+  targets: readonly SnapTarget[];
+}): [Point, Point] {
+  const proposed = constrainMeasurementTranslation(
+    points,
+    orthogonal ? constrainOrthogonal({ x: 0, y: 0 }, delta) : delta,
+    bounds,
+  );
+  let result = proposed;
+  if (snapEnabled) {
+    let closest = Infinity;
+    for (const point of points) {
+      const moved = { x: point.x + proposed.x, y: point.y + proposed.y };
+      const match = orthogonal
+        ? resolveSnapWithOrtho(point, moved, transform.zoom, targets, bounds)
+        : resolveSnapCandidate(moved, transform.zoom, targets, bounds);
+      if (!match || match.distanceScreenPx >= closest) continue;
+      const snapped = { x: match.point.x - point.x, y: match.point.y - point.y };
+      const allowed = constrainMeasurementTranslation(points, snapped, bounds);
+      if (!areEffectivelyIdentical(allowed, snapped)) continue;
+      closest = match.distanceScreenPx;
+      result = snapped;
+    }
+  }
+  return translateMeasurementPoints(points, result) as [Point, Point];
+}
+
+/**
  * Production preview policy for new measurement points. Keeping this pure makes
  * first-point feedback and interaction blocking testable without a DOM/Konva harness.
  */
@@ -1269,9 +1321,11 @@ export function resolveDrawingPreview({
   calibrationReferenceEditActive: boolean;
   measurementEditActive: boolean;
 }): DrawingPointResolution | null {
+  const measurementType = placementMeasurementType(tool);
   if (
     !bounds ||
     !rawPointerScreen ||
+    !measurementType ||
     !isSnapPointPlacementActive(
       tool,
       spacePan,
@@ -1283,10 +1337,11 @@ export function resolveDrawingPreview({
     return null;
   }
 
-  const pathDraft = draft?.type === "path" && draft.measurementType === tool ? draft : null;
+  const toolDraft =
+    draft && (draft.type === "path" ? draft.measurementType : draft.type) === tool ? draft : null;
   return resolveDrawingPoint({
-    measurementType: tool,
-    confirmedPoints: pathDraft?.points ?? [],
+    measurementType,
+    confirmedPoints: toolDraft?.points ?? [],
     rawPointerScreen,
     transform,
     bounds,

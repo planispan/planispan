@@ -21,6 +21,8 @@ import {
   defaultCalibrationName,
   findPageCalibration,
   getActiveCalibration,
+  getCalibrationReference,
+  isReferenceMove,
   isValidCalibrationReferenceEdit,
 } from "../utils/calibration";
 import { isMeasurementType, measurementTypeRequiresScale } from "../utils/geometry";
@@ -337,13 +339,15 @@ export function useCalibrationActions({
       !edit ||
       !preview ||
       !calibration ||
-      !isValidCalibrationReferenceEdit(preview, edit.reference)
+      !isValidCalibrationReferenceEdit(preview, edit.reference, calibration)
     ) {
       setError("Place the reference points in a valid position before saving.");
       return;
     }
+    const current = getCalibrationReference(calibration, edit.reference);
     const measurementCount = calibrationMeasurementCount(page, calibration.id);
-    if (measurementCount === 0) {
+    // Moving a reference without stretching or turning it leaves every measurement as it was.
+    if (measurementCount === 0 || (current && isReferenceMove(current, edit.points))) {
       commitCalibrationReferenceEdit(edit);
       return;
     }

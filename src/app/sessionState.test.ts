@@ -138,10 +138,10 @@ describe("SessionState", () => {
     expect(deleted.session?.settings.labelClassificationDimensionId).toBeNull();
   });
 
-  it("creates a schema 21 session with empty page-label overrides and existing defaults", () => {
+  it("creates a schema 22 session with empty page-label overrides and existing defaults", () => {
     const created = session();
 
-    expect(created.schemaVersion).toBe(21);
+    expect(created.schemaVersion).toBe(22);
     expect(created.pageLabelOverrides).toEqual({});
     expect(created.settings.measurementDecimalPlaces).toBe(2);
     expect(created.settings.areaDisplay).toBe("auto");
@@ -159,7 +159,7 @@ describe("SessionState", () => {
       { type: "LOAD_SESSION", session: session() },
     );
 
-    expect(loaded.session?.schemaVersion).toBe(21);
+    expect(loaded.session?.schemaVersion).toBe(22);
     expect(loaded.session?.pageCount).toBe(2);
     expect(loaded.error).toBeNull();
   });
@@ -225,7 +225,7 @@ describe("SessionState", () => {
     ]);
     expect(state.session).not.toHaveProperty("selectedMeasurementId");
     expect(state.session).not.toHaveProperty("activeTool");
-    expect(state.session?.schemaVersion).toBe(21);
+    expect(state.session?.schemaVersion).toBe(22);
     expect(state.session?.settings.csvExport).toEqual({
       columnOverrides: { name: false },
     });

@@ -298,13 +298,8 @@ describe("annotation layer prop stability in App", () => {
           await act(async () => entry!.click());
           await vi.waitFor(async () => {
             await act(async () => undefined);
-            const dimension = [
-              ...document.querySelectorAll<HTMLButtonElement>(
-                '[aria-label="Project classifications"] button',
-              ),
-            ].find((candidate) => candidate.textContent?.startsWith("Element"));
-            if (!dimension) throw new Error("Dimension Element was not rendered.");
-            await act(async () => dimension.click());
+            const manage = button("Manage classifications");
+            await act(async () => manage.click());
           });
           await vi.waitFor(async () => {
             await act(async () => undefined);

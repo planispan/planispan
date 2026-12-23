@@ -167,6 +167,8 @@ export function ViewerDock({
   const fitPageKeys = useShortcutAria("view.fitPage");
   const pagesShortcut = useShortcutLabel("page.panel");
   const pagesKeys = useShortcutAria("page.panel");
+  const compareShortcut = useShortcutLabel("view.compare");
+  const compareKeys = useShortcutAria("view.compare");
   const previousPageShortcut = useShortcutLabel("page.previous");
   const previousPageKeys = useShortcutAria("page.previous");
   const nextPageShortcut = useShortcutLabel("page.next");
@@ -246,9 +248,23 @@ export function ViewerDock({
     closePageLabelEditor();
   }
 
+  function choosePlanToCompare() {
+    // Prepare the controls while the picker is open, but do not
+    // await code before invoking a user-activation-gated chooser.
+    compareInputRef.current?.click();
+    void import("../planCompare/planCompareLazy")
+      .then(({ PlanCompareBar }) => PlanCompareBar.preload())
+      .catch(() => undefined);
+  }
+
   // Same conditions as the buttons: no page change during a drawing or scale workflow, none past the ends.
   useShortcutHandlers((action, event) => {
     if (isBlockingOverlayOpen()) return false;
+    if (action === "view.compare") {
+      event.preventDefault();
+      choosePlanToCompare();
+      return true;
+    }
     if (action === "page.panel") {
       if (!onTogglePages) return false;
       event.preventDefault();
@@ -629,14 +645,9 @@ export function ViewerDock({
             <Button
               variant="secondary"
               size="compact"
-              onClick={() => {
-                // Prepare the controls while the picker is open, but do not
-                // await code before invoking a user-activation-gated chooser.
-                compareInputRef.current?.click();
-                void import("../planCompare/planCompareLazy")
-                  .then(({ PlanCompareBar }) => PlanCompareBar.preload())
-                  .catch(() => undefined);
-              }}
+              tooltip={compareShortcut ? `Compare (${compareShortcut})` : undefined}
+              aria-keyshortcuts={compareKeys || undefined}
+              onClick={choosePlanToCompare}
             >
               Compare with another PDF…
             </Button>

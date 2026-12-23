@@ -223,3 +223,76 @@ it("consumes the pointer that cancels keyboard editing before it can hit a shape
   });
   expect(hit).toHaveBeenCalledOnce();
 });
+
+describe("subtracting a zone from an area", () => {
+  const room = [
+    { x: 40, y: 60 },
+    { x: 140, y: 60 },
+    { x: 140, y: 160 },
+    { x: 40, y: 160 },
+  ];
+  async function subtract(from: Point, to: Point) {
+    const session = createCalibratedSession();
+    const page = session.pages[1]!;
+    page.measurements = [
+      {
+        id: "room",
+        name: "Room",
+        type: "rectangle",
+        points: room,
+        visible: true,
+        calibrationId: "scale-1",
+        classificationValueIds: [],
+      },
+    ];
+    await mountViewer(createPdfDocument({ 1: createPdfPage().page }).document, { page });
+    await act(async () => sessionProbe!.loadSession(session));
+    await act(async () => {
+      workspaceProbe!.chooseTool("rectangle");
+      workspaceProbe!.startDraft({
+        type: "path",
+        measurementType: "rectangle",
+        points: [],
+        cutoutTargetId: "room",
+      });
+    });
+    await click(from);
+    await click(to);
+  }
+  const error = () => container.querySelector('[data-testid="viewer-error"]')?.textContent ?? "";
+
+  it("adds a hole when the zone is inside", async () => {
+    await subtract({ x: 60, y: 80 }, { x: 80, y: 100 });
+    expect(measurements()).toHaveLength(1);
+    expect(measurements()[0]).toMatchObject({ type: "rectangle", points: room });
+    expect(measurements()[0]).toHaveProperty("cutouts.length", 1);
+  });
+
+  it("trims the outline when the zone goes past it", async () => {
+    await subtract({ x: 100, y: 40 }, { x: 170, y: 100 });
+    expect(measurements()).toHaveLength(1);
+    expect(measurements()[0]).toMatchObject({ id: "room", type: "polygon" });
+    expect(measurements()[0]!.points).toHaveLength(6);
+    expect(measurements()[0]).not.toHaveProperty("cutouts");
+    await act(async () => void sessionProbe!.undo());
+    expect(measurements()[0]!.points).toEqual(room);
+  });
+
+  it("splits the area in two, as one step to undo", async () => {
+    await subtract({ x: 80, y: 40 }, { x: 100, y: 180 });
+    expect(measurements().map((item) => item.type)).toEqual(["polygon", "polygon"]);
+    expect(measurements()[1]!.name).toBe("Room (2)");
+    await act(async () => void sessionProbe!.undo());
+    expect(measurements()).toHaveLength(1);
+  });
+
+  it.each([
+    ["misses the area", { x: 160, y: 60 }, { x: 180, y: 80 }, "does not overlap"],
+    ["covers the area", { x: 20, y: 40 }, { x: 180, y: 180 }, "covers the whole area"],
+  ])("explains why a zone that %s does nothing", async (_reason, from, to, message) => {
+    await subtract(from, to);
+    expect(measurements()).toHaveLength(1);
+    expect(measurements()[0]!.points).toEqual(room);
+    expect(error()).toContain(message);
+  });
+});

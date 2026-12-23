@@ -82,6 +82,15 @@
   min-height: 0;
 }
 
+/* Leaving `hidden` restarts the fade, so every panel switch arrives softly. */
+.modulePane {
+  composes: overlayEnter from global;
+}
+
+.detailsPane {
+  composes: overlayEnter from global;
+}
+
 .modulePane,
 .detailsPane {
   width: 100%;

@@ -11,7 +11,7 @@ const CROP = { x: 50, y: 40, width: 200, height: 120 };
 
 function sessionWith(measurements: Measurement[], showLabels = true): CurrentSession {
   return {
-    schemaVersion: 21,
+    schemaVersion: 22,
     pdf: { name: "plan.pdf", size: 10, lastModified: 1 },
     pageCount: 1,
     currentPage: 1,
@@ -274,23 +274,23 @@ describe("annotated PDF export through real PDF.js viewports", () => {
         expectPoint(call.end, toPdf(nextPt));
       });
 
-      // Three SVG paths emitted in order: polygon fill, ellipse (with border), cloud (with border).
+      // Three SVG paths, the larger ones first: cloud, polygon fill and ellipse.
       expect(drawSvgPath).toHaveBeenCalledTimes(3);
-      const polyVertices = parseSvgRingPoints(drawSvgPath.mock.calls[0]![0]);
+      const polyVertices = parseSvgRingPoints(drawSvgPath.mock.calls[1]![0]);
       expect(polyVertices).toHaveLength(polygonPoints.length);
       polygonPoints.forEach((pt, idx) => {
         expectPoint(polyVertices[idx]!, toPdf(pt));
       });
 
       const expectedEllipse = measurementOutlinePoints("ellipse", boxPoints, 0.01).map(toPdf);
-      const actualEllipse = parseSvgRingPoints(drawSvgPath.mock.calls[1]![0]);
+      const actualEllipse = parseSvgRingPoints(drawSvgPath.mock.calls[2]![0]);
       expect(actualEllipse).toHaveLength(expectedEllipse.length);
       expectedEllipse.forEach((expectedPt, idx) => {
         expectPoint(actualEllipse[idx]!, expectedPt, 6);
       });
 
       const expectedCloud = measurementOutlinePoints("cloud", boxPoints, 0.01).map(toPdf);
-      const actualCloud = parseSvgRingPoints(drawSvgPath.mock.calls[2]![0]);
+      const actualCloud = parseSvgRingPoints(drawSvgPath.mock.calls[0]![0]);
       expect(actualCloud).toHaveLength(expectedCloud.length);
       expectedCloud.forEach((expectedPt, idx) => {
         expectPoint(actualCloud[idx]!, expectedPt, 6);

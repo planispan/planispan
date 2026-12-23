@@ -13,7 +13,9 @@ export function sanitizeRecoveredPlanStartupWorkspace(
 ): RecoveredPlanStartupWorkspace {
   // Classifications now lives inside Takeoff; keep old stored preferences landing on Takeoff.
   if (value === "classifications") return "takeoff";
-  return value === "measurements" || value === "takeoff" || value === "scales" ? value : "scales";
+  return value === "measurements" || value === "takeoff" || value === "scales"
+    ? value
+    : "measurements";
 }
 
 export function readRecoveredPlanStartupWorkspacePreference(): RecoveredPlanStartupWorkspace {
@@ -22,7 +24,7 @@ export function readRecoveredPlanStartupWorkspacePreference(): RecoveredPlanStar
       window.localStorage.getItem(RECOVERED_PLAN_STARTUP_WORKSPACE_STORAGE_KEY),
     );
   } catch {
-    return "scales";
+    return "measurements";
   }
 }
 

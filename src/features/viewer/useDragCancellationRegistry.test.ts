@@ -79,13 +79,14 @@ describe("useDragCancellationRegistry", () => {
     registry.registerCalibrationReferenceDragCancellation(ownerB, cancelB);
     registry.registerCalibrationReferenceDragCancellation(ownerA, null);
 
-    registry.cancelActiveCalibrationReferenceDrag();
+    // Escape stops at the drag it cancels, and goes on to the editor when there is none.
+    expect(registry.cancelActiveCalibrationReferenceDrag()).toBe(true);
     expect(cancelA).not.toHaveBeenCalled();
     expect(cancelB).toHaveBeenCalledOnce();
 
     // Subsequent cancel is a no-op once cleared.
     cancelB.mockClear();
-    registry.cancelActiveCalibrationReferenceDrag();
+    expect(registry.cancelActiveCalibrationReferenceDrag()).toBe(false);
     expect(cancelB).not.toHaveBeenCalled();
   });
 });

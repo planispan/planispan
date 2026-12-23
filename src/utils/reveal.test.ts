@@ -16,7 +16,7 @@ afterEach(() => {
 
 describe("revealElements", () => {
   it("matches the dialog enter duration", () => {
-    expect(REVEAL_DURATION_MS).toBe(180);
+    expect(REVEAL_DURATION_MS).toBe(200);
   });
 
   it("fades each present element in with an opacity-only animation", () => {
@@ -26,8 +26,8 @@ describe("revealElements", () => {
     for (const { animate } of [canvas, stage]) {
       expect(animate).toHaveBeenCalledOnce();
       expect(animate).toHaveBeenCalledWith([{ opacity: 0 }, { opacity: 1 }], {
-        duration: 180,
-        easing: "cubic-bezier(0.2, 0, 0, 1)",
+        duration: 200,
+        easing: "cubic-bezier(0.22, 0.61, 0.36, 1)",
       });
     }
   });

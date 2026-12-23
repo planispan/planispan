@@ -1,5 +1,5 @@
 .menu {
-  composes: overlaySurface from global;
+  composes: overlaySurface overlayEnter from global;
   position: fixed;
   z-index: var(--z-popover);
   min-width: calc(var(--geometry-select-width) + var(--space-16));
@@ -83,6 +83,16 @@
 .danger:focus-visible {
   color: var(--color-danger-hover-semantic);
   background: var(--color-danger-hover-surface);
+}
+
+.shortcut {
+  flex: 0 0 auto;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-secondary);
+}
+
+.item:disabled .shortcut {
+  color: inherit;
 }
 
 .label {

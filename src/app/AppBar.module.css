@@ -79,8 +79,31 @@
 
 .exportAction,
 .projectsAction,
+.searchAction,
 .iconTrigger {
   min-height: var(--target-current);
+}
+
+.searchAction svg {
+  width: var(--geometry-icon-size);
+  height: var(--geometry-icon-size);
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: var(--icon-stroke-width);
+  color: var(--color-text-secondary);
+}
+
+.searchLabel,
+.searchKeys {
+  margin-left: var(--space-8);
+}
+
+.searchKeys {
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-secondary);
+  font-weight: var(--font-weight-regular);
 }
 
 .projectsAction {
@@ -93,6 +116,7 @@
 .projectCount {
   margin-left: var(--space-4);
   color: var(--color-text-secondary);
+  font-weight: var(--font-weight-regular);
   font-variant-numeric: tabular-nums;
 }
 
@@ -152,6 +176,17 @@
 }
 
 @media (max-width: 800px) {
+  /* Only the magnifier, as wide as the other icons. */
+  .appBar .searchAction {
+    width: var(--target-coarse);
+    padding: 0;
+  }
+
+  .searchLabel,
+  .searchKeys {
+    display: none;
+  }
+
   .appBar {
     --target-current: var(--target-coarse);
     --control-height-compact: var(--target-coarse);
@@ -195,10 +230,36 @@
   }
 }
 
-/* Phones: "Close project" and the core actions keep their full targets; the rest steps aside. */
+/* Phones: "Close project" and the core actions keep their full targets; the rest steps aside. With
+   a plan open that includes Help, which the search also finds. */
+@media (max-width: 580px) {
+  .appBar:has(.identityGroup[data-document]) .helpAction,
+  .appBar:has(.identityGroup[data-document]) .feedbackTrigger {
+    display: none;
+  }
+}
+
 @media (max-width: 420px) {
   .documentName,
-  .actions .feedbackTrigger {
+  .actions .feedbackTrigger,
+  .projectCount {
+    display: none;
+  }
+
+  .actions,
+  .actions .group {
+    gap: 0;
+  }
+
+  .actions .exportAction,
+  .actions .projectsAction {
+    padding-inline: var(--space-4);
+  }
+}
+
+/* The narrowest phones: the search also finds Redo. */
+@media (max-width: 355px) {
+  .actions .group .redoAction {
     display: none;
   }
 }

@@ -28,6 +28,7 @@ import type {
   PageState,
 } from "../../types/domain";
 import { getMeasurementCalibration, isCloudMeasured } from "../../utils/calibration";
+import { flushOnExit } from "../../utils/exitFlush";
 import { countItemLabel, countItemName } from "../../utils/countItems";
 import {
   formatAreaValue,
@@ -278,14 +279,11 @@ export function MeasurementDetails({
     const handleVisibilityChange = () => {
       if (document.visibilityState === "hidden") flushNoteNow();
     };
-    const handleBeforeUnload = () => {
-      flushNoteNow();
-    };
     document.addEventListener("visibilitychange", handleVisibilityChange);
-    window.addEventListener("beforeunload", handleBeforeUnload);
+    const stopFlush = flushOnExit(flushNoteNow);
     return () => {
       document.removeEventListener("visibilitychange", handleVisibilityChange);
-      window.removeEventListener("beforeunload", handleBeforeUnload);
+      stopFlush();
       flushNoteNow();
     };
   }, [measurement.id]);

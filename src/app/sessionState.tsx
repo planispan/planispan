@@ -13,9 +13,11 @@ import { getAppPreferences, subscribeAppPreferences } from "../utils/appPreferen
 import { useAppState } from "./state";
 import type {
   AreaCutout,
+  AreaMeasurementType,
   CalibrationReferenceKey,
   ClassificationValueDerivation,
   ClassificationValuePrice,
+  Markup,
   CountMeasurement,
   CurrentSession,
   Measurement,
@@ -42,6 +44,7 @@ import {
 import {
   findPageCalibration,
   getActiveCalibration,
+  getCalibrationReference,
   isValidCalibrationForAuthoring,
   isValidCalibrationReferenceEdit,
   replaceCalibrationReferencePoints,
@@ -51,6 +54,7 @@ import {
   type ClassificationTemplate,
   type TemplateConflictPolicy,
 } from "../features/classification/classificationTemplates";
+import { isValidMarkup } from "../utils/markups";
 import { classificationNameKey } from "../utils/classificationNames";
 import {
   canonicalRates,
@@ -140,6 +144,26 @@ export interface SetPolygonCutoutsCommand {
   cutouts: AreaCutout[];
 }
 
+export interface AreaPiece {
+  type: AreaMeasurementType;
+  points: Point[];
+  cutouts?: AreaCutout[];
+}
+
+/** Replaces the outline of an area; pieces after the first become new measurements like it. */
+export interface ReplaceAreaCommand {
+  pageNumber: number;
+  id: string;
+  pieces: readonly AreaPiece[];
+  /** Ids of the measurements created for the pieces after the first. */
+  newIds: readonly string[];
+}
+
+export interface MarkupsCommand {
+  pageNumber: number;
+  markups: readonly Markup[];
+}
+
 export interface MoveCountItemCommand {
   pageNumber: number;
   sourceId: string;
@@ -205,6 +229,10 @@ export type SessionAction =
   | ({ type: "PASTE_MEASUREMENT" } & PasteMeasurementCommand)
   | ({ type: "UPDATE_MEASUREMENT" } & UpdateMeasurementCommand)
   | ({ type: "SET_POLYGON_CUTOUTS" } & SetPolygonCutoutsCommand)
+  | ({ type: "REPLACE_AREA" } & ReplaceAreaCommand)
+  | ({ type: "SET_MARKUPS" } & MarkupsCommand)
+  | { type: "REMOVE_MARKUPS"; pageNumber: number; ids: readonly string[] }
+  | { type: "ARRANGE_MARKUPS"; pageNumber: number; ids: readonly string[]; to: "front" | "back" }
   | { type: "RENAME_MEASUREMENT"; pageNumber: number; id: string; name: string }
   | { type: "SET_MEASUREMENT_NOTE"; pageNumber: number; id: string; note: string }
   | { type: "SET_MEASUREMENT_COLOR"; pageNumber: number; id: string; color: string | null }
@@ -317,7 +345,7 @@ export function createEmptySession(
     pages[pageNumber] = createPageState(pageNumber);
   }
   return {
-    schemaVersion: 21,
+    schemaVersion: 22,
     pdf,
     pageCount,
     currentPage: 1,
@@ -946,6 +974,114 @@ export function sessionReducer(
           return updated;
         }),
       }));
+      return { ...state, session, error: null };
+    }
+    case "REPLACE_AREA": {
+      if (!state.session) return state;
+      const { pageNumber, id, pieces, newIds } = action;
+      const measurement = state.session.pages[pageNumber]?.measurements.find(
+        (item) => item.id === id,
+      );
+      if (!measurement || !isAreaMeasurement(measurement)) {
+        return { ...state, error: "The selected area measurement is no longer available." };
+      }
+      const usedIds = new Set(
+        Object.values(state.session.pages).flatMap((page) => page.measurements.map((m) => m.id)),
+      );
+      if (
+        pieces.length === 0 ||
+        newIds.length !== pieces.length - 1 ||
+        new Set(newIds).size !== newIds.length ||
+        newIds.some((newId) => !newId.trim() || usedIds.has(newId))
+      ) {
+        return { ...state, error: "Measurement IDs must be unique across the session." };
+      }
+      if (
+        pieces.some(
+          (piece) =>
+            !hasValidMeasurementPoints(piece.type, piece.points) ||
+            !hasValidAreaCutouts(piece.type, piece.points, piece.cutouts),
+        )
+      ) {
+        return { ...state, error: "This cutout leaves an area that cannot be drawn." };
+      }
+      // Cutting "Room" or "Room (2)" again goes on counting instead of repeating a name.
+      const baseName = measurement.name.replace(/ \(\d+\)$/, "");
+      const usedNames = new Set(state.session.pages[pageNumber]!.measurements.map((m) => m.name));
+      const nextName = () => {
+        let number = 2;
+        while (usedNames.has(`${baseName} (${number})`)) number += 1;
+        usedNames.add(`${baseName} (${number})`);
+        return `${baseName} (${number})`;
+      };
+      const areas = pieces.map((piece, index): Measurement => {
+        const area = {
+          ...measurement,
+          type: piece.type,
+          points: clonePoints(piece.points),
+          classificationValueIds: [...measurement.classificationValueIds],
+        };
+        delete area.cutouts;
+        if (piece.cutouts?.length) area.cutouts = cloneCutouts(piece.cutouts);
+        if (index > 0) {
+          area.id = newIds[index - 1]!;
+          area.name = nextName();
+          delete area.labelOffset;
+        }
+        return area;
+      });
+      const session = updatePageState(state.session, pageNumber, (page) => ({
+        ...page,
+        measurements: page.measurements.flatMap((item) => (item.id === id ? areas : [item])),
+      }));
+      return { ...state, session, error: null };
+    }
+    case "SET_MARKUPS": {
+      if (!state.session) return state;
+      const { pageNumber } = action;
+      const page = state.session.pages[pageNumber];
+      if (!page || !action.markups.every(isValidMarkup)) {
+        return { ...state, error: "This markup cannot be drawn." };
+      }
+      const markups = [...(page.markups ?? [])];
+      let changed = false;
+      for (const markup of action.markups) {
+        const at = markups.findIndex((item) => item.id === markup.id);
+        if (at >= 0 && JSON.stringify(markups[at]) === JSON.stringify(markup)) continue;
+        markups[at < 0 ? markups.length : at] = { ...markup, points: clonePoints(markup.points) };
+        changed = true;
+      }
+      if (!changed) return withoutError(state);
+      const session = updatePageState(state.session, pageNumber, (currentPage) => ({
+        ...currentPage,
+        markups,
+      }));
+      return { ...state, session, error: null };
+    }
+    case "ARRANGE_MARKUPS": {
+      if (!state.session) return state;
+      const markups = state.session.pages[action.pageNumber]?.markups ?? [];
+      const chosen = markups.filter((item) => action.ids.includes(item.id));
+      const rest = markups.filter((item) => !action.ids.includes(item.id));
+      const arranged = action.to === "front" ? [...rest, ...chosen] : [...chosen, ...rest];
+      if (arranged.every((item, index) => item === markups[index])) return withoutError(state);
+      const session = updatePageState(state.session, action.pageNumber, (currentPage) => ({
+        ...currentPage,
+        markups: arranged,
+      }));
+      return { ...state, session, error: null };
+    }
+    case "REMOVE_MARKUPS": {
+      if (!state.session) return state;
+      const markups = state.session.pages[action.pageNumber]?.markups;
+      if (!markups?.some((item) => action.ids.includes(item.id))) return withoutError(state);
+      const rest = markups.filter((item) => !action.ids.includes(item.id));
+      const session = updatePageState(state.session, action.pageNumber, (currentPage) => {
+        const page = { ...currentPage, markups: rest };
+        // A page without markups has no list, as before it had any.
+        if (rest.length === 0) delete (page as PageState).markups;
+        return page;
+      });
       return { ...state, session, error: null };
     }
     case "RENAME_MEASUREMENT": {
@@ -1779,11 +1915,12 @@ function updateCalibrationReferencePoints(
   const calibration = page && findPageCalibration(page, calibrationId);
   const updatedCalibration =
     calibration && replaceCalibrationReferencePoints(calibration, reference, points);
+  const current = calibration && getCalibrationReference(calibration, reference);
   if (
     !page ||
-    !calibration ||
+    !current ||
     !updatedCalibration ||
-    !isValidCalibrationReferenceEdit(updatedCalibration, reference)
+    !isValidCalibrationReferenceEdit(updatedCalibration, reference, calibration)
   ) {
     return {
       ...state,
@@ -1836,6 +1973,12 @@ interface SessionContextValue extends SessionState {
   updateMeasurements: (commands: readonly UpdateMeasurementCommand[]) => boolean;
   updateMeasurement: (command: UpdateMeasurementCommand) => boolean;
   setPolygonCutouts: (command: SetPolygonCutoutsCommand) => boolean;
+  replaceArea: (command: ReplaceAreaCommand) => boolean;
+  /** Adds the markups, or replaces the ones with their ids, as one step to undo. */
+  setMarkups: (command: MarkupsCommand) => boolean;
+  removeMarkups: (pageNumber: number, ids: readonly string[]) => void;
+  /** Draws the markups over or under the others, in the order they had. */
+  arrangeMarkups: (pageNumber: number, ids: readonly string[], to: "front" | "back") => void;
   moveCountItem: (command: MoveCountItemCommand) => boolean;
   removeCountItem: (command: CountItemCommand) => boolean;
   renameCountItem: (command: CountItemCommand & { name: string }) => boolean;
@@ -2116,6 +2259,20 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       setPolygonCutouts: (command) => {
         const result = applyAction({ type: "SET_POLYGON_CUTOUTS", ...command });
         return result.error === null && Boolean(result.session);
+      },
+      replaceArea: (command) => {
+        const result = applyAction({ type: "REPLACE_AREA", ...command });
+        return result.error === null && Boolean(result.session);
+      },
+      setMarkups: (command) => {
+        const result = applyAction({ type: "SET_MARKUPS", ...command });
+        return result.error === null && Boolean(result.session);
+      },
+      removeMarkups: (pageNumber, ids) => {
+        applyAction({ type: "REMOVE_MARKUPS", pageNumber, ids });
+      },
+      arrangeMarkups: (pageNumber, ids, to) => {
+        applyAction({ type: "ARRANGE_MARKUPS", pageNumber, ids, to });
       },
       moveCountItem: (command) => {
         const result = applyAction({ type: "MOVE_COUNT_ITEM", ...command });

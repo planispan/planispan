@@ -5,7 +5,7 @@ import {
   useAppPreferences,
   useNumberFormatKey,
 } from "../../utils/appPreferences";
-import { Group, Label, Line, Tag, Text } from "react-konva";
+import { Label, Line, Tag, Text } from "react-konva";
 import type {
   AreaDisplay,
   CalibrationReferenceKey,
@@ -37,8 +37,10 @@ import {
 } from "./canvasVisualRoles";
 import { measurementOutlineBounds } from "../../utils/quickShapesOutline";
 import { pointsToFlat } from "./geometry";
+import { CalibrationReferenceGroup, type ReferenceMoveResolver } from "./CalibrationReferenceGroup";
 import { CalibrationReferenceMarkers } from "./CalibrationReferenceMarkers";
 import { MeasurementShape } from "./MeasurementShape";
+import { measurementStackingOrder } from "../../utils/measurementStacking";
 import {
   averagePoint,
   CALIBRATION_LABEL_FONT_SIZE_SCREEN_PX,
@@ -122,6 +124,14 @@ interface PdfAnnotationLayerProps {
   ) => void;
   /** Stable ref-backed resolver for vertex/reference drag Snap and Ortho. */
   resolveVertexPoint?: VertexPointResolver;
+  /** Stable ref-backed resolver for moving a whole scale reference; without it they stay put. */
+  resolveReferenceMove?: ReferenceMoveResolver;
+  /** Saves a scale reference dragged outside of its edit mode. */
+  onCalibrationReferenceMove?: (
+    calibrationId: string,
+    reference: CalibrationReferenceKey,
+    points: [Point, Point],
+  ) => void;
 }
 
 function classificationLabelFor(
@@ -169,6 +179,8 @@ export const PdfAnnotationLayer = memo(function PdfAnnotationLayer({
   onWholeMeasurementDragCancellationChange,
   onVertexDragCancellationChange,
   resolveVertexPoint,
+  resolveReferenceMove,
+  onCalibrationReferenceMove,
 }: PdfAnnotationLayerProps) {
   const numberFormatKey = useNumberFormatKey();
   const appPreferences = useAppPreferences();
@@ -375,8 +387,12 @@ export const PdfAnnotationLayer = memo(function PdfAnnotationLayer({
     return rects;
   }, [labelData, page.measurements, plannedLabelLayout, showMeasurementLabels]);
 
+  const stackingOrder = useMemo(
+    () => measurementStackingOrder(page.measurements),
+    [page.measurements],
+  );
   const visibleMeasurements = useMemo(() => {
-    if (!viewport || isPanning) return page.measurements;
+    if (!viewport || isPanning) return stackingOrder.map((index) => page.measurements[index]!);
     const padding = Math.max(32, interactionTargetScreenPx) / cullTransform.zoom;
     const left = -cullTransform.panX / cullTransform.zoom - padding;
     const top = -cullTransform.panY / cullTransform.zoom - padding;
@@ -384,7 +400,7 @@ export const PdfAnnotationLayer = memo(function PdfAnnotationLayer({
     const bottom = (viewport.height - cullTransform.panY) / cullTransform.zoom + padding;
     const result: PageState["measurements"] = [];
     const measurements = page.measurements;
-    for (let index = 0; index < measurements.length; index += 1) {
+    for (const index of stackingOrder) {
       const measurement = measurements[index]!;
       const offset = index * 4;
       if (
@@ -403,6 +419,7 @@ export const PdfAnnotationLayer = memo(function PdfAnnotationLayer({
     viewport,
     isPanning,
     page.measurements,
+    stackingOrder,
     cullTransform,
     cullingBounds,
     interactionTargetScreenPx,
@@ -418,15 +435,15 @@ export const PdfAnnotationLayer = memo(function PdfAnnotationLayer({
           const editing = calibrationReferenceEdit?.calibrationId === calibration.id;
           const references =
             calibration.mode === "uniform"
-              ? [{ key: "uniform", label: calibration.name, ...calibration }]
+              ? [{ key: "uniform" as const, label: calibration.name, ...calibration }]
               : [
                   {
-                    key: "x",
+                    key: "x" as const,
                     label: "X",
                     ...calibration.xReference,
                   },
                   {
-                    key: "y",
+                    key: "y" as const,
                     label: "Y",
                     ...calibration.yReference,
                   },
@@ -461,13 +478,30 @@ export const PdfAnnotationLayer = memo(function PdfAnnotationLayer({
             const labelPlacement =
               plannedPlacement ??
               placeLabelWithinBounds(labelPoint, labelDimensions, bounds, transform.zoom);
+            const movable =
+              Boolean(resolveReferenceMove) &&
+              precisionAuthoringAvailable &&
+              (referenceIsEditing || (selectable && Boolean(onCalibrationReferenceMove)));
             return (
-              <Group
+              <CalibrationReferenceGroup
                 key={`${calibration.id}-${reference.key}`}
-                listening={referenceIsEditing}
+                points={[visibleReference.start, visibleReference.end]}
+                editing={referenceIsEditing}
+                movable={movable}
+                listening={referenceIsEditing || movable}
                 opacity={active ? 1 : 0.72}
+                transform={transform}
+                bounds={bounds}
+                resolveMove={resolveReferenceMove}
+                onMove={(points) =>
+                  referenceIsEditing
+                    ? onCalibrationReferencePointsChange(points)
+                    : onCalibrationReferenceMove?.(calibration.id, reference.key, points)
+                }
+                onDragCancellationChange={onCalibrationReferenceDragCancellationChange}
               >
                 <Line
+                  hitStrokeWidth={movable ? interactionTargetScreenPx / transform.zoom : 0}
                   points={calibrationLinePoints(
                     layoutKey,
                     visibleReference.start,
@@ -517,7 +551,7 @@ export const PdfAnnotationLayer = memo(function PdfAnnotationLayer({
                     padding={LABEL_PADDING_SCREEN_PX / transform.zoom}
                   />
                 </Label>
-              </Group>
+              </CalibrationReferenceGroup>
             );
           });
         })}

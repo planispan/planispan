@@ -37,7 +37,7 @@ dialog.dialog {
   color: var(--color-text-secondary);
   font-family: var(--font-family-sans);
   font-size: var(--font-size-base);
-  font-weight: var(--font-weight-medium);
+  font-weight: var(--font-weight-regular);
   line-height: var(--line-height-base);
   text-align: left;
   transition: var(--transition-interactive);
@@ -72,6 +72,7 @@ dialog.dialog {
 .navItem[aria-selected="true"] {
   background: var(--color-selection-surface);
   color: var(--color-text-primary);
+  font-weight: var(--font-weight-medium);
 }
 
 .navItem[aria-selected="true"] svg {
@@ -79,7 +80,7 @@ dialog.dialog {
 }
 
 .panel {
-  composes: scrollSurface overlayScroll from global;
+  composes: scrollSurface overlayScroll overlayEnter from global;
   min-width: 0;
   height: calc(var(--geometry-settings-panel-height) + var(--space-16));
   max-height: calc(100dvh - var(--dialog-body-chrome) - var(--space-24));
@@ -151,6 +152,14 @@ dialog.dialog {
 
 .settingRow:has(.select) {
   grid-template-columns: minmax(0, 1fr) var(--geometry-select-width);
+}
+
+/* The setting the search opened: the selection surface, reaching past the text on both sides. */
+.settingRow[data-found] {
+  margin-inline: calc(var(--space-8) * -1);
+  padding-inline: var(--space-8);
+  border-radius: var(--radius-control);
+  background: var(--color-selection-surface);
 }
 
 .settingCopy {

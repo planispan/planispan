@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 
+import { getMarkupState, resetMarkupState } from "../markups/markupStore";
 import { act, useLayoutEffect, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import type { PDFDocumentProxy } from "pdfjs-dist";
@@ -188,6 +189,27 @@ describe("PdfViewer behavior", () => {
   }
 
   describe("drawing", () => {
+    it("starts each kind of markup with its key", async () => {
+      await mount(createCalibratedSession());
+      for (const [key, kind] of [
+        ["5", "text"],
+        ["6", "callout"],
+        ["7", "arrow"],
+        ["8", "highlight"],
+        ["9", "stamp"],
+      ]) {
+        await act(async () => workspaceProbe!.chooseTool("select"));
+        await act(async () => {
+          document.body.dispatchEvent(
+            new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }),
+          );
+        });
+        expect(workspaceProbe!.activeTool).toBe("markup");
+        expect(getMarkupState().kind).toBe(kind);
+      }
+      resetMarkupState();
+    });
+
     it("completes a Line on the second click with the clicked page points and the active scale", async () => {
       await mount(createCalibratedSession());
       await act(async () => workspaceProbe!.chooseTool("line"));
@@ -940,11 +962,11 @@ describe("PdfViewer behavior", () => {
     it("announces the tool keys in the viewer name and follows the bindings", async () => {
       await mount(createCalibratedSession());
       expect(viewerLabel()).toBe(
-        "PDF viewer, page 1. Use V, H, L, M, P, R, I, K, or C to select a tool.",
+        "PDF viewer, page 1. Use V, H, L, M, P, R, I, K, C, or U to select a tool.",
       );
       await act(async () => setAppPreference("shortcutBindings", { "tool.line": ["Q"] }));
       expect(viewerLabel()).toBe(
-        "PDF viewer, page 1. Use V, H, Q, M, P, R, I, K, or C to select a tool.",
+        "PDF viewer, page 1. Use V, H, Q, M, P, R, I, K, C, or U to select a tool.",
       );
       await act(async () =>
         setAppPreference("shortcutBindings", {
@@ -957,12 +979,13 @@ describe("PdfViewer behavior", () => {
           "tool.ellipse": [],
           "tool.cloud": [],
           "tool.count": [],
+          "tool.markup": [],
         }),
       );
       expect(viewerLabel()).toBe("PDF viewer, page 1. Use Q to select a tool.");
       await act(async () => setAppPreference("shortcutBindings", { "tool.line": [] }));
       expect(viewerLabel()).toBe(
-        "PDF viewer, page 1. Use V, H, M, P, R, I, K, or C to select a tool.",
+        "PDF viewer, page 1. Use V, H, M, P, R, I, K, C, or U to select a tool.",
       );
     });
   });
