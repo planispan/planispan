@@ -57,13 +57,13 @@ afterEach(() => {
 });
 
 describe("defaults when nothing is stored", () => {
-  it("asks for every confirmation, leaves keyboard authoring off and opens recovered plans on Scales", () => {
+  it("asks for every confirmation, leaves keyboard authoring off and opens recovered plans on Measurements", () => {
     expect(readMeasurementDeleteConfirmationPreference()).toBe(true);
     expect(readClassificationDeleteConfirmationPreference("value")).toBe(true);
     expect(readClassificationDeleteConfirmationPreference("dimension")).toBe(true);
     expect(readScaleDeleteConfirmationPreference()).toBe(true);
     expect(readKeyboardAuthoringPreference()).toBe(false);
-    expect(readRecoveredPlanStartupWorkspacePreference()).toBe("scales");
+    expect(readRecoveredPlanStartupWorkspacePreference()).toBe("measurements");
   });
 });
 
@@ -111,7 +111,7 @@ describe("each setter updates the app state and remembers the choice", () => {
     act(() => setters.setConfirmScaleDeletion(false));
     expect(readMeasurementDeleteConfirmationPreference()).toBe(true);
     expect(readKeyboardAuthoringPreference()).toBe(false);
-    expect(readRecoveredPlanStartupWorkspacePreference()).toBe("scales");
+    expect(readRecoveredPlanStartupWorkspacePreference()).toBe("measurements");
   });
 });
 
@@ -142,7 +142,7 @@ describe("when browser storage is unavailable", () => {
     expect(readScaleDeleteConfirmationPreference()).toBe(true);
     expect(readClassificationDeleteConfirmationPreference("value")).toBe(true);
     expect(readKeyboardAuthoringPreference()).toBe(false);
-    expect(readRecoveredPlanStartupWorkspacePreference()).toBe("scales");
+    expect(readRecoveredPlanStartupWorkspacePreference()).toBe("measurements");
   });
 });
 
@@ -160,12 +160,12 @@ describe("stored values that were edited or are out of date", () => {
     }
   });
 
-  it("opens recovered plans on Scales when the stored workspace is unknown", () => {
+  it("opens recovered plans on Measurements when the stored workspace is unknown", () => {
     for (const bad of [null, "", "Takeoff", "pages", "export", "calibrate"]) {
-      expect(sanitizeRecoveredPlanStartupWorkspace(bad)).toBe("scales");
+      expect(sanitizeRecoveredPlanStartupWorkspace(bad)).toBe("measurements");
     }
     window.localStorage.setItem(RECOVERED_PLAN_STARTUP_WORKSPACE_STORAGE_KEY, "gone");
-    expect(readRecoveredPlanStartupWorkspacePreference()).toBe("scales");
+    expect(readRecoveredPlanStartupWorkspacePreference()).toBe("measurements");
     for (const good of ["scales", "measurements", "takeoff"] as const) {
       expect(sanitizeRecoveredPlanStartupWorkspace(good)).toBe(good);
     }

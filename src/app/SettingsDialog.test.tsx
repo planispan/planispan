@@ -73,7 +73,7 @@ function renderSettings({
   confirmValueDeletion = true,
   confirmDimensionDeletion = true,
   confirmScaleDeletion = true,
-  recoveredPlanStartupWorkspace = "scales",
+  recoveredPlanStartupWorkspace = "measurements",
   onMeasurementDecimalPlacesChange = vi.fn(),
   onKeyboardAuthoringEnabledChange,
   onConfirmMeasurementDeletionChange = vi.fn(),
@@ -1270,14 +1270,14 @@ describe("SettingsDialog", () => {
     await openSettings();
 
     const select = selectByLabel("Recovered plan workspace");
-    expect(select.textContent).toBe("Scales");
+    expect(select.textContent).toBe("Measurements");
     act(() => select.click());
     expect(selectItems().map((option) => option.textContent)).toEqual([
-      "Scales",
       "Measurements",
       "Takeoff",
+      "Scales",
     ]);
-    act(() => selectItems()[2]!.click());
+    act(() => selectItems()[1]!.click());
     expect(onRecoveredPlanStartupWorkspaceChange).toHaveBeenCalledWith("takeoff");
   });
 

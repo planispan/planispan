@@ -225,7 +225,7 @@ export function SettingsDialog({
   confirmValueDeletion = true,
   confirmDimensionDeletion = true,
   confirmScaleDeletion = true,
-  recoveredPlanStartupWorkspace = "scales",
+  recoveredPlanStartupWorkspace = "measurements",
   onMeasurementDecimalPlacesChange,
   onViewSettingsChange,
   onKeyboardAuthoringEnabledChange,
@@ -347,7 +347,7 @@ export function SettingsDialog({
     onConfirmValueDeletionChange?.(true);
     onConfirmDimensionDeletionChange?.(true);
     onConfirmScaleDeletionChange?.(true);
-    onRecoveredPlanStartupWorkspaceChange?.("scales");
+    onRecoveredPlanStartupWorkspaceChange?.("measurements");
     setConfirmingReset(false);
   }
 
