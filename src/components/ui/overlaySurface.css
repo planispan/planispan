@@ -9,7 +9,8 @@
   box-shadow: var(--shadow-overlay);
 }
 
-/* Enter fade for surfaces that mount when shown (Popover, Tooltip). Opacity only: the surface is
+/* Enter fade for surfaces that mount or stop being hidden when shown (menus, tooltips, toolbars,
+ * panels, tabs). Opacity only: the surface is
  * measured and positioned while it animates, and it must not shift under the pointer. */
 .overlayEnter {
   animation: overlayEnter var(--overlay-duration-enter) var(--dialog-ease-enter);

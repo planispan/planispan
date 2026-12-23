@@ -1,5 +1,5 @@
 .toolbar {
-  composes: scrollSurface overlayScroll from global;
+  composes: scrollSurface overlayScroll overlayEnter from global;
   --selection-control-size: var(--control-height-compact);
   position: absolute;
   z-index: var(--z-controls);

@@ -453,8 +453,9 @@ export function SettingsDialog({
             </div>
 
             <div
-              // The overlay scrollbar is decided once per scroller, so the contained panel is a new element.
-              key={section === "shortcuts" ? "contained" : "scrolling"}
+              // A new element per section: it starts at the top and fades in, and the overlay
+              // scrollbar, decided once per scroller, is right for the contained one.
+              key={section}
               className={[styles.panel, section === "shortcuts" ? styles.panelContained : ""]
                 .filter(Boolean)
                 .join(" ")}

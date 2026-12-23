@@ -1,9 +1,9 @@
 .checkControls {
-  composes: overlaySurface from global;
+  composes: overlaySurface overlayEnter from global;
 }
 
 .checkResult {
-  composes: overlaySurface from global;
+  composes: overlaySurface overlayEnter from global;
 }
 
 .checkControls,

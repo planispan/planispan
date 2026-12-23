@@ -19,7 +19,7 @@ const Help = recoverableLazy(
   "direct",
 );
 
-const prepareHelp = () => Help.preload().catch(() => undefined);
+export const preloadHelp = () => Help.preload().catch(() => undefined);
 
 const FEEDBACK_ITEMS: readonly AnchoredMenuItem[] = [
   {
@@ -262,8 +262,8 @@ export function AppBar({
                 <path d="M8.25 8.25a1.8 1.8 0 1 1 2.8 1.5Q10 10.4 10 11.25M10 13.4v.08" />
               </svg>
             }
-            onPointerEnter={prepareHelp}
-            onFocus={prepareHelp}
+            onPointerEnter={preloadHelp}
+            onFocus={preloadHelp}
             onClick={() => setHelp(true)}
           />
           <SettingsButton

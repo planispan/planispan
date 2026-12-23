@@ -1,6 +1,6 @@
 /** Matches the dialog enter motion so revealed surfaces arrive with the same feel as dialogs. */
-export const REVEAL_DURATION_MS = 180;
-const REVEAL_EASING = "cubic-bezier(0.2, 0, 0, 1)";
+export const REVEAL_DURATION_MS = 200;
+const REVEAL_EASING = "cubic-bezier(0.22, 0.61, 0.36, 1)";
 
 function motionReduced(element: Element): boolean {
   const view = element.ownerDocument.defaultView;

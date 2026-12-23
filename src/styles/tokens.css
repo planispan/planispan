@@ -293,12 +293,11 @@
   --select-marquee-duration: 6s;
 
   /* Dialog enter/exit (Dialog.module.css): backdrop and panel share duration and curve. */
-  --dialog-duration-enter: 180ms;
+  --dialog-duration-enter: 200ms;
   --dialog-duration-exit: 120ms;
-  --dialog-ease-enter: cubic-bezier(0.2, 0, 0, 1);
+  --dialog-ease-enter: cubic-bezier(0.22, 0.61, 0.36, 1);
   --dialog-ease-exit: cubic-bezier(0.4, 0, 1, 1);
   --dialog-offset: 8px;
-  --dialog-scale-from: 0.98;
   /* Menus, popovers and tooltips: a quick fade so they arrive softly but still feel instant. */
   --overlay-duration-enter: 120ms;
 
@@ -375,7 +374,6 @@
     --transition-transform: none;
     --transition-opacity: none;
     --dialog-offset: 0px;
-    --dialog-scale-from: 1;
     --dialog-duration-enter: 100ms;
     --dialog-duration-exit: 80ms;
     --overlay-duration-enter: 80ms;
@@ -388,7 +386,6 @@
   --transition-transform: none;
   --transition-opacity: none;
   --dialog-offset: 0px;
-  --dialog-scale-from: 1;
   --dialog-duration-enter: 100ms;
   --dialog-duration-exit: 80ms;
   --overlay-duration-enter: 80ms;

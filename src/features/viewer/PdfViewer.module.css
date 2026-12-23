@@ -74,7 +74,7 @@
 }
 
 .keyboardFeedback {
-  composes: overlaySurface scrollSurface overlayScroll from global;
+  composes: overlaySurface scrollSurface overlayScroll overlayEnter from global;
   position: absolute;
   z-index: var(--z-feedback);
   top: var(--space-12);

@@ -79,7 +79,7 @@ dialog.dialog {
 }
 
 .panel {
-  composes: scrollSurface overlayScroll from global;
+  composes: scrollSurface overlayScroll overlayEnter from global;
   min-width: 0;
   height: calc(var(--geometry-settings-panel-height) + var(--space-16));
   max-height: calc(100dvh - var(--dialog-body-chrome) - var(--space-24));

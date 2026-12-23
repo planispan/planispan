@@ -66,6 +66,7 @@
   background-color: var(--color-control-active-surface);
 }
 .panel {
+  composes: overlayEnter from global;
   display: grid;
   grid-template-columns: minmax(0, 2.45fr) minmax(304px, 1fr);
   align-items: start;

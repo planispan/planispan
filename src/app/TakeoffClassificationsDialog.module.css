@@ -78,6 +78,14 @@ dialog.dialog {
 }
 
 /* Takeoff and Templates hold chrome/summary fixed and scroll only their data region. */
+.tabPanelTakeoff {
+  composes: overlayEnter from global;
+}
+
+.tabPanelTemplates {
+  composes: overlayEnter from global;
+}
+
 .tabPanelTakeoff,
 .tabPanelTemplates {
   flex: 1 1 auto;
@@ -92,6 +100,7 @@ dialog.dialog {
 
 /* Classifications tab owns its own two-column scrollers with zero outer padding. */
 .tabPanelFlush {
+  composes: overlayEnter from global;
   flex: 1 1 auto;
   min-width: 0;
   min-height: 0;

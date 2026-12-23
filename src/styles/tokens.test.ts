@@ -34,7 +34,6 @@ it("reduces transitions and movement under either the OS or app preference", () 
     "--transition-transform": "none",
     "--transition-opacity": "none",
     "--dialog-offset": "0px",
-    "--dialog-scale-from": "1",
     "--dialog-duration-enter": "100ms",
     "--dialog-duration-exit": "80ms",
     "--overlay-duration-enter": "80ms",

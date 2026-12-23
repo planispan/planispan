@@ -360,12 +360,21 @@ touches startup, the viewer, the canvas or the panels, check each point:
    transform: it slows the e2e timings and makes automation wait for movement).
    The one exception is the `Select` marquee, which slides an overflowing value
    inside a trigger that never moves, and only while it is hovered or focused.
-   One-time entrances use WAAPI through `src/utils/reveal.ts`; menus and
-   popovers use the CSS `overlayEnter` fade. Loading overlays wait
+   Dialogs also rise a few pixels (`--dialog-offset`) but never scale: scaled
+   text is painted again when the animation ends, which reads as a jump.
+   One-time entrances use WAAPI through `src/utils/reveal.ts`; menus, popovers,
+   toolbars, tabs and panels use the CSS `overlayEnter` fade. Loading overlays wait
    `--loading-reveal-delay` before appearing, so fast loads show nothing. Both
    reduced-motion paths (system preference and `data-motion="reduce"`) must
    disable the animation.
-8. **Verify on a heavy session.** Run lint, tests and build. For interaction
+8. **A click never waits for code.** Whatever a click opens is lazy and joins an
+   idle queue in `App.tsx`: the start screen's, or the one that follows the first
+   page. Triggers also call the same preload on hover and focus. Without it the
+   first opening of a dialog costs 90 to 130 ms on a slow connection, against
+   about 30 ms once loaded. `npm run perf:overlays` checks it: at CPU×4 every
+   dialog and menu must show within 100 ms, the first time too, with no long
+   task. `OVERLAY_COLD=1` reports the openings that get ahead of the queue.
+9. **Verify on a heavy session.** Run lint, tests and build. For interaction
    changes, profile a 1,000-measurement session at CPU×4 against the base
    commit, and run `npm run perf:e2e` when the change is large. A failing
    contract test (`src/performance/`, label goldens, CSV hash,

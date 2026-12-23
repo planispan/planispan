@@ -12,7 +12,7 @@ const LazyWhatsNewDialog = recoverableLazy(
   "direct",
 );
 
-const prepareWhatsNew = () => LazyWhatsNewDialog.preload().catch(() => undefined);
+export const preloadWhatsNew = () => LazyWhatsNewDialog.preload().catch(() => undefined);
 
 /** The changelog stays lazy and can begin loading when the trigger is approached. */
 export default function WhatsNew() {
@@ -34,8 +34,8 @@ export default function WhatsNew() {
         size="compact"
         className={styles.whatsNewTrigger}
         aria-haspopup="dialog"
-        onPointerEnter={prepareWhatsNew}
-        onFocus={prepareWhatsNew}
+        onPointerEnter={preloadWhatsNew}
+        onFocus={preloadWhatsNew}
         onClick={() => {
           setHighlightLatest(unseen);
           setHasOpened(true);

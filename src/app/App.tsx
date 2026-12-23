@@ -14,7 +14,9 @@ import { afterPageLoad, preloadWhenIdle } from "./idlePreload";
 import type { AppUpdate } from "./serviceWorkerRegistration";
 import { loadViewerModule } from "./viewerModule";
 import { preloadViewerDock } from "./ViewerDockContainer";
+import { preloadHelp } from "./AppBar";
 import { preloadSettingsDialog } from "./SettingsButton";
+import { preloadWhatsNew } from "./WhatsNew";
 import { preloadPageBrowser } from "./ViewerShell";
 import { AppProvider, useAppState } from "./state";
 import { SessionProvider, useSessionState } from "./sessionState";
@@ -189,6 +191,15 @@ function prepareEditorAfterFirstPage(canPrepareDialog: () => boolean) {
     async () => {
       if (canPrepareDialog()) await loadExportDialog();
     },
+    // Everything else a click opens. Each one is small or was already fetched on the start screen,
+    // which a plan opened at once (a file, a saved project) skips.
+    ScalesWorkspace.preload,
+    TakeoffWorkspace.preload,
+    ViewerContextMenuLayer.preload,
+    ScaleCheckPanel.preload,
+    preloadSettingsDialog,
+    ProjectLibraryDialog.preload,
+    preloadHelp,
   ]);
 }
 
@@ -564,6 +575,8 @@ function PlanispanApp() {
       preloadSettingsDialog,
       ...editorPreloads,
       preloadPdfRuntime,
+      preloadHelp,
+      preloadWhatsNew,
     ]);
   }, [loading, planOpen]);
 

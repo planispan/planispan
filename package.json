@@ -22,6 +22,7 @@
     "perf:e2e:paired": "node perf/paired.mjs",
     "perf:e2e:strict": "node perf/run.mjs --strict",
     "perf:update-baseline": "node perf/run.mjs --update-baseline",
+    "perf:overlays": "node perf/overlay-open.mjs",
     "perf:selftest": "node --test perf/budgets.check.mjs perf/harness.check.mjs perf/browser.check.mjs",
     "test:smoke": "node perf/smoke.mjs",
     "test:pwa": "node perf/pwa.mjs",

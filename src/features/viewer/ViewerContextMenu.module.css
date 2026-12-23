@@ -1,5 +1,5 @@
 .menu {
-  composes: overlaySurface from global;
+  composes: overlaySurface overlayEnter from global;
   position: fixed;
   z-index: var(--z-popover);
   min-width: calc(var(--geometry-select-width) + var(--space-16));
