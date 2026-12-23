@@ -117,7 +117,7 @@
   background: var(--color-surface-panel);
   font: inherit;
   font-size: var(--font-size-secondary);
-  font-weight: var(--font-weight-medium);
+  font-weight: var(--font-weight-regular);
 }
 .keyboardHint {
   color: var(--color-text-secondary);

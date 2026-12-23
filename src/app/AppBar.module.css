@@ -93,6 +93,7 @@
 .projectCount {
   margin-left: var(--space-4);
   color: var(--color-text-secondary);
+  font-weight: var(--font-weight-regular);
   font-variant-numeric: tabular-nums;
 }
 

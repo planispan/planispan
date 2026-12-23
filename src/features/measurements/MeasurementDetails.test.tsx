@@ -1297,7 +1297,7 @@ describe("MeasurementDetails", () => {
         slab.points,
         { Segments: "2", Longest: "4.00 m", Shortest: "3.00 m", Average: "3.50 m" },
       ],
-      ["polygon", slab.points, { Vertices: "3", "Bounding box": "3.00 m × 4.00 m" }],
+      ["polygon", slab.points, { Vertices: "3", Size: "3.00 m × 4.00 m" }],
       ["rectangle", [...slab.points, { x: 0, y: 40 }], { "Width × Height": "3.00 m × 4.00 m" }],
     ])("lists the geometry of a %s", (type, points, expected) => {
       renderDetails(createProps({ measurement: { ...slab, type, points } as Measurement }));

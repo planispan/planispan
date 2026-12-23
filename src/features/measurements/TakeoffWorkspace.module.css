@@ -105,7 +105,7 @@
 .total dt {
   color: var(--color-text-secondary);
   font-size: var(--font-size-secondary);
-  font-weight: var(--font-weight-medium);
+  font-weight: var(--font-weight-regular);
   line-height: var(--line-height-secondary);
 }
 
@@ -261,7 +261,7 @@
 .sourceName {
   color: var(--color-text-primary);
   font-size: var(--font-size-base);
-  font-weight: var(--font-weight-semibold);
+  font-weight: var(--font-weight-medium);
   line-height: var(--line-height-base);
   overflow-wrap: anywhere;
 }
@@ -371,7 +371,7 @@
 }
 
 .breakdownValue {
-  font-weight: var(--font-weight-semibold);
+  font-weight: var(--font-weight-medium);
   font-variant-numeric: var(--font-variant-numeric-quantities);
 }
 

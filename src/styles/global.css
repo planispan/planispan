@@ -43,3 +43,22 @@ button:disabled,
 button[aria-disabled="true"] {
   cursor: not-allowed;
 }
+
+/* Selection is told by a surface, which forced colours remove: the system's own selection colours
+ * take its place, whatever the component says. */
+@media (forced-colors: active) {
+  [role="tab"][aria-selected="true"],
+  [role="menuitemradio"][aria-checked="true"],
+  button[aria-pressed="true"] {
+    border-color: Highlight !important;
+    background: Highlight !important;
+    color: HighlightText !important;
+    forced-color-adjust: none;
+  }
+
+  [role="tab"][aria-selected="true"] *,
+  [role="menuitemradio"][aria-checked="true"] *,
+  button[aria-pressed="true"] * {
+    color: inherit !important;
+  }
+}

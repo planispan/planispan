@@ -170,7 +170,7 @@
 .channelLabel {
   color: var(--color-text-secondary);
   font-size: var(--font-size-micro);
-  font-weight: var(--font-weight-medium);
+  font-weight: var(--font-weight-regular);
   line-height: var(--line-height-micro);
 }
 
@@ -212,7 +212,7 @@
   gap: var(--space-4);
   color: var(--color-status-warning);
   font-size: var(--font-size-micro);
-  font-weight: var(--font-weight-medium);
+  font-weight: var(--font-weight-regular);
   line-height: var(--line-height-micro);
   white-space: nowrap;
 }

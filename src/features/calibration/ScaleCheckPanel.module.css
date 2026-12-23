@@ -44,7 +44,7 @@
 }
 
 .instructions strong {
-  font-weight: var(--font-weight-semibold);
+  font-weight: var(--font-weight-medium);
 }
 
 .checkOverlay {
@@ -142,7 +142,7 @@
 .comparison dd,
 .differences dd {
   margin: 0;
-  font-weight: var(--font-weight-semibold);
+  font-weight: var(--font-weight-medium);
   font-variant-numeric: var(--font-variant-numeric-quantities);
   overflow-wrap: anywhere;
 }
