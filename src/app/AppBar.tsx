@@ -124,7 +124,9 @@ function HistoryButton({
   return (
     <IconButton
       quiet
-      className={styles.iconAction}
+      className={
+        actionId === "edit.redo" ? `${styles.iconAction} ${styles.redoAction}` : styles.iconAction
+      }
       icon={icon}
       aria-label={label}
       aria-keyshortcuts={keyShortcuts || undefined}

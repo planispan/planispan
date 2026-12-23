@@ -294,6 +294,13 @@ describe("AppBar", () => {
       expect(appBarCss.rule(selector, "@media (max-width: 620px)").display).toBe("none");
     for (const selector of [".documentName", ".actions .feedbackTrigger"])
       expect(appBarCss.rule(selector, "@media (max-width: 420px)").display).toBe("none");
+    for (const action of ["helpAction", "feedbackTrigger"])
+      expect(
+        appBarCss.rule(
+          `.appBar:has(.identityGroup[data-document]) .${action}`,
+          "@media (max-width: 580px)",
+        ).display,
+      ).toBe("none");
   });
 
   it("does not route portal Home/End keys back through the AppBar toolbar", async () => {

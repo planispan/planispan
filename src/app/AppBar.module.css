@@ -232,10 +232,34 @@
 
 /* Phones: "Close project" and the core actions keep their full targets; the rest steps aside. With
    a plan open that includes Help, which the search also finds. */
+@media (max-width: 580px) {
+  .appBar:has(.identityGroup[data-document]) .helpAction,
+  .appBar:has(.identityGroup[data-document]) .feedbackTrigger {
+    display: none;
+  }
+}
+
 @media (max-width: 420px) {
   .documentName,
-  .appBar:has(.identityGroup[data-document]) .helpAction,
-  .actions .feedbackTrigger {
+  .actions .feedbackTrigger,
+  .projectCount {
+    display: none;
+  }
+
+  .actions,
+  .actions .group {
+    gap: 0;
+  }
+
+  .actions .exportAction,
+  .actions .projectsAction {
+    padding-inline: var(--space-4);
+  }
+}
+
+/* The narrowest phones: the search also finds Redo. */
+@media (max-width: 355px) {
+  .actions .group .redoAction {
     display: none;
   }
 }
