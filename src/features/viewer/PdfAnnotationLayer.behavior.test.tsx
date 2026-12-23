@@ -56,6 +56,7 @@ vi.mock("react-konva", () => ({
     } else if (ref && captured.isolatedPreview) {
       ref.current = {
         getStage: () => ({ add: vi.fn() }),
+        getLayer: () => null,
         visible: vi.fn(),
         clone: () => {
           const initialText = captured.texts.at(-1)?.text;
