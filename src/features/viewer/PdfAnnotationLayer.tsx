@@ -486,6 +486,7 @@ export const PdfAnnotationLayer = memo(function PdfAnnotationLayer({
               <CalibrationReferenceGroup
                 key={`${calibration.id}-${reference.key}`}
                 points={[visibleReference.start, visibleReference.end]}
+                editing={referenceIsEditing}
                 movable={movable}
                 listening={referenceIsEditing || movable}
                 opacity={active ? 1 : 0.72}

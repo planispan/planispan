@@ -17,6 +17,7 @@ export type ReferenceMoveResolver = (request: ReferenceMoveRequest) => [Point, P
 
 interface ReferenceMoveDrag {
   owner: object;
+  editing: boolean;
   node: { position(point: Point): unknown; isDragging(): boolean; stopDrag(): void };
   points: [Point, Point];
   moved: [Point, Point];
@@ -24,12 +25,16 @@ interface ReferenceMoveDrag {
   bounds: LogicalPageBounds;
 }
 
+const samePoints = (a: readonly Point[], b: readonly Point[]) =>
+  a.every((point, index) => point.x === b[index]?.x && point.y === b[index]?.y);
+
 /**
  * The line, handles and label of one scale reference. Dragging any part but a handle moves the
  * whole reference. The group itself follows the pointer, so nothing renders until the release.
  */
 export function CalibrationReferenceGroup({
   points,
+  editing,
   movable,
   listening,
   opacity,
@@ -41,6 +46,8 @@ export function CalibrationReferenceGroup({
   children,
 }: {
   points: [Point, Point];
+  /** The reference is in its editor, whose changes are not saved yet. */
+  editing: boolean;
   movable: boolean;
   listening: boolean;
   opacity: number;
@@ -69,14 +76,22 @@ export function CalibrationReferenceGroup({
 
   useLayoutEffect(() => {
     const drag = dragRef.current;
-    if (drag && shouldCancelWholeMeasurementDrag(drag, movable, transform, bounds)) cancelDrag();
-  }, [bounds, cancelDrag, movable, transform]);
+    if (
+      drag &&
+      // Leaving the editor drops its points: the release would save them as if it had been accepted.
+      (drag.editing !== editing ||
+        !samePoints(drag.points, points) ||
+        shouldCancelWholeMeasurementDrag(drag, movable, transform, bounds))
+    )
+      cancelDrag();
+  }, [bounds, cancelDrag, editing, movable, points, transform]);
   useEffect(() => cancelDrag, [cancelDrag]);
 
   function handleDragStart(event: KonvaEventObject<MouseEvent>) {
     event.cancelBubble = true;
     const drag: ReferenceMoveDrag = {
       owner: {},
+      editing,
       node: event.target,
       points,
       moved: points,

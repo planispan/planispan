@@ -1684,6 +1684,11 @@ export function PdfViewer({
       clearSnapFeedback();
       return;
     }
+    if (keyEvent.key === "Escape" && cancelActiveCalibrationReferenceDrag()) {
+      preventShortcutDefault(event);
+      clearSnapFeedback();
+      return;
+    }
     if (
       keyboardAuthoringEnabled &&
       viewerRef.current === event.target &&

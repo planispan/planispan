@@ -45,11 +45,12 @@ describe("CalibrationReferenceGroup", () => {
   let root: Root;
   const onMove = vi.fn();
   const onCancellation = vi.fn();
-  const render = (view = transform, movable = true) =>
+  const render = (view = transform, movable = true, editing = false, ends = points) =>
     act(async () =>
       root.render(
         <CalibrationReferenceGroup
-          points={points}
+          points={ends}
+          editing={editing}
           movable={movable}
           listening
           opacity={1}
@@ -116,6 +117,32 @@ describe("CalibrationReferenceGroup", () => {
     expect(node.position()).toEqual({ x: 0, y: 0 });
     await fire("onDragEnd", node);
     expect(onMove).not.toHaveBeenCalled();
+  });
+
+  it("drops the points of an editor left during the drag", async () => {
+    const stretched: [Point, Point] = [points[0], { x: 110, y: 10 }];
+    await render(transform, true, true, stretched);
+    const node = fakeNode();
+    node.start();
+    await fire("onDragStart", node);
+    node.pointerTo({ x: 0, y: 40 });
+    await fire("onDragMove", node);
+    await render(transform, true, false, points);
+    await fire("onDragEnd", node);
+    expect(onMove).not.toHaveBeenCalled();
+    expect(node.position()).toEqual({ x: 0, y: 0 });
+  });
+
+  it("keeps dragging through a render that changes nothing of the reference", async () => {
+    await render();
+    const node = fakeNode();
+    node.start();
+    await fire("onDragStart", node);
+    node.pointerTo({ x: 0, y: 40 });
+    await fire("onDragMove", node);
+    await render(transform, true, false, [{ ...points[0] }, { ...points[1] }]);
+    await fire("onDragEnd", node);
+    expect(onMove).toHaveBeenCalledOnce();
   });
 
   it("only drags when it is movable", async () => {

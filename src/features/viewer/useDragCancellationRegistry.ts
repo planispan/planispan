@@ -47,11 +47,13 @@ export function useDragCancellationRegistry() {
     [],
   );
 
-  const cancelActiveCalibrationReferenceDrag = useCallback(() => {
+  /** Whether there was one to cancel. */
+  const cancelActiveCalibrationReferenceDrag = useCallback((): boolean => {
     const active = calibrationReferenceDragCancellationRef.current;
-    if (!active) return;
+    if (!active) return false;
     calibrationReferenceDragCancellationRef.current = null;
     active.cancel();
+    return true;
   }, []);
 
   return {
