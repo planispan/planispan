@@ -8,15 +8,16 @@ Direction, not a promise: no dates, and priorities may change. The [issue tracke
 - [Good first issues](https://github.com/planispan/planispan/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22)
 - [Help wanted](https://github.com/planispan/planispan/issues?q=is%3Aissue+is%3Aopen+label%3A%22help+wanted%22)
 
-## Next (P2)
+## Maintenance mode
 
-| Issue                                                     | Work                            | Notes                                                  |
-| --------------------------------------------------------- | ------------------------------- | ------------------------------------------------------ |
-| [#235](https://github.com/planispan/planispan/issues/235) | Text, callout and arrow markups | Schema migration                                       |
-| [#236](https://github.com/planispan/planispan/issues/236) | Highlight and stamp markups     | After #235                                             |
-| [#234](https://github.com/planispan/planispan/issues/234) | Small-screen and touch layout   | Layout only; touch drawing later; phone layout in part |
+Planispan is stable and maintained, but it is not growing on a schedule.
 
-## Later (P3)
+- Data loss, wrong measurements and security problems are fixed first and released as soon as they are ready.
+- Other fixes and dependency updates are released together, about once a month when there is something to release.
+- New features start from a request by someone who uses the app. Open an issue and describe the task you need to do.
+- Pull requests are welcome. Expect a first reply within about a week.
+
+## Open to contributors (P3)
 
 | Issue                                                     | Work                                   |
 | --------------------------------------------------------- | -------------------------------------- |
