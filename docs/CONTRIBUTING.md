@@ -80,7 +80,7 @@ AI-assisted pull requests are welcome under the same rules as any other: you are
 
 ## Becoming a maintainer
 
-- Expect a first response to issues and pull requests within about a day.
+- Expect a first response to issues and pull requests within about a week.
 - Contributors with several good merged pull requests may be offered triage permissions (labels, issue management), and later review rights.
 - See the [roadmap](ROADMAP.md) for direction. Start with issues labeled `good first issue` or `help wanted`. For orientation, read [docs/ARCHITECTURE.md](ARCHITECTURE.md).
 
