@@ -19,10 +19,9 @@ Planispan is stable and maintained, but it is not growing on a schedule.
 
 ## Open to contributors (P3)
 
-| Issue                                                     | Work                                   |
-| --------------------------------------------------------- | -------------------------------------- |
-| [#231](https://github.com/planispan/planispan/issues/231) | UI translations (i18n), Spanish first  |
-| [#216](https://github.com/planispan/planispan/issues/216) | Visual walkthrough page (GitHub Pages) |
+| Issue                                                     | Work                                  |
+| --------------------------------------------------------- | ------------------------------------- |
+| [#231](https://github.com/planispan/planispan/issues/231) | UI translations (i18n), Spanish first |
 
 ## Principles
 
