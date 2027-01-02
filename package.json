@@ -57,8 +57,5 @@
     "vite": "8.4.6",
     "vitest": "5.1.2",
     "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"
-  },
-  "overrides": {
-    "minimatch": "11.0.10"
   }
 }
