@@ -4,6 +4,18 @@ All notable changes to Plan Measure are documented in this file.
 
 This changelog starts with v2.3.0. Earlier releases are documented in GitHub Releases.
 
+## [2.20.0](https://github.com/planispan/planispan/compare/v2.19.0...v2.20.0) (2027-01-02)
+
+
+### Added
+
+* add guides in English and Spanish ([#826](https://github.com/planispan/planispan/issues/826)) ([7a6eb6d](https://github.com/planispan/planispan/commit/7a6eb6dc46b778714dbf411dee08bb72f9ac3b76))
+
+
+### Fixed
+
+* **viewer:** cancel a drag when its scale or label is removed ([#799](https://github.com/planispan/planispan/issues/799)) ([02ff7b6](https://github.com/planispan/planispan/commit/02ff7b6915594a9894aeae1e41986ab0dc28085b))
+
 ## [2.19.0](https://github.com/planispan/planispan/compare/v2.18.1...v2.19.0) (2026-12-23)
 
 
