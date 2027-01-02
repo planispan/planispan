@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
+import { useCallback, useLayoutEffect, useRef, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { Group } from "react-konva";
 import type { KonvaEventObject } from "konva/lib/Node";
@@ -85,7 +85,8 @@ export function CalibrationReferenceGroup({
     )
       cancelDrag();
   }, [bounds, cancelDrag, editing, movable, points, transform]);
-  useEffect(() => cancelDrag, [cancelDrag]);
+  // A layout cleanup runs before Konva removes the group, which would end the drag and save it.
+  useLayoutEffect(() => cancelDrag, [cancelDrag]);
 
   function handleDragStart(event: KonvaEventObject<MouseEvent>) {
     event.cancelBubble = true;
