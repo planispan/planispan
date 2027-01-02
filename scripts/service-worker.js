@@ -6,6 +6,7 @@
 // - Other same-origin GETs: this version's precache, then the run-time caches, then the network.
 //   Hashed assets are stored in the version's run-time cache; the versioned pdf.js resources
 //   (CMaps, WASM, fonts, ICC) in a cache that outlives builds and keeps only the current version.
+// - The static pages in `guide/` go straight to the network.
 // - No automatic takeover. Only a sole app window can explicitly request activation.
 const VERSION = "__VERSION__";
 const PRECACHE_FILES = /*PRECACHE_FILES*/ {};
@@ -21,6 +22,8 @@ const scope = self.registration.scope;
 const shellUrl = new URL("index.html", scope).href;
 const pdfjsUrl = new URL(PDFJS_PREFIX, scope).href;
 const assetsUrl = new URL("assets/", scope).href;
+/** Static pages about the app. They share its scope but are not part of it. */
+const websiteUrl = new URL("guide/", scope).href;
 /** Full guide clips currently downloading, shared by the ranges that request them at once. */
 const inFlightVideos = new Map();
 
@@ -88,7 +91,9 @@ self.addEventListener("message", (event) => {
   event.waitUntil(
     (async () => {
       const windows = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
-      const open = windows.filter((tab) => tab.url.startsWith(scope));
+      const open = windows.filter(
+        (tab) => tab.url.startsWith(scope) && !tab.url.startsWith(websiteUrl),
+      );
       if (open.length !== 1 || open[0].id !== client.id) {
         client.postMessage("planispan:other-windows");
         return;
@@ -207,6 +212,8 @@ self.addEventListener("fetch", (event) => {
   if (request.method !== "GET") return;
   const url = new URL(request.url);
   if (url.origin !== self.location.origin || !url.href.startsWith(scope)) return;
+  // Offline, the app's page must not open under the address of a guide.
+  if (url.href.startsWith(websiteUrl)) return;
   const range = request.headers.get("range");
   if (range) {
     if (request.url.startsWith(assetsUrl) && url.pathname.endsWith(".mp4")) {

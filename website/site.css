@@ -1,0 +1,986 @@
+/*
+ * Static pages in guide/. Colors follow src/styles/tokens.css; the app's styles are not loaded.
+ * Two rules keep the pages steady: every rule between elements is 1px of --line, and nothing that
+ * appears on interaction takes space that was not reserved for it.
+ */
+@font-face {
+  font-family: "IBM Plex Sans";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 700;
+  src: url("__FONT__") format("woff2");
+}
+
+:root {
+  color-scheme: light dark;
+  --shell: light-dark(#f6f6f5, #1e1e20);
+  --panel: light-dark(#ffffff, #212123);
+  --viewer: light-dark(#eaeae8, #161618);
+  --dot: light-dark(#d2d2ce, #2b2b2f);
+  --line: light-dark(#dcdcd8, #38383e);
+  --control: light-dark(#82827e, #7e7e85);
+  --text: light-dark(#1c1c1e, #ececee);
+  --muted: light-dark(#5c5c60, #a8a8b0);
+  --accent: light-dark(#2c5e6b, #86b6c4);
+  --selection: light-dark(#e8eef0, #30393d);
+  --hover: light-dark(#eeeeec, #2a2a2d);
+  --fill: light-dark(#232326, #e8e8ea);
+  --fill-hover: light-dark(#36363b, #ffffff);
+  --on-fill: light-dark(#ffffff, #161618);
+  /* The plan */
+  --paper: light-dark(#ffffff, #212123);
+  --wall: light-dark(#3a3d42, #b9bbc0);
+  --ink: light-dark(#3a3d42, #b9bbc0);
+  --pale: light-dark(#c9c9c5, #55555c);
+  --measure: light-dark(#1f8880, #4fc0b4);
+  --measure-fill: light-dark(rgb(31 136 128 / 0.12), rgb(79 192 180 / 0.16));
+  --tag: light-dark(#2a2c30, #ececee);
+  --on-tag: light-dark(#ffffff, #161618);
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  scroll-padding-top: 1.5rem;
+  scrollbar-gutter: stable;
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--shell);
+  color: var(--text);
+  font:
+    1.0625rem/1.6 "IBM Plex Sans",
+    "Helvetica Neue",
+    Arial,
+    sans-serif;
+}
+
+a {
+  color: var(--accent);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.2em;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+h1,
+h2,
+h3 {
+  margin: 0;
+  font-weight: 500;
+  line-height: 1.15;
+  letter-spacing: -0.015em;
+  text-wrap: balance;
+}
+
+p {
+  text-wrap: pretty;
+}
+
+strong {
+  font-weight: 500;
+}
+
+code {
+  padding: 0.1em 0.35em;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--panel);
+  font: inherit;
+  font-size: 0.9em;
+  white-space: nowrap;
+}
+
+img,
+svg,
+video {
+  display: block;
+  max-width: 100%;
+}
+
+.skip {
+  position: absolute;
+  left: -999px;
+}
+
+.skip:focus {
+  top: 1rem;
+  left: 1rem;
+  z-index: 1;
+  padding: 0.5rem 1rem;
+  background: var(--panel);
+}
+
+/* Header and footer */
+.top,
+footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1.75rem;
+  max-width: 75rem;
+  margin: 0 auto;
+  padding: 1rem 1.5rem;
+  font-size: 0.9375rem;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  color: var(--text);
+  font-size: 1.0625rem;
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.brand svg {
+  width: 1.375rem;
+  fill: var(--accent);
+}
+
+.brand .hole {
+  fill: var(--shell);
+}
+
+.top nav,
+.top-end,
+footer nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 1.5rem;
+}
+
+.top-end {
+  margin-left: auto;
+}
+
+nav a,
+.top-end > a:not(.button) {
+  padding: 0.25rem 0;
+  color: var(--muted);
+  text-decoration: none;
+}
+
+nav a:hover,
+nav a[aria-current],
+.top-end > a:not(.button):hover {
+  color: var(--text);
+}
+
+footer {
+  justify-content: space-between;
+  margin-top: 6rem;
+  padding-block: 2rem;
+  color: var(--muted);
+}
+
+footer p {
+  margin: 0;
+}
+
+/* Buttons */
+.button {
+  display: inline-block;
+  padding: 0.5rem 1rem;
+  border: 1px solid var(--control);
+  border-radius: 4px;
+  color: var(--text);
+  font-weight: 500;
+  line-height: 1.5;
+  text-decoration: none;
+}
+
+.button:hover {
+  background: var(--hover);
+}
+
+.button.primary {
+  border-color: transparent;
+  background: var(--fill);
+  background-clip: border-box;
+  color: var(--on-fill);
+}
+
+.button.primary:hover {
+  background: var(--fill-hover);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  align-items: flex-start;
+  gap: 0.75rem;
+}
+
+/* Front page */
+.home {
+  display: grid;
+  grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+  column-gap: 3rem;
+  max-width: 75rem;
+  margin: 0 auto;
+  padding: 3.5rem 1.5rem 0;
+}
+
+.home > * {
+  grid-column: 1 / -1;
+}
+
+.home h1 {
+  grid-row: 1 / span 2;
+  grid-column: 1;
+  font-size: clamp(2.5rem, 5.2vw, 4.25rem);
+  line-height: 1.02;
+  letter-spacing: -0.035em;
+}
+
+.home h1 + p {
+  grid-column: 2;
+  margin: 0.5rem 0 0;
+  color: var(--muted);
+  font-size: 1.1875rem;
+  line-height: 1.5;
+}
+
+.home h1 ~ .actions {
+  grid-column: 2;
+  margin: 1.5rem 0 0;
+}
+
+/* Each part opens with a dimension line, like the ones on a plan. */
+.home > h2 {
+  position: relative;
+  margin-top: 6.5rem;
+  padding-top: 2rem;
+  font-size: clamp(1.75rem, 3.2vw, 2.5rem);
+  letter-spacing: -0.025em;
+}
+
+.home > h2::before {
+  position: absolute;
+  top: -5px;
+  right: 0;
+  left: 0;
+  height: 11px;
+  border: solid var(--line);
+  border-width: 0 1px;
+  background: linear-gradient(var(--line), var(--line)) 0 5px / 100% 1px no-repeat;
+  content: "";
+}
+
+.home > h2 + p {
+  max-width: 62ch;
+}
+
+/* Live plan */
+.demo {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 20rem;
+  margin-top: 3rem;
+}
+
+.sheet,
+.panel {
+  border: 1px solid var(--line);
+}
+
+.sheet {
+  display: grid;
+  place-items: center;
+  padding: 2rem;
+  background: var(--viewer) radial-gradient(var(--dot) 1px, transparent 1px) 0 0 / 1.25rem 1.25rem;
+}
+
+/* A plan is a sheet of paper, so it stays light in the dark theme, as in the app. */
+.plan {
+  color-scheme: light;
+  --name: 25px;
+  --value: 27px;
+  width: 100%;
+  cursor: crosshair;
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* Lines keep their width on screen whatever the size of the plan. */
+.plan * {
+  vector-effect: non-scaling-stroke;
+}
+
+.paper {
+  fill: var(--paper);
+}
+
+.wall {
+  fill: var(--wall);
+}
+
+.window,
+.thin,
+.dimension,
+.furniture > * {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 1px;
+}
+
+.window {
+  fill: var(--paper);
+}
+
+.dimension {
+  stroke: var(--muted);
+}
+
+.furniture > * {
+  stroke: var(--pale);
+}
+
+.plan text {
+  fill: var(--text);
+  font-family: inherit;
+  font-size: var(--name);
+  text-anchor: middle;
+  pointer-events: none;
+}
+
+.plan .dimension-text {
+  fill: var(--muted);
+}
+
+.measure {
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.measure.on {
+  visibility: visible;
+}
+
+.shape {
+  fill: var(--measure-fill);
+  stroke: var(--measure);
+  stroke-width: 1.5px;
+}
+
+.tag rect {
+  x: calc(var(--value) * -2.7);
+  y: calc(var(--value) * -0.86);
+  width: calc(var(--value) * 5.4);
+  height: calc(var(--value) * 1.72);
+  rx: 7px;
+  fill: var(--tag);
+}
+
+.plan .tag text {
+  fill: var(--on-tag);
+  font-size: var(--value);
+  font-variant-numeric: tabular-nums;
+  transform: translateY(0.34em);
+}
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  border-left: 0;
+  background: var(--panel);
+  font-size: 0.9375rem;
+  line-height: 1.5;
+}
+
+.panel-head,
+.rooms [data-room],
+.drawn,
+.total {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  width: 100%;
+  min-height: 2.875rem;
+  margin: 0;
+  padding: 0 1.25rem;
+  text-align: left;
+}
+
+.panel-head {
+  padding-right: 0.75rem;
+}
+
+.panel h2 {
+  font-size: 1rem;
+  letter-spacing: 0;
+}
+
+.panel button {
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.units button {
+  min-width: 2.5rem;
+  padding: 0.25rem 0.5rem;
+  border-radius: 4px;
+  color: var(--muted);
+}
+
+.units button[aria-pressed="true"] {
+  background: var(--selection);
+  color: var(--accent);
+}
+
+.rooms {
+  display: grid;
+  flex: 1;
+  grid-auto-rows: 1fr;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rooms li,
+.total {
+  border-top: 1px solid var(--line);
+}
+
+.rooms [data-room],
+.drawn {
+  height: 100%;
+}
+
+.rooms button:focus-visible {
+  outline-offset: -2px;
+}
+
+.drawn {
+  color: var(--muted);
+}
+
+.drawn.on {
+  background: var(--selection);
+  color: var(--text);
+}
+
+.drawn button {
+  align-self: stretch;
+  margin-right: auto;
+  padding: 0 0.5rem;
+  color: var(--muted);
+}
+
+.drawn button:hover {
+  color: var(--text);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.rooms [data-room]:hover {
+  background: var(--hover);
+}
+
+.rooms [aria-pressed="true"],
+.rooms [aria-pressed="true"]:hover {
+  background: var(--selection);
+}
+
+.quantity,
+.total output {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+[aria-pressed="false"] > .quantity,
+.drawn:not(.on) > :not(:first-child) {
+  visibility: hidden;
+}
+
+.hint {
+  grid-column: 1 / -1;
+  margin: 0.75rem 0 0;
+  color: var(--muted);
+  font-size: 0.9375rem;
+}
+
+/* Feature rows */
+.feature {
+  display: grid;
+  grid-template-columns: minmax(0, 20rem) minmax(0, 1fr);
+  gap: 2rem 4rem;
+  align-items: center;
+  margin-top: 3.5rem;
+}
+
+.feature h3 {
+  font-size: 1.5rem;
+}
+
+.feature p {
+  margin: 0.75rem 0 0;
+  color: var(--muted);
+}
+
+.feature figcaption {
+  display: none;
+}
+
+/* Clips. The frame keeps its size when the still gives way to the video. */
+.clip {
+  margin: 0;
+}
+
+.frame {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  background: var(--viewer);
+  aspect-ratio: 16 / 9;
+}
+
+.frame a:focus-visible {
+  outline-offset: -2px;
+}
+
+.frame a,
+.frame img,
+.frame video {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.frame a {
+  transition: opacity 0.4s ease;
+}
+
+.playing a {
+  opacity: 0;
+}
+
+.play {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  width: 4rem;
+  height: 4rem;
+  margin: auto;
+  border-radius: 50%;
+  background: var(--fill);
+  color: var(--on-fill);
+  transition: background-color 0.15s ease;
+}
+
+/* The triangle sits a little to the right, where it looks centered. */
+.play::before {
+  margin-left: 0.25rem;
+  border-block: 0.75rem solid transparent;
+  border-left: 1.2rem solid currentcolor;
+  content: "";
+}
+
+.play span {
+  position: absolute;
+  overflow: hidden;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+}
+
+.frame a:hover .play {
+  background: var(--accent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .frame a,
+  .play {
+    transition: none;
+  }
+}
+
+figcaption {
+  margin-top: 0.625rem;
+  color: var(--muted);
+  font-size: 0.9375rem;
+}
+
+/* Tables */
+.table {
+  overflow-x: auto;
+  margin: 1.5rem 0;
+  border-block: 1px solid var(--line);
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 1rem;
+  line-height: 1.5;
+}
+
+tr + tr,
+thead + tbody tr:first-child {
+  border-top: 1px solid var(--line);
+}
+
+th,
+td {
+  padding: 0.7rem 1.5rem 0.7rem 0;
+  font-weight: 400;
+  text-align: left;
+  vertical-align: top;
+}
+
+th {
+  color: var(--muted);
+}
+
+thead th {
+  font-size: 0.9375rem;
+  vertical-align: bottom;
+}
+
+tbody th {
+  width: 34%;
+}
+
+th:last-child,
+td:last-child {
+  padding-right: 0;
+}
+
+.number {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+td.number + td:not(.number),
+th.number + th:not(.number) {
+  padding-left: 1.5rem;
+}
+
+.home tbody th {
+  width: 16rem;
+}
+
+/* Lists of guides */
+.guides {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr));
+  gap: 0 3rem;
+  margin: 1.75rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.guides a {
+  display: block;
+  height: 100%;
+  padding: 0.9rem 0;
+  border-top: 1px solid var(--line);
+  color: var(--text);
+  text-decoration: none;
+}
+
+.guides span {
+  display: block;
+}
+
+.guides a:hover span {
+  color: var(--accent);
+}
+
+.guides small {
+  display: block;
+  color: var(--muted);
+  font-size: 0.9375rem;
+  line-height: 1.5;
+}
+
+/* Articles */
+.article {
+  max-width: 50rem;
+  margin: 0 auto;
+  padding: 3.5rem 1.5rem 0;
+}
+
+.article h1 {
+  font-size: clamp(2.125rem, 5vw, 3.25rem);
+  line-height: 1.05;
+  letter-spacing: -0.03em;
+}
+
+.article h1 + p {
+  color: var(--muted);
+  font-size: 1.25rem;
+  line-height: 1.5;
+}
+
+.article h2 {
+  margin-top: 3.25rem;
+  font-size: 1.625rem;
+}
+
+.article h3 {
+  margin-top: 2rem;
+  font-size: 1.25rem;
+}
+
+.article > ol,
+.article > ul {
+  padding-left: 1.5rem;
+}
+
+.article > ol > li + li,
+.article > ul > li + li {
+  margin-top: 0.5rem;
+}
+
+.article li::marker {
+  color: var(--muted);
+}
+
+.article .clip {
+  margin: 2rem 0;
+}
+
+.article .cta,
+.more {
+  margin-top: 4.5rem;
+}
+
+.cta {
+  padding: 2rem;
+  border: 1px solid var(--line);
+  background: var(--panel);
+}
+
+.article .cta h2,
+.article .more h2 {
+  margin-top: 0;
+}
+
+.cta p {
+  margin: 0.5rem 0 0;
+}
+
+.cta .actions {
+  margin-top: 1.5rem;
+}
+
+/* Scale calculator */
+.calculator {
+  margin: 2rem 0;
+  border: 1px solid var(--line);
+  background: var(--panel);
+}
+
+.calculator > div {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem 1.5rem;
+  padding: 1.5rem;
+}
+
+.calculator > div + div {
+  border-top: 1px solid var(--line);
+}
+
+.calculator p {
+  grid-column: 1 / -1;
+  margin: 0;
+  font-size: 1.1875rem;
+  font-weight: 500;
+}
+
+.calculator label {
+  display: block;
+  color: var(--muted);
+  font-size: 0.9375rem;
+}
+
+.field {
+  display: flex;
+  margin-top: 0.35rem;
+  border: 1px solid var(--control);
+  border-radius: 4px;
+  background: var(--shell);
+}
+
+.field:focus-within {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.field > span {
+  align-self: center;
+  margin-right: -0.7rem;
+  padding-left: 0.75rem;
+  font-size: 1.0625rem;
+}
+
+.field input,
+.field select {
+  height: 2.625rem;
+  padding: 0 0.75rem;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 1.0625rem;
+}
+
+.field input {
+  flex: 1;
+  width: 0;
+}
+
+.field select {
+  color: var(--muted);
+}
+
+.field option {
+  background: var(--panel);
+}
+
+.calculator output {
+  grid-column: 1 / -1;
+  overflow: hidden;
+  height: 2.25rem;
+  font-size: 1.5rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 2.25rem;
+  letter-spacing: -0.01em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (max-width: 56rem) {
+  .home,
+  .demo,
+  .feature {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .home h1,
+  .home h1 + p,
+  .home h1 ~ .actions {
+    grid-row: auto;
+    grid-column: 1;
+  }
+
+  .home h1 + p {
+    max-width: 54ch;
+    margin-top: 1.25rem;
+  }
+
+  .panel {
+    border-top: 0;
+    border-left: 1px solid var(--line);
+  }
+
+  .feature {
+    gap: 1.25rem;
+  }
+}
+
+@media (max-width: 40rem) {
+  body {
+    overflow-wrap: break-word;
+  }
+
+  code {
+    white-space: normal;
+  }
+
+  .top {
+    gap: 0.5rem 1rem;
+  }
+
+  .cta {
+    padding: 1.25rem;
+  }
+
+  .top nav {
+    order: 1;
+    justify-content: space-between;
+    width: 100%;
+    gap: 0 0.75rem;
+  }
+
+  .top-end {
+    gap: 1rem;
+  }
+
+  .home,
+  .article {
+    padding-top: 2rem;
+  }
+
+  .home > h2 {
+    margin-top: 4.5rem;
+  }
+
+  .demo {
+    margin-top: 2rem;
+  }
+
+  .sheet {
+    padding: 0;
+  }
+
+  .plan {
+    --name: 36px;
+    --value: 34px;
+  }
+
+  .furniture .island,
+  .furniture .bed,
+  .furniture .bath,
+  .top .wide {
+    display: none;
+  }
+
+  .calculator > div {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 1.25rem;
+  }
+
+  table {
+    font-size: 0.9375rem;
+  }
+
+  th,
+  td {
+    padding-right: 1rem;
+  }
+
+  .home tbody th {
+    width: 34%;
+  }
+}

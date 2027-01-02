@@ -11,7 +11,8 @@ export interface PrecacheFile {
 /**
  * Every emitted file the worker precaches: the page, its JS and CSS, the pdf.js worker, the icons
  * and the manifest. Guide videos and posters and versioned pdf.js resources are optional, so the
- * worker caches them at run time; source maps and the worker itself are never precached.
+ * worker caches them at run time; source maps, the worker itself and the static pages in `guide/`
+ * with their sitemap are never precached, so editing a page does not ship an app update.
  */
 export function listPrecacheFiles(
   directory: string,
@@ -22,10 +23,11 @@ export function listPrecacheFiles(
     for (const entry of readdirSync(join(directory, relative), { withFileTypes: true })) {
       const path = posix.join(relative, entry.name);
       if (entry.isDirectory()) {
-        if (path !== "pdfjs") visit(path);
+        if (path !== "pdfjs" && path !== "guide") visit(path);
       } else if (
         path !== "sw.js" &&
         path !== "planispan-social.png" &&
+        path !== "sitemap.xml" &&
         !path.endsWith(".map") &&
         !path.endsWith(".mp4") &&
         !guidePosters.has(path)
