@@ -16,7 +16,7 @@ There are no parent issues. To see a slice, filter by label, for example [open b
 - [`help wanted`](https://github.com/planispan/planispan/issues?q=is%3Aissue+is%3Aopen+label%3A%22help+wanted%22): well specified and open to anyone.
 - Anything else: say so on the issue before you start, because the approach may not be settled.
 
-Comment on the issue you pick and wait for the assignment. The [roadmap](ROADMAP.md) lists the ones already taken.
+Comment on the issue you pick and wait for the assignment. An issue with an assignee is already taken.
 
 ## Development
 
