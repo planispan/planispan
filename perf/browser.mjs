@@ -26,6 +26,11 @@ export function holdIdleCallbacks() {
     for (const args of held) requestIdleCallback(...args);
   };
 }
+// The reference reopens a project on Scales and newer builds on Measurements. Both arms must start on
+// the same panel, or the DOM and the `panel` scenario are not comparable.
+export function startOnScales() {
+  window.localStorage.setItem("plan-measure.recovered-plan-startup-workspace", "scales");
+}
 export async function ready(page) {
   await page.waitForFunction(
     () => {
@@ -245,7 +250,7 @@ export async function gesture(page, kind) {
 }
 export async function drag(page) {
   const before = await runtime(page, "read");
-  await page.getByRole("button", { name: /^Select/ }).click();
+  await page.getByRole("button", { name: /^Select(,|$)/ }).click();
   const box = await page.locator('canvas[aria-label^="PDF page"]').boundingBox();
   const zoom = box.width / 595.2756;
   await page.mouse.click(box.x + 72 * zoom, box.y + 70 * zoom);
