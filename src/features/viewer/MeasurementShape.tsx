@@ -1249,7 +1249,8 @@ export const MeasurementShape = memo(function MeasurementShape({
     onWholeMeasurementDragCancellationChange,
   ];
   const [labelDrag, setLabelDrag] = useState<LabelDrag | null>(null);
-  useEffect(() => {
+  // A layout cleanup runs before Konva removes the label, which would end the drag and save it.
+  useLayoutEffect(() => {
     if (!labelDraggable) return;
     let drag: LabelDrag | undefined;
     let active = true;

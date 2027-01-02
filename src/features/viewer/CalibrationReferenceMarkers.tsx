@@ -106,7 +106,8 @@ export function CalibrationReferenceMarkers({
     }
   }, [bounds, cancelActiveDrag, editable, precisionAuthoringAvailable, transform]);
 
-  useEffect(() => () => cancelActiveDrag(), [cancelActiveDrag]);
+  // A layout cleanup runs before Konva removes the handles, which would end the drag and save it.
+  useLayoutEffect(() => () => cancelActiveDrag(), [cancelActiveDrag]);
 
   function pointFromDragEvent(
     event: KonvaEventObject<MouseEvent>,
