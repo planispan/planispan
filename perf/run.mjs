@@ -13,6 +13,7 @@ import {
   instrument,
   ready,
   seed,
+  startOnScales,
   calibration,
   measure,
   gesture,
@@ -167,6 +168,7 @@ async function context(cpu) {
   });
   await result.addInitScript(instrument);
   await result.addInitScript(holdIdleCallbacks);
+  await result.addInitScript(startOnScales);
   const page = await result.newPage();
   page.setDefaultTimeout(90000);
   const errors = [];
