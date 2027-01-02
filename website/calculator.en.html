@@ -1,0 +1,78 @@
+<form class="calculator">
+  <div role="group" aria-labelledby="calculator-1">
+    <p id="calculator-1">Drawing to real size</p>
+    <label
+      >Length on the drawing
+      <span class="field"
+        ><input name="drawn" inputmode="decimal" autocomplete="off" value="50" /><select
+          name="drawn-unit"
+          aria-label="Length on the drawing, unit"
+        >
+          <option>mm</option>
+          <option>cm</option>
+          <option>in</option>
+        </select></span
+      ></label
+    >
+    <label
+      >Scale
+      <span class="field"
+        ><span>1:</span
+        ><input name="ratio" inputmode="decimal" autocomplete="off" value="50" /></span
+    ></label>
+    <output name="real-result"></output>
+  </div>
+  <div role="group" aria-labelledby="calculator-2">
+    <p id="calculator-2">Real size to drawing</p>
+    <label
+      >Real length
+      <span class="field"
+        ><input name="real" inputmode="decimal" autocomplete="off" value="4" /><select
+          name="real-unit"
+          aria-label="Real length, unit"
+        >
+          <option>m</option>
+          <option>cm</option>
+          <option>ft</option>
+        </select></span
+      ></label
+    >
+    <label
+      >Scale
+      <span class="field"
+        ><span>1:</span
+        ><input name="ratio-back" inputmode="decimal" autocomplete="off" value="100" /></span
+    ></label>
+    <output name="drawn-result"></output>
+  </div>
+  <div role="group" aria-labelledby="calculator-3">
+    <p id="calculator-3">Find the scale</p>
+    <label
+      >Length on the drawing
+      <span class="field"
+        ><input name="known-drawn" inputmode="decimal" autocomplete="off" value="65" /><select
+          name="known-drawn-unit"
+          aria-label="Length on the drawing, unit"
+        >
+          <option>mm</option>
+          <option>cm</option>
+          <option>in</option>
+        </select></span
+      ></label
+    >
+    <label
+      >Real length
+      <span class="field"
+        ><input name="known-real" inputmode="decimal" autocomplete="off" value="13" /><select
+          name="known-real-unit"
+          aria-label="Real length, unit"
+        >
+          <option>m</option>
+          <option>cm</option>
+          <option>ft</option>
+        </select></span
+      ></label
+    >
+    <output name="ratio-result"></output>
+  </div>
+</form>

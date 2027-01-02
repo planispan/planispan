@@ -8,7 +8,7 @@
 
 Planispan is a free, open-source tool for measuring PDF plans and estimating costs. Your drawings stay on your device. No account required.
 
-[Open Planispan](https://planispan.github.io/planispan/) · [Try the sample](https://planispan.github.io/planispan/?sample=1) · [Download for desktop](https://github.com/planispan/planispan/releases)
+[Open Planispan](https://planispan.github.io/planispan/) · [Try the sample](https://planispan.github.io/planispan/?sample=1) · [Guides](https://planispan.github.io/planispan/guide/) · [Guías en español](https://planispan.github.io/planispan/guide/es/) · [Download for desktop](https://github.com/planispan/planispan/releases)
 
 <picture>
   <source media="(prefers-reduced-motion: reduce) and (prefers-color-scheme: dark)" srcset="assets/screenshots/planispan-overview-dark.webp" />

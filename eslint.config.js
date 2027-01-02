@@ -36,6 +36,21 @@ export default defineConfig([
     },
   },
   {
+    // Runs in the static pages of the website.
+    files: ["website/*.js"],
+    extends: [js.configs.recommended],
+    languageOptions: {
+      ecmaVersion: 2023,
+      sourceType: "module",
+      globals: {
+        document: "readonly",
+        DOMPoint: "readonly",
+        matchMedia: "readonly",
+        setTimeout: "readonly",
+      },
+    },
+  },
+  {
     // The benchmarks pass these functions to Playwright, which runs them in the page.
     files: ["perf/browser.mjs", "perf/page-browser.mjs", "perf/run.mjs"],
     languageOptions: {

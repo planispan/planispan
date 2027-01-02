@@ -23,7 +23,7 @@ function build(files: Record<string, string>): string {
 }
 
 describe("listPrecacheFiles", () => {
-  it("lists the shell and its assets but not guide media, pdf.js resources, source maps or the worker", () => {
+  it("lists the shell and its assets but not guides, pdf.js resources, source maps or the worker", () => {
     const folder = build({
       "index.html": "<html>",
       "sw.js": "worker",
@@ -35,6 +35,9 @@ describe("listPrecacheFiles", () => {
       "assets/guide/measure-dark.mp4": "video",
       "assets/index-abc.js.map": "map",
       "pdfjs/1.0.0/wasm/a.wasm": "wasm",
+      "guide/index.html": "page",
+      "guide/assets/site-abc.js": "js",
+      "sitemap.xml": "<urlset>",
     });
     expect(
       listPrecacheFiles(folder, new Set(["assets/scale-light-hash.jpg"])).map(({ path }) => path),
@@ -249,5 +252,62 @@ describe("service worker fetch", () => {
       expect(await response.text()).toBe(request.url);
       expect(reads).toEqual([cacheName]);
     }
+  });
+});
+
+describe("static pages in guide/", () => {
+  const scope = "https://example.test/planispan/";
+  type Listener = (event: object) => void;
+
+  function worker(urls: string[]) {
+    const listeners = new Map<string, Listener>();
+    const skipWaiting = vi.fn(async () => undefined);
+    const windows = urls.map((url, id) => ({ type: "window", id, url, postMessage: vi.fn() }));
+    const self = {
+      location: new URL("sw.js", scope),
+      registration: { scope },
+      clients: { matchAll: async () => windows },
+      skipWaiting,
+      addEventListener: (name: string, listener: Listener) => listeners.set(name, listener),
+    };
+    runInNewContext(serviceWorkerSource(template, [], "pdfjs/1/"), {
+      URL,
+      Request,
+      fetch: async () => new Response("network"),
+      caches: { match: async () => undefined },
+      setTimeout,
+      clearTimeout,
+      self,
+    });
+    return { listeners, skipWaiting, windows };
+  }
+
+  it("leaves them to the network, so the app never opens under their address", () => {
+    const { listeners } = worker([]);
+    const respondWith = vi.fn();
+    const visit = (path: string) =>
+      listeners.get("fetch")!({
+        request: { method: "GET", mode: "navigate", url: scope + path, headers: new Headers() },
+        respondWith,
+      });
+    visit("guide/pdf-scale/");
+    expect(respondWith).not.toHaveBeenCalled();
+    visit("?sample=1");
+    expect(respondWith).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    ["does not count an open guide as another app window", "guide/", 1],
+    ["still waits for another app window", "", 0],
+  ])("%s", async (_name, path, updates) => {
+    const { listeners, skipWaiting, windows } = worker([scope, scope + path]);
+    await new Promise<void>((resolve) =>
+      listeners.get("message")!({
+        data: "planispan:update",
+        source: windows[0],
+        waitUntil: (work: Promise<void>) => void work.then(resolve),
+      }),
+    );
+    expect(skipWaiting).toHaveBeenCalledTimes(updates);
   });
 });

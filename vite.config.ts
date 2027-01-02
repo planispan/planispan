@@ -4,6 +4,7 @@ import react from "@vitejs/plugin-react";
 import { withContentSecurityPolicy } from "./scripts/contentSecurityPolicy.ts";
 import { releaseNotes } from "./scripts/releaseNotes.ts";
 import { listPrecacheFiles, serviceWorkerSource } from "./scripts/serviceWorker.ts";
+import { website } from "./scripts/website.ts";
 
 const pdfjsDirectory = `${import.meta.dirname}/node_modules/pdfjs-dist`;
 const pdfjsVersion = (
@@ -102,7 +103,7 @@ export default defineConfig(({ mode }) => {
     plugins: [
       react(),
       pdfjsResources(),
-      ...(mode === "production" ? [socialPreview()] : []),
+      ...(mode === "production" ? [socialPreview(), website(import.meta.dirname)] : []),
       // Desktop builds serve assets from the Tauri bundle and enforce CSP via src-tauri/tauri.conf.json.
       ...(isDesktop ? [] : [contentSecurityPolicy(), serviceWorker()]),
       releaseNotes(`${import.meta.dirname}/CHANGELOG.md`),
